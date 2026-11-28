@@ -57,7 +57,16 @@ const readDB=(p,name)=>p.evaluate(name=>new Promise((ok,fail)=>{
 }),name);
 const saveFavorite=async p=>{
  await p.locator('.grid .card').first().getByRole('button',{name:'Favorite',exact:true}).click();
- await p.waitForFunction(()=>document.querySelector('.gallery-notice')?.textContent==='Saved to Library',null,{timeout:30000});
+ try {
+  await p.waitForFunction(()=>document.querySelector('.gallery-notice')?.textContent==='Saved to Library',null,{timeout:30000});
+ } catch(error) {
+  const snapshot=await p.evaluate(()=>({url:location.pathname+location.search,notice:document.querySelector('.gallery-notice')?.textContent,noticeCount:document.querySelectorAll('.gallery-notice').length,active:document.activeElement?.getAttribute('aria-label'),cards:document.querySelectorAll('.grid .card').length}));
+  let database;
+  try { database=await readDB(p,stableDB); } catch(readError) { database={error:String(readError)}; }
+  console.error('STORAGE_SAVE_FAILURE '+JSON.stringify({snapshot,database,pageErrors:errors,httpErrors}));
+  await p.screenshot({path:out+'/save-failure.png'});
+  throw error;
+ }
 };
 const sha=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 let browser,context;

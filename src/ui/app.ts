@@ -389,11 +389,16 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
   function setLastAction(msg: string) {
     lastActionMsg = msg;
+    // Async actions must acknowledge completion without waiting for another
+    // gallery render or replacing the control the user is interacting with.
+    const notice = el.querySelector(".gallery-notice");
+    if (notice) notice.textContent = msg;
     if (lastActionTimer !== null) clearTimeout(lastActionTimer);
     lastActionTimer = window.setTimeout(() => {
       lastActionTimer = null;
       lastActionMsg = null;
-      if(!focusCandidateId&&!libraryOpen)render();
+      const notice = el.querySelector(".gallery-notice");
+      if (notice) notice.textContent = "";
     }, 1500);
   }
 
