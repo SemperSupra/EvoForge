@@ -349,6 +349,7 @@ function updateGraphics(){
   document.getElementById('graphics-status').textContent=summary;
   document.getElementById('arena-graphics-status').textContent=summary;
   const status=document.getElementById('mobile-start-status');
+  if(experience.phase==='awaiting-start')document.getElementById('mobile-start-button').disabled=!graphics.webgpu.apiPresent||!['not-checked','available'].includes(graphics.webgpu.adapterStatus);
   status.textContent=(!graphics.webgpu.apiPresent?'WebGPU is not available in this browser. Return to the other experiences. ':'')+summary;
 }
 function probeWebGL2(){
