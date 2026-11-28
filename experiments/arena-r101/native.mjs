@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { configureNativeInput } from '../native-input-r107.mjs';
 import {chromium} from '@playwright/test';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
@@ -17,6 +18,8 @@ try{
    navigator.gpu.requestAdapter=async(...args)=>{const a=await request(...args);if(a)window.__adapter={vendor:a.info.vendor,fallback:a.info.isFallbackAdapter??a.isFallbackAdapter};return a};
    if(stress){const finish=GPUQueue.prototype.onSubmittedWorkDone;GPUQueue.prototype.onSubmittedWorkDone=async function(...args){await finish.apply(this,args);await new Promise(r=>setTimeout(r,120));};}
   },lane==='governor');
+  const input=await configureNativeInput(ctx,p,touch,`r101-${lane}-${width}x${height}`);
+  await writeFile(out+'/'+width+'x'+height+'-input.json',JSON.stringify(input,null,2));
   await p.goto(base+'experiences/alife/index.html?mode=play&seed=42'+(lane==='visual'?'&profile=smoke':''));
   if(touch)await p.locator('#mobile-start-button').click();
   const snap=()=>p.evaluate(()=>window.__ARENA_RPC__.getState());

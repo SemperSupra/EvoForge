@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { configureNativeInput } from '../native-input-r107.mjs';
 import {chromium} from '@playwright/test';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
@@ -11,6 +12,8 @@ try{
  browser=await chromium.launch({channel:'chromium',headless:true});
  const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'}),p=await ctx.newPage();
  p.on('pageerror',e=>errors.push(e.message));
+ const input=await configureNativeInput(ctx,p,true,'r104-favicon');
+ await writeFile(out+'/input.json',JSON.stringify(input,null,2));
  for(const url of [base,base+'experiences/alife/index.html?mode=observe&profile=mobile']){
   await p.goto(url,{waitUntil:'load'});const href=await p.locator('link[rel=icon]').getAttribute('href');assert.equal(href,icon);
   await p.waitForTimeout(700);rows.push({url:new URL(url).pathname,explicitIcon:true});

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { configureNativeInput } from '../native-input-r107.mjs';
 import {chromium} from '@playwright/test';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
@@ -15,6 +16,8 @@ try{
    const write=GPUQueue.prototype.writeBuffer;
    GPUQueue.prototype.writeBuffer=function(buffer,offset,data,...rest){if(buffer.size===432&&offset===0&&data instanceof ArrayBuffer&&data.byteLength===432)window.__cameraMatrix=Array.from(new Float32Array(data).slice(0,16));return write.call(this,buffer,offset,data,...rest);};
   });
+  const input=await configureNativeInput(ctx,p,touch,`r104-${width}x${height}`);
+  await writeFile(out+'/'+width+'x'+height+'-input.json',JSON.stringify(input,null,2));
   await p.goto(base+'experiences/alife/index.html?mode=play&seed=42&profile=smoke');if(touch)await p.locator('#mobile-start-button').click();
   await p.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s&&(s.phase==='error'||s.telemetry.tick>=15);},null,{timeout:120000});
   const snap=()=>p.evaluate(()=>window.__ARENA_RPC__.getState()),initial=await snap();assert.notEqual(initial.phase,'error',initial.error);assert.equal(initial.version,'0.1.0-rdte.10');assert.equal(await p.evaluate(()=>window.__adapter.fallback),false);

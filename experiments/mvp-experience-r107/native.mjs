@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { configureNativeInput } from '../native-input-r107.mjs';
 import { chromium } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -114,6 +115,8 @@ try {
     });
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    const input = await configureNativeInput(context, page, touch, `visual-${width}x${height}`);
+    await writeFile(`${out}/${width}x${height}-input.json`, JSON.stringify(input, null, 2));
     await page.goto(base + 'experiences/alife/index.html?mode=play&seed=42&profile=smoke');
     try {
       // Observe the application's admission boundary, without changing the input

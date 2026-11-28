@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { configureNativeInput } from '../native-input-r107.mjs';
 import {chromium} from '@playwright/test';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -75,6 +76,8 @@ try{
     return promise;
    };
   });
+  const input=await configureNativeInput(ctx,p,touch,`cadence-${trial}-${profile}-${arm}`);
+  await writeFile(out+'/trial-'+trial+'-input.json',JSON.stringify(input,null,2));
   await p.goto(base+'experiences/alife/index.html?mode=play&seed=42');
   try{
    await p.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s&&s.phase!=='initializing';},null,{timeout:30000});

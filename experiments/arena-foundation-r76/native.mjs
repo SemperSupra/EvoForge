@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { configureNativeInput } from '../native-input-r107.mjs';
 import {chromium} from '@playwright/test';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {serve} from '../human-ux-r58/server.mjs';
@@ -17,6 +18,8 @@ try{
    const original=navigator.gpu.requestAdapter.bind(navigator.gpu);
    navigator.gpu.requestAdapter=async(...args)=>{const a=await original(...args);if(a)window.__adapter={vendor:a.info.vendor,fallback:a.info.isFallbackAdapter??a.isFallbackAdapter};return a};
   });
+  const input=await configureNativeInput(context,p,touch,`r76-${width}x${height}`);
+  await writeFile(out+'/'+width+'x'+height+'-input.json',JSON.stringify(input,null,2));
   await p.goto(base+'experiences/alife/index.html?mode=play&seed=42');
   if(touch)await p.locator('#mobile-start-button').click();
   await p.waitForFunction(()=>window.__ARENA_RPC__?.getState().telemetry.tick>=15,null,{timeout:90000});
