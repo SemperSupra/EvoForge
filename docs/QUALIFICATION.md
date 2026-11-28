@@ -7,7 +7,7 @@ The source, locked dependencies, deterministic renderer fixtures, distribution a
 Prerequisites: Git, a local Docker-compatible Docker engine, Bash, curl, GNU coreutils and tar. The compiler image is qualified for linux/amd64; no arm64 compiler qualification is asserted. On Windows use a supported WSL Linux engine. Project npm dependencies, tests and builds run inside disposable containers, with no host npm installation.
 
 ```sh
-git clone --branch release-source https://github.com/SemperSupra/EvoForge.git
+git clone --branch rdte/mvp-release-r107 https://github.com/SemperSupra/EvoForge.git
 cd EvoForge
 bash scripts/build-alpine-candidate.sh /tmp/evoforge-candidate
 ```
@@ -31,9 +31,9 @@ Changing shipped source changes its manifest. The discovery step must therefore 
 
 3. Inspect `manifest-acquisition-evidence`: exact `source.txt`, dependency hashes, both successful build logs, equal `dist-1.sha256` / `dist-2.sha256`, allowlist results and `manifest-observed.sha256`. Inspect the corresponding site artifact. Record the actual run, artifact digest and source. Observation ends with `OBSERVED_BUILD_ONLY`; it does not export a qualified compiler image or provide the `PASS_BUILD_ONLY` marker consumed by production qualification. Its workflow cannot sign or deploy.
 4. Review the observed manifest, then commit its SHA-256 as the builder's `manifest_sha`. After observation, only the pin change may enter that final freeze; compare the exact Git delta. If source, dependencies, configuration or assets change, repeat acquisition. The pin is in a build script excluded from the served site, so this pin-only commit must leave distribution bytes unchanged.
-5. Run strict public qualification on the resulting exact `release-source` commit. It rebuilds independently and verifies the reviewed pin. Never sign or promote the acquisition artifact. A mismatch is a failed gate requiring investigation.
+5. Run strict public qualification on the resulting exact commit. The bounded `rdte/mvp-qualified-r107` push trigger qualifies the frozen R107 source while preserving the current `release-source` deployment pointer; both refs must identify the same accepted commit before later root promotion. The regular `release-source` push and manual qualification routes remain available. It rebuilds independently and verifies the reviewed pin. Never sign or promote the acquisition artifact. A mismatch is a failed gate requiring investigation.
 
-The acquisition workflow retains source and failure evidence with bounded artifact retention. It does not weaken the default builder: omitting `--observe-manifest` always enforces the reviewed distribution pin.
+Prepare and review any qualification-workflow or documentation changes before acquiring the final manifest; the subsequent freeze changes only the manifest pin. The acquisition workflow retains source and failure evidence with bounded artifact retention. It does not weaken the default builder: omitting `--observe-manifest` always enforces the reviewed distribution pin.
 
 ## Mandatory final release qualification
 

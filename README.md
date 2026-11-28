@@ -9,7 +9,7 @@ EvoForge is a local-first browser laboratory for evolutionary art and artificial
 Use a Linux/WSL amd64 Docker engine, Git, Bash, curl, GNU coreutils and tar. No project toolchains need to be installed on the host.
 
 ```sh
-git clone --branch release-source https://github.com/SemperSupra/EvoForge.git
+git clone --branch rdte/mvp-release-r107 https://github.com/SemperSupra/EvoForge.git
 cd EvoForge
 bash scripts/build-alpine-candidate.sh /tmp/evoforge-candidate
 ```

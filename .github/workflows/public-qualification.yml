@@ -1,7 +1,7 @@
 name: Public release-source qualification
 on:
   push:
-    branches: [release-source]
+    branches: [release-source, rdte/mvp-qualified-r107]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,6 +10,7 @@ env:
   COMPILER: evoforge-alpine-compiler:node24-npm12
 jobs:
   build:
+    if: github.repository == 'SemperSupra/EvoForge'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
