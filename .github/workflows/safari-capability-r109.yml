@@ -1,0 +1,39 @@
+name: Safari capability differential R109
+on:
+  push:
+    branches: [rdte/safari-capability-r109]
+  pull_request:
+    branches: [rdte/arena-gpu-recovery-r108]
+permissions:
+  contents: read
+jobs:
+  safari:
+    if: github.ref_name == 'rdte/safari-capability-r109' || github.head_ref == 'rdte/safari-capability-r109'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            mode: simulator
+          - runner: macos-26
+            mode: simulator
+          - runner: macos-26
+            mode: desktop
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Actual Safari standalone GPU and Arena comparison
+        env:
+          EXPECTED_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 experiments/safari-capability-r109/compare.py ${{ matrix.mode }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: safari-capability-${{ matrix.runner }}-${{ matrix.mode }}
+          path: safari-capability-evidence/
+          if-no-files-found: error
+          retention-days: 7
