@@ -95,9 +95,11 @@
     #experience-toolbar { position: fixed; z-index: 30; top: 8px; left: 10px; right: 10px; height: var(--toolbar-height); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content:center; overflow-y:auto; background: var(--panel); border:1px solid var(--border); border-radius:8px; padding:8px; font-size:12px; }
     #experience-toolbar a { color:#9ce5ff; }
     #experience-toolbar button { font-size:12px; }
-    #arena-message { position:fixed; z-index:40; top:50%; left:50%; transform:translate(-50%,-50%); width:min(88vw,480px); padding:20px; background:#131c27; color:white; border:1px solid #687b91; border-radius:12px; font-size:14px; }
+    #arena-message { position:fixed; z-index:40; top:50%; left:50%; transform:translate(-50%,-50%); box-sizing:border-box; margin:0; width:min(88vw,480px); max-height:80vh; max-height:80dvh; overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain; padding:20px; background:#131c27; color:white; border:1px solid #687b91; border-radius:12px; font-size:16px; }
     #arena-message[hidden] { display:none; }
-    #arena-message a { display:block; color:#9ce5ff; margin-top:12px; }
+    #arena-message a { display:flex; align-items:center; color:#9ce5ff; margin-top:12px; min-height:44px; }
+    #arena-message::backdrop { background:rgba(0,0,0,.65); }
+    #arena-message button { min-height:44px; width:100%; margin-top:8px; white-space:normal; }
     button:focus-visible,a:focus-visible,input:focus-visible { outline:2px solid #38bdf8; outline-offset:2px; }
     button:disabled,input:disabled { opacity:.45; cursor:not-allowed; }
     @media(max-width:850px){
@@ -171,7 +173,7 @@
     <a href="?mode=observe">Observe</a><a href="?mode=play">Play</a>
   </nav>
   <dialog id="mobile-start" hidden aria-labelledby="mobile-start-title" aria-describedby="mobile-start-description" style="position:fixed;z-index:45;inset:0;background:#131c27;padding:24px;overflow:auto;color:white;font-size:16px;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0"><h2 id="mobile-start-title" style="font-size:24px;display:block;margin-bottom:16px">ALife preview — mobile safe start</h2><p id="mobile-start-description" style="line-height:1.6;margin-bottom:20px">The simulation uses WebGPU. Start a reduced-load session only when ready. If your browser reloads or closes, return here instead of restarting automatically.</p><button id="mobile-start-button" autofocus style="min-height:48px;font-size:16px;padding:12px;width:100%;margin-bottom:16px">Start reduced-load simulation</button><p id="mobile-start-status" role="status" style="margin-bottom:20px"></p><a href="../../" style="color:#9ce5ff;display:inline-flex;align-items:center;min-height:44px">Return to all experiences</a></dialog>
-  <section id="arena-message" role="status" hidden><p id="arena-error"></p><a href="../../">Return to EvoForge</a></section>
+  <dialog id="arena-message" aria-labelledby="arena-error-title" aria-describedby="arena-error arena-error-stage" hidden><h2 id="arena-error-title" tabindex="-1">ALife stopped</h2><p id="arena-error"></p><p id="arena-error-stage"></p><a href="../../">Return to EvoForge</a><button id="arena-retry" type="button">Retry Arena</button><button id="arena-diagnostics" type="button">Download technical report</button></dialog>
   <div id="panel-controls" role="group" aria-label="Arena panels"><button id="panel-life" aria-controls="hud-left" aria-expanded="true">‹ Life</button><button id="panel-world" aria-controls="hud-right" aria-expanded="true">World ›</button><button id="hud-toggle" aria-label="Hide both panels">Hide panels</button></div>
   <div id="viewport-tool-stack">
   <div id="camera-controls" role="group" aria-label="Arena camera">
@@ -329,6 +331,8 @@ const initialSeed = launchQuery.get('seed');
 const validSeed = initialSeed !== null && /^\d{1,10}$/.test(initialSeed) && Number(initialSeed) <= 0xffffffff;
 const experience = { id: 'alife', version: '0.1.0-rdte.10', upstream: 'gemini-v7', mode, phase: 'initializing', error: null };
 let paused = false, stopped = false, resetEpoch = 0, viewDirty = true;
+let gpuStage='startup', gpuEntryPoint=null, gpuLimits=null, failureReport=null;
+const failureDialog=document.getElementById('arena-message');
 document.getElementById('experience-mode').textContent = (/\/preview\//.test(location.pathname)?'Preview · ':'') + (mode === 'play' ? 'Play' : 'Observe');
 function setPaused(value) {
   if (typeof value !== 'boolean') throw new TypeError('pause requires a boolean');
@@ -339,16 +343,25 @@ function setPaused(value) {
 }
 document.getElementById('btn-pause').onclick = () => setPaused(!paused);
 function assertPlay() { if (mode !== 'play') throw new Error('Observation mode: interventions are disabled'); }
-function failArena(message) {
+function failArena(message,kind='runtime-error') {
   if (stopped) return;
-  stopped = true; experience.phase = 'error'; experience.error = String(message);
-  gpuDevice?.destroy(); audioCtx?.close().catch(()=>{});
+  stopped = true; experience.phase = 'error'; const raw=String(message), truncated=raw.length>65536;
+  experience.error=truncated?raw.slice(0,49152)+'\n[diagnostic truncated]\n'+raw.slice(-16384):raw;
+  failureReport={schema:1,revision:'r108-recovery',version:experience.version,mode,stage:gpuStage,entryPoint:gpuEntryPoint,kind,message:experience.error,truncated,limits:gpuLimits,browser:navigator.userAgent,path:location.pathname,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio}};
+  experience.diagnostic={stage:gpuStage,entryPoint:gpuEntryPoint,kind,truncated};
+  try{gpuDevice?.destroy();}catch{} try{audioCtx?.close().catch(()=>{});}catch{}
   document.getElementById('backend-badge').textContent = 'UNAVAILABLE';
   document.getElementById('perf-line').textContent = 'Simulation stopped';
-  document.getElementById('arena-error').textContent = experience.error;
-  document.getElementById('arena-message').hidden = false;
+  document.getElementById('arena-error').textContent = gpuStage==='adapter'&&!navigator.gpu?'WebGPU is unavailable in this browser or context. Other EvoForge experiences remain available.':gpuStage.includes('pipeline')||gpuStage==='shader compilation'?'The graphics compiler could not prepare ALife for this device. Return to EvoForge or retry.':'ALife could not continue on this device. Return to EvoForge or explicitly retry.';
+  document.getElementById('arena-error-stage').textContent='Stage: '+gpuStage+(gpuEntryPoint?' / '+gpuEntryPoint:'');
   document.getElementById('btn-pause').disabled = true;
+  const entry=document.getElementById('mobile-start');if(entry.open)entry.close();entry.hidden=true;
+  failureDialog.hidden=false;if(!failureDialog.open)failureDialog.showModal();
+  document.getElementById('arena-error-title').focus();
 }
+failureDialog.addEventListener('cancel',e=>e.preventDefault());
+document.getElementById('arena-retry').addEventListener('click',()=>location.reload());
+document.getElementById('arena-diagnostics').addEventListener('click',()=>{if(!failureReport)return;const url=URL.createObjectURL(new Blob([JSON.stringify(failureReport,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='evoforge-alife-diagnostic.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 window.addEventListener('error', e => { if (!stopped) failArena(e.message || 'Arena runtime error'); });
 window.addEventListener('unhandledrejection', e => { if (!stopped) failArena(e.reason?.message || 'Arena initialization failed'); });
 
@@ -2440,6 +2453,7 @@ window.addEventListener('resize',()=>{if(state.panel==='both'&&compactPanels())s
 
 window.__ARENA_RPC__ = Object.freeze({
   getState: () => structuredClone({ ...experience, tick: state.simTick, telemetry: telemetry.latest, knobs: { state, speciesConfig }, interventions:interventionModel.snapshot(strikeWorld),visual:{...strikeVisualFrame,sceneOnly} }),
+  getDiagnostics: () => failureReport?structuredClone(failureReport):null,
   setPaused: value => { setPaused(value); return window.__ARENA_RPC__.getState(); },
   setKnobs: patch => { applyKnobPatch(patch); return window.__ARENA_RPC__.getState(); },
   triggerSurprise: type => triggerSurprise(type),
@@ -2459,15 +2473,22 @@ async function init() {
   function resize() { const max = gpuDevice?.limits.maxTextureDimension2D || 4096; const dpr=Math.min(devicePixelRatio,state.renderDpr); canvas.width=Math.max(1,Math.min(max,Math.floor(window.innerWidth*dpr))); canvas.height=Math.max(1,Math.min(max,Math.floor(window.innerHeight*dpr))); }
   window.addEventListener('resize', resize); resize();
 
+  gpuStage='adapter';
   if (!navigator.gpu) throw new Error('WebGPU is unavailable in this browser or context. Mosaic remains available.');
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) throw new Error('No WebGPU adapter available. Try an up-to-date browser with GPU acceleration.');
   if (adapter.limits.maxStorageBuffersPerShaderStage < 8) throw new Error('Arena requires eight WebGPU storage buffers per shader stage.');
+  gpuStage='device';
   const device = await adapter.requestDevice();
+  if(stopped){device.destroy();return;}
   gpuDevice = device; resize();
-  device.addEventListener('uncapturederror', e => failArena(e.error.message));
-  device.lost.then(info => failArena('GPU device lost: '+info.message));
-  device.pushErrorScope('validation');
+  gpuLimits=Object.fromEntries(['maxStorageBuffersPerShaderStage','maxStorageBufferBindingSize','maxBufferSize','maxComputeInvocationsPerWorkgroup','maxComputeWorkgroupStorageSize','maxTextureDimension2D'].map(k=>[k,device.limits[k]]));
+  device.addEventListener('uncapturederror', e => {e.preventDefault();failArena(e.error.message,e.error.constructor.name);});
+  device.lost.then(info => failArena('GPU device lost: '+info.message,'device-lost:'+info.reason));
+  const scopeKinds=['validation','internal','out-of-memory'];
+  function openScopes(){for(const kind of scopeKinds)device.pushErrorScope(kind);}
+  async function closeScopes(){const errors=[];for(const kind of [...scopeKinds].reverse()){const error=await device.popErrorScope();if(error)errors.push(error);}if(errors.length)throw errors[0];if(stopped)throw Error('Arena initialization stopped');}
+  gpuStage='resource setup';openScopes();
   const context = canvas.getContext('webgpu');
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: 'opaque' });
@@ -2487,14 +2508,17 @@ async function init() {
   const camParamBuffer = device.createBuffer({ size: 432, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   floraBufferRef = floraBuffer;
 
+  await closeScopes();gpuStage='shader compilation';openScopes();
   const computeModule = device.createShaderModule({ code: WGSL_COMPUTE });
   const renderModule = device.createShaderModule({ code: WGSL_RENDER });
   for (const [name,module] of [['compute',computeModule],['render',renderModule]]) {
+    gpuEntryPoint=name;
     const diagnostics = await module.getCompilationInfo();
     const errors = diagnostics.messages.filter(m => m.type === 'error');
     if (errors.length) throw new Error(name+' shader: '+errors.map(m=>m.lineNum+': '+m.message).join('; '));
   }
 
+  await closeScopes();gpuStage='compute resource layout';gpuEntryPoint=null;openScopes();
   const computeBGL = device.createBindGroupLayout({
     entries: [0, 1, 2, 3, 4, 5, 6, 7, 8].map(b => ({ binding: b, visibility: GPUShaderStage.COMPUTE, buffer: { type: b === 0 ? 'uniform' : 'storage' } }))
   });
@@ -2510,15 +2534,22 @@ async function init() {
   });
 
   const cLayout = device.createPipelineLayout({ bindGroupLayouts: [computeBGL] });
-  const clearPipe = device.createComputePipeline({ layout: cLayout, compute: { module: computeModule, entryPoint: 'clearGrid' } });
-  const ecoPipe = device.createComputePipeline({ layout: cLayout, compute: { module: computeModule, entryPoint: 'updateEcology' } });
-  const integratePipe = device.createComputePipeline({ layout: cLayout, compute: { module: computeModule, entryPoint: 'integrateVerlet' } });
-  const buildHashPipe = device.createComputePipeline({ layout: cLayout, compute: { module: computeModule, entryPoint: 'buildSpatialHash' } });
-  const relaxPipe = device.createComputePipeline({ layout: cLayout, compute: { module: computeModule, entryPoint: 'relaxConstraints' } });
-  const pipeline = entryPoint=>device.createComputePipeline({layout:cLayout,compute:{module:computeModule,entryPoint}});
-  const firePipe=pipeline('spreadFire'),reproducePipe=pipeline('reproduce'), clearHashPipe=pipeline('clearHash'), snapshotPipe=pipeline('snapshotNodes');
-  const claimPipe=pipeline('initCarrionClaims'), finalizePipe=pipeline('finalizeCarrion'), collectPipe=pipeline('collectStats');
+  await closeScopes();
+  async function compilePipeline(stage,entryPoint,create){
+    gpuStage=stage;gpuEntryPoint=entryPoint;openScopes();
+    let result,failure;
+    try{result=await create();}catch(error){failure=error;}
+    try{await closeScopes();}catch(error){failure??=error;}
+    if(failure)throw failure;
+    return result;
+  }
+  const pipeline=entryPoint=>compilePipeline('compute pipeline',entryPoint,()=>device.createComputePipelineAsync({layout:cLayout,compute:{module:computeModule,entryPoint}}));
+  const clearPipe=await pipeline('clearGrid'),ecoPipe=await pipeline('updateEcology'),integratePipe=await pipeline('integrateVerlet');
+  const buildHashPipe=await pipeline('buildSpatialHash'),relaxPipe=await pipeline('relaxConstraints');
+  const firePipe=await pipeline('spreadFire'),reproducePipe=await pipeline('reproduce'),clearHashPipe=await pipeline('clearHash'),snapshotPipe=await pipeline('snapshotNodes');
+  const claimPipe=await pipeline('initCarrionClaims'),finalizePipe=await pipeline('finalizeCarrion'),collectPipe=await pipeline('collectStats');
 
+  gpuStage='render resource layout';gpuEntryPoint=null;openScopes();
   const renderBGL = device.createBindGroupLayout({
     entries: [
       { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
@@ -2540,12 +2571,11 @@ async function init() {
 
   const rLayout = device.createPipelineLayout({ bindGroupLayouts: [renderBGL] });
   const depthStencil = { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' };
-  const terrainPipe = device.createRenderPipeline({ layout: rLayout, vertex: { module: renderModule, entryPoint: 'vsTerrain' }, fragment: { module: renderModule, entryPoint: 'fsTerrain', targets: [{ format }] }, primitive: { topology: 'triangle-list' }, depthStencil });
-  const linkPipe = device.createRenderPipeline({ layout: rLayout, vertex: { module: renderModule, entryPoint: 'vsLink' }, fragment: { module: renderModule, entryPoint: 'fsLink', targets: [{ format }] }, primitive: { topology: 'triangle-list' }, depthStencil });
-  const nodePipe = device.createRenderPipeline({ layout: rLayout, vertex: { module: renderModule, entryPoint: 'vsNode' }, fragment: { module: renderModule, entryPoint: 'fsNode', targets: [{ format }] }, primitive: { topology: 'triangle-list' }, depthStencil });
-
-  const foundationPipeline=(entryPoint,fragment)=>device.createRenderPipeline({layout:rLayout,vertex:{module:renderModule,entryPoint},fragment:{module:renderModule,entryPoint:fragment,targets:[{format}]},primitive:{topology:'triangle-list'},depthStencil});
-  const foundationPipe=foundationPipeline('vsFoundation','fsFoundation'),rimPipe=foundationPipeline('vsFoundationRim','fsFoundation'),turtlePipe=foundationPipeline('vsWorldTurtle','fsWorldTurtle');
+  await closeScopes();
+  const renderPipeline=(entryPoint,fragment)=>compilePipeline('render pipeline',entryPoint+'/'+fragment,()=>device.createRenderPipelineAsync({layout:rLayout,vertex:{module:renderModule,entryPoint},fragment:{module:renderModule,entryPoint:fragment,targets:[{format}]},primitive:{topology:'triangle-list'},depthStencil}));
+  const terrainPipe=await renderPipeline('vsTerrain','fsTerrain'),linkPipe=await renderPipeline('vsLink','fsLink'),nodePipe=await renderPipeline('vsNode','fsNode');
+  const foundationPipe=await renderPipeline('vsFoundation','fsFoundation'),rimPipe=await renderPipeline('vsFoundationRim','fsFoundation'),turtlePipe=await renderPipeline('vsWorldTurtle','fsWorldTurtle');
+  gpuStage='final resource setup';gpuEntryPoint=null;openScopes();
   let renderBundle = null;
   function rebuildRenderBundle() {
     if (typeof device.createRenderBundleEncoder !== 'function') return;
@@ -2590,9 +2620,8 @@ async function init() {
   let lastTime = performance.now(), smoothDt = 16.6, readingStats = false;
   let cadenceHz = state.targetHz, nextStepAt = lastTime + 1000 / cadenceHz;
 
-  const validationError = await device.popErrorScope();
-  if (validationError) throw validationError;
-  if (stopped) return;
+  await closeScopes();
+  gpuStage='runtime';gpuEntryPoint=null;
   experience.phase = paused ? 'paused' : 'running'; badge.textContent = 'WEBGPU RDTE';
   document.getElementById('btn-pause').disabled = false;
   function frame(now) {
@@ -3064,7 +3093,7 @@ sceneButton.addEventListener("click",()=>{
 });
 const measureTools=()=>document.documentElement.style.setProperty("--tool-stack-height",Math.ceil(toolStack.getBoundingClientRect().height)+"px");
 if(typeof ResizeObserver!=="undefined")new ResizeObserver(measureTools).observe(toolStack);measureTools();
-const beginArena=()=>init().catch(error => failArena(error.message || String(error)));
+const beginArena=()=>init().catch(error => failArena(error.message || String(error),error.reason||error.constructor?.name||'initialization-error'));
 if(mobileBudget){
   const entry=document.getElementById('mobile-start'),start=document.getElementById('mobile-start-button'),status=document.getElementById('mobile-start-status');
   document.getElementById('backend-badge').textContent='AWAITING START';
