@@ -1,0 +1,24 @@
+name: iOS Simulator Safari RDTE R108
+on:
+  push:
+    branches: [rdte/ios-simulator-r108]
+  pull_request:
+    branches: [rdte/mvp-qualified-r107]
+permissions:
+  contents: read
+jobs:
+  safari-ios:
+    if: github.ref_name == 'rdte/ios-simulator-r108' || github.head_ref == 'rdte/ios-simulator-r108'
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Boot Xcode iOS Simulator and exercise Mobile Safari
+        run: python3 experiments/ios-simulator-r108/safari_smoke.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ios-simulator-safari-evidence
+          path: ios-simulator-evidence/
+          if-no-files-found: error
+          retention-days: 7
