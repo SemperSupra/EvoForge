@@ -1,8 +1,8 @@
-name: Guarded EvoForge experimental preview publication
+name: Guarded EvoForge R107 candidate preview publication
 on:
   push:
     branches: [gh-pages]
-    paths: ['.github/preview-approvals/r106.json']
+    paths: ['.github/preview-approvals/r107.json']
 concurrency:
   group: evoforge-guarded-pages-promotion
   cancel-in-progress: false
@@ -14,7 +14,7 @@ env:
   PROD_RUN: '46086500560'
   PROD_SUBJECT: 41e4c5bc9f658cb4a21a4803412170679146bc6065de75ee7ea77b92a0bd6c82
   PROD_MANIFEST: bd4a36625418c9efb946f110534ac390593de31ab5fd8832a2cb58b9c32d8e1e
-  PREVIEW_BRANCH: rdte/experimental-preview-r106
+  PREVIEW_BRANCH: rdte/mvp-release-r107
   PREVIEW_PATH: preview/
   SITE_URL: https://sempersupra.github.io/EvoForge/
 jobs:
@@ -40,12 +40,12 @@ jobs:
           set -euo pipefail
           mkdir evidence
           gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE_SHA...$GITHUB_SHA" > evidence/approval-diff.json
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/preview-approvals/r106.json?ref=$GITHUB_SHA" --jq .content | base64 -d > evidence/approval.json
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/preview-approvals/r107.json?ref=$GITHUB_SHA" --jq .content | base64 -d > evidence/approval.json
           python3 - <<'PY'
           import json,os,re
           diff=json.load(open('evidence/approval-diff.json'))
           assert diff['status']=='ahead' and diff['total_commits']==1
-          assert [(f['filename'],f['status']) for f in diff['files']]==[('.github/preview-approvals/r106.json','added')]
+          assert [(f['filename'],f['status']) for f in diff['files']]==[('.github/preview-approvals/r107.json','added')]
           a=json.load(open('evidence/approval.json'))
           assert set(a)=={'action','scope','production_source','source','qualified_run','manifest','site_artifact','site_digest','evidence_artifact','evidence_digest'}
           assert a['action']=='publish-experimental-preview' and a['scope']=='preview/' and a['production_source']==os.environ['PROD_SOURCE']
@@ -77,12 +77,12 @@ jobs:
           run=a['qualified_run']; r=read('run',run)
           assert r['head_sha']==a['source'] and r['head_branch']==os.environ['PREVIEW_BRANCH'] and r['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY']
           assert r['event']=='pull_request' and r['status']=='completed' and r['conclusion']=='success'
-          assert r['path'].split('@')[0]=='.github/workflows/experimental-preview-r106.yml'
+          assert r['path'].split('@')[0]=='.github/workflows/mvp-release-r107.yml'
           jobs=read('jobs',run)['jobs']
           expected={'container','offline','mosaic (ubuntu-24.04, firefox)','mosaic (ubuntu-24.04, webkit)','mosaic (windows-latest, chromium)','native (visual)','native (governor)','native (endurance)'}
           assert len(jobs)==len(expected) and {j['name'] for j in jobs}==expected and all(j['conclusion']=='success' for j in jobs)
           artifacts={x['name']:x for x in read('artifacts',run)['artifacts']}
-          for name,ident,digest in [('preview-site',a['site_artifact'],a['site_digest']),('r106-container',a['evidence_artifact'],a['evidence_digest'])]:
+          for name,ident,digest in [('mvp-candidate-site',a['site_artifact'],a['site_digest']),('r107-container',a['evidence_artifact'],a['evidence_digest'])]:
               item=artifacts[name]; assert item['id']==ident and item['digest']==digest and not item['expired']
           run=os.environ['PROD_RUN']; r=read('run',run)
           assert r['head_sha']==os.environ['PROD_SOURCE'] and r['head_branch']=='release-source' and r['status']=='completed' and r['conclusion']=='success'
@@ -113,14 +113,14 @@ jobs:
           path: signed
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: preview-site
+          name: mvp-candidate-site
           run-id: ${{ steps.authorize.outputs.run }}
           github-token: ${{ github.token }}
           digest-mismatch: error
           path: preview-site
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: r106-container
+          name: r107-container
           run-id: ${{ steps.authorize.outputs.run }}
           github-token: ${{ github.token }}
           digest-mismatch: error
@@ -150,8 +150,10 @@ jobs:
           prod=manifest('evidence/production.sha256'); preview=manifest('evidence/preview.sha256')
           assert len(prod)==13 and len(preview)==13
           assert all(not p.startswith('preview/') for p in prod)
-          assert json.load(open('preview-site/release.json'))['channel']=='experimental-preview'
-          assert json.load(open('preview-site/release.json'))['preview']=='R106'
+          descriptor=json.load(open('preview-site/release.json'))
+          assert descriptor['channel']=='release-candidate' and descriptor['version']=='0.2.0-rc.2'
+          assert descriptor['arenaVersion']=='0.1.0-rdte.10' and descriptor['qualification']=='pending'
+          assert descriptor.get('promotion')!='approved'
           with tarfile.open('signed/EvoForge/EvoForge/package/evoforge-site.tar','r:') as t:
               found={}
               for m in t:
@@ -278,3 +280,5 @@ jobs:
           name: live-preview-acceptance
           path: live-evidence/
           retention-days: 30
+
+# R107 is served at /preview/ with path-selected preview namespaces; the existing R50 root stays byte-identical.
