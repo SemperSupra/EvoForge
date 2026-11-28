@@ -170,7 +170,7 @@
     <button id="scene-only" type="button" aria-pressed="false" title="Hide or restore view panels and tools">Scene view</button>
     <a href="?mode=observe">Observe</a><a href="?mode=play">Play</a>
   </nav>
-  <section id="mobile-start" hidden aria-labelledby="mobile-start-title" style="position:fixed;z-index:45;inset:0;background:#131c27;padding:24px;overflow:auto;color:white;font-size:16px"><h2 id="mobile-start-title" style="font-size:24px;display:block;margin-bottom:16px">ALife preview — mobile safe start</h2><p style="line-height:1.6;margin-bottom:20px">The simulation uses WebGPU. Start a reduced-load session only when ready. If your browser reloads or closes, return here instead of restarting automatically.</p><button id="mobile-start-button" style="min-height:48px;font-size:16px;padding:12px;width:100%;margin-bottom:16px">Start reduced-load simulation</button><p id="mobile-start-status" role="status" style="margin-bottom:20px"></p><a href="../../" style="color:#9ce5ff;display:inline-flex;align-items:center;min-height:44px">Return to all experiences</a></section>
+  <dialog id="mobile-start" hidden aria-labelledby="mobile-start-title" aria-describedby="mobile-start-description" style="position:fixed;z-index:45;inset:0;background:#131c27;padding:24px;overflow:auto;color:white;font-size:16px;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0"><h2 id="mobile-start-title" style="font-size:24px;display:block;margin-bottom:16px">ALife preview — mobile safe start</h2><p id="mobile-start-description" style="line-height:1.6;margin-bottom:20px">The simulation uses WebGPU. Start a reduced-load session only when ready. If your browser reloads or closes, return here instead of restarting automatically.</p><button id="mobile-start-button" autofocus style="min-height:48px;font-size:16px;padding:12px;width:100%;margin-bottom:16px">Start reduced-load simulation</button><p id="mobile-start-status" role="status" style="margin-bottom:20px"></p><a href="../../" style="color:#9ce5ff;display:inline-flex;align-items:center;min-height:44px">Return to all experiences</a></dialog>
   <section id="arena-message" role="status" hidden><p id="arena-error"></p><a href="../../">Return to EvoForge</a></section>
   <div id="panel-controls" role="group" aria-label="Arena panels"><button id="panel-life" aria-controls="hud-left" aria-expanded="true">‹ Life</button><button id="panel-world" aria-controls="hud-right" aria-expanded="true">World ›</button><button id="hud-toggle" aria-label="Hide both panels">Hide panels</button></div>
   <div id="viewport-tool-stack">
@@ -210,20 +210,20 @@
 
     <div class="section-title">
       <span>Guilds, Bonds & Autotomy</span>
-      <span id="tick-label">T=0 | Bonds: 0 | Drops: 0 | Dense: 0</span>
+      <span id="tick-label">Waiting for first measurement</span>
     </div>
     <div class="guild-bar">
-      <div class="guild-pill"><div style="color:#3fb950">Herbivore</div><b id="g-herb">0</b></div>
-      <div class="guild-pill"><div style="color:#ff5533">Carnivore</div><b id="g-carn">0</b></div>
-      <div class="guild-pill"><div style="color:#f0b429">Scavenger</div><b id="g-scav">0</b></div>
-      <div class="guild-pill"><div style="color:#38bdf8">Omnivore</div><b id="g-omni">0</b></div>
+      <div class="guild-pill"><div style="color:#3fb950">Herbivore</div><b id="g-herb">--</b></div>
+      <div class="guild-pill"><div style="color:#ff5533">Carnivore</div><b id="g-carn">--</b></div>
+      <div class="guild-pill"><div style="color:#f0b429">Scavenger</div><b id="g-scav">--</b></div>
+      <div class="guild-pill"><div style="color:#38bdf8">Omnivore</div><b id="g-omni">--</b></div>
     </div>
 
     <canvas id="sparkline" width="320" height="44"></canvas>
     <div class="energy-bar">
-      <div id="bar-creatures" style="width:45%; background:#ff5533;"></div>
-      <div id="bar-flora" style="width:45%; background:#2ea043;"></div>
-      <div id="bar-carcass" style="width:10%; background:#d29922;"></div>
+      <div id="bar-creatures" style="width:0%; background:#ff5533;"></div>
+      <div id="bar-flora" style="width:0%; background:#2ea043;"></div>
+      <div id="bar-carcass" style="width:0%; background:#d29922;"></div>
     </div>
     <div style="display:flex; justify-content:space-between; font-size:9px; color:var(--muted);">
       <span>Fauna: <b id="e-fauna" style="color:#fff">--</b></span>
@@ -233,12 +233,12 @@
 
     <div class="section-title">Creature populations · select to highlight and tune</div>
     <div class="roster-grid">
-      <div class="faction-card" id="card-0" role="button" tabindex="0" aria-pressed="false" aria-label="Worms"><div class="faction-name"><span><span class="dot" style="background:var(--sp0)"></span>Worms</span><span id="gen-0">G1</span></div><div class="faction-stat">Alive: <b id="cnt-0">110</b> | Amphibious</div></div>
-      <div class="faction-card" id="card-1" role="button" tabindex="0" aria-pressed="false" aria-label="Urchins"><div class="faction-name"><span><span class="dot" style="background:var(--sp1)"></span>Urchins</span><span id="gen-1">G1</span></div><div class="faction-stat">Alive: <b id="cnt-1">32</b> | Heavy Sinker</div></div>
-      <div class="faction-card" id="card-2" role="button" tabindex="0" aria-pressed="false" aria-label="Centipedes"><div class="faction-name"><span><span class="dot" style="background:var(--sp2)"></span>Centipedes</span><span id="gen-2">G1</span></div><div class="faction-stat">Alive: <b id="cnt-2">28</b> | Climber</div></div>
-      <div class="faction-card" id="card-3" role="button" tabindex="0" aria-pressed="false" aria-label="Amoebas"><div class="faction-name"><span><span class="dot" style="background:var(--sp3)"></span>Amoebas</span><span id="gen-3">G1</span></div><div class="faction-stat">Alive: <b id="cnt-3">26</b> | Aquatic</div></div>
-      <div class="faction-card" id="card-4" role="button" tabindex="0" aria-pressed="false" aria-label="Anglers"><div class="faction-name"><span><span class="dot" style="background:var(--sp4)"></span>Anglers</span><span id="gen-4">G1</span></div><div class="faction-stat">Alive: <b id="cnt-4">22</b> | Benthic Lure</div></div>
-      <div class="faction-card" id="card-5" role="button" tabindex="0" aria-pressed="false" aria-label="Jellies"><div class="faction-name"><span><span class="dot" style="background:var(--sp5)"></span>Jellies</span><span id="gen-5">G1</span></div><div class="faction-stat">Alive: <b id="cnt-5">20</b> | Aero/Hydro</div></div>
+      <div class="faction-card" id="card-0" role="button" tabindex="0" aria-pressed="false" aria-label="Worms"><div class="faction-name"><span><span class="dot" style="background:var(--sp0)"></span>Worms</span><span id="gen-0">--</span></div><div class="faction-stat">Alive: <b id="cnt-0">--</b> | Amphibious</div></div>
+      <div class="faction-card" id="card-1" role="button" tabindex="0" aria-pressed="false" aria-label="Urchins"><div class="faction-name"><span><span class="dot" style="background:var(--sp1)"></span>Urchins</span><span id="gen-1">--</span></div><div class="faction-stat">Alive: <b id="cnt-1">--</b> | Heavy Sinker</div></div>
+      <div class="faction-card" id="card-2" role="button" tabindex="0" aria-pressed="false" aria-label="Centipedes"><div class="faction-name"><span><span class="dot" style="background:var(--sp2)"></span>Centipedes</span><span id="gen-2">--</span></div><div class="faction-stat">Alive: <b id="cnt-2">--</b> | Climber</div></div>
+      <div class="faction-card" id="card-3" role="button" tabindex="0" aria-pressed="false" aria-label="Amoebas"><div class="faction-name"><span><span class="dot" style="background:var(--sp3)"></span>Amoebas</span><span id="gen-3">--</span></div><div class="faction-stat">Alive: <b id="cnt-3">--</b> | Aquatic</div></div>
+      <div class="faction-card" id="card-4" role="button" tabindex="0" aria-pressed="false" aria-label="Anglers"><div class="faction-name"><span><span class="dot" style="background:var(--sp4)"></span>Anglers</span><span id="gen-4">--</span></div><div class="faction-stat">Alive: <b id="cnt-4">--</b> | Benthic Lure</div></div>
+      <div class="faction-card" id="card-5" role="button" tabindex="0" aria-pressed="false" aria-label="Jellies"><div class="faction-name"><span><span class="dot" style="background:var(--sp5)"></span>Jellies</span><span id="gen-5">--</span></div><div class="faction-stat">Alive: <b id="cnt-5">--</b> | Aero/Hydro</div></div>
     </div>
 
     <div class="section-title">Inspect ecosystem</div>
@@ -327,9 +327,9 @@ const launchQuery = new URLSearchParams(location.search);
 const mode = launchQuery.get('mode') === 'play' ? 'play' : 'observe';
 const initialSeed = launchQuery.get('seed');
 const validSeed = initialSeed !== null && /^\d{1,10}$/.test(initialSeed) && Number(initialSeed) <= 0xffffffff;
-const experience = { id: 'alife', version: '0.1.0-rdte.9', upstream: 'gemini-v7', mode, phase: 'initializing', error: null };
+const experience = { id: 'alife', version: '0.1.0-rdte.10', upstream: 'gemini-v7', mode, phase: 'initializing', error: null };
 let paused = false, stopped = false, resetEpoch = 0, viewDirty = true;
-document.getElementById('experience-mode').textContent = mode === 'play' ? 'Preview · Play' : 'Preview · Observe';
+document.getElementById('experience-mode').textContent = (/\/preview\//.test(location.pathname)?'Preview · ':'') + (mode === 'play' ? 'Play' : 'Observe');
 function setPaused(value) {
   if (typeof value !== 'boolean') throw new TypeError('pause requires a boolean');
   paused = value; viewDirty = true;
@@ -515,18 +515,32 @@ function ecologyAudio(sample) {
 const telemetry = {
   history: [],
   latest: {
-    tick: 0, fps: 60, dynamicBonds: 0, autotomyDrops: 0, fastMovingNodes:0,
-    populations: { worms: 110, urchins: 32, centipedes: 28, amoebas: 26, anglers: 22, jellies: 20 },
-    generations: { worms: 1, urchins: 1, centipedes: 1, amoebas: 1, anglers: 1, jellies: 1 },
-    guilds: { herbivore: 0, carnivore: 0, scavenger: 0, omnivore: 0 },
-    energy: { fauna: 0, flora: 0, carcass: 0, total: 0 },
+    sampled: false, tick: 0, fps: null, dynamicBonds: null, autotomyDrops: null, fastMovingNodes: null,
+    populations: { worms: null, urchins: null, centipedes: null, amoebas: null, anglers: null, jellies: null },
+    generations: { worms: null, urchins: null, centipedes: null, amoebas: null, anglers: null, jellies: null },
+    guilds: { herbivore: null, carnivore: null, scavenger: null, omnivore: null },
+    energy: { fauna: null, flora: null, carcass: null, total: null },
     recommendation: null,
     events: []
   }
 };
 
-Object.keys(telemetry.latest.populations).forEach((k,i)=>telemetry.latest.populations[k]=state.popCounts[i]);
+// Planned founders live in state.popCounts. Telemetry represents actual GPU samples.
 const initialTelemetry = structuredClone(telemetry.latest);
+function clearTelemetryPresentation() {
+  for (let i = 0; i < 6; i++) {
+    document.getElementById('cnt-' + i).textContent = '--';
+    document.getElementById('gen-' + i).textContent = '--';
+  }
+  for (const id of ['g-herb', 'g-carn', 'g-scav', 'g-omni', 'e-fauna', 'e-flora', 'e-carcass']) document.getElementById(id).textContent = '--';
+  for (const id of ['bar-creatures', 'bar-flora', 'bar-carcass']) document.getElementById(id).style.width = '0%';
+  document.getElementById('tick-label').textContent = 'Waiting for first measurement';
+  document.getElementById('aftermath-status').textContent = 'Ecological effects pending';
+  document.getElementById('event-log').textContent = '';
+  document.getElementById('director-advice').textContent = 'Waiting for first measurement';
+  const sparkline = document.getElementById('sparkline');
+  sparkline.getContext('2d')?.clearRect(0, 0, sparkline.width, sparkline.height);
+}
 function logEvent(msg) {
   telemetry.latest.events.unshift({ tick: state.simTick, msg });
   if (telemetry.latest.events.length > 25) telemetry.latest.events.pop();
@@ -2546,7 +2560,7 @@ async function init() {
   function uploadEcosystem() {
     eco = buildEcosystem();
     resetEpoch++; state.simTick = 0; randomState = state.seed || 0x6d2b79f5; state.blastPower = 0;resetInterventions();
-    telemetry.history = []; telemetry.latest = structuredClone(initialTelemetry);
+    telemetry.history = []; telemetry.latest = structuredClone(initialTelemetry); clearTelemetryPresentation();
     device.queue.writeBuffer(nodeBuffer, 0, eco.nodeBuf, 0, eco.activeNodes*48);
     device.queue.writeBuffer(nodeBuffer, eco.activeNodes*48*2, eco.templateBuf);
     device.queue.writeBuffer(statsBuffer,0,new Uint32Array(41));
@@ -2574,6 +2588,7 @@ async function init() {
   document.getElementById('performance-mode').addEventListener('change',e=>{state.performanceMode=e.target.value;slowMs=0;if(state.performanceMode==='reduced')applyBudget(Math.min(24,arenaProfile.hz),Math.min(.75,arenaProfile.dpr));else applyBudget(arenaProfile.hz,arenaProfile.dpr);});
 
   let lastTime = performance.now(), smoothDt = 16.6, readingStats = false;
+  let cadenceHz = state.targetHz, nextStepAt = lastTime + 1000 / cadenceHz;
 
   const validationError = await device.popErrorScope();
   if (validationError) throw validationError;
@@ -2583,13 +2598,20 @@ async function init() {
   function frame(now) {
     if (stopped) return;
     if(budgetPending){budgetPending=false;resize();resizeDepth();}
-    if (document.hidden || (arenaProfile.name!=='smoke' && !paused && now-lastTime<1000/state.targetHz-1)) { requestAnimationFrame(frame); return; }
-    if (paused && !viewDirty) { lastTime=now; requestAnimationFrame(frame); return; }
+    const period = 1000 / state.targetHz;
+    if (cadenceHz !== state.targetHz) { cadenceHz = state.targetHz; nextStepAt = now + period; }
+    if (document.hidden) { lastTime=now; nextStepAt=now+period; requestAnimationFrame(frame); return; }
+    if (arenaProfile.name!=='smoke' && !paused && now<nextStepAt-1) { requestAnimationFrame(frame); return; }
+    if (paused && !viewDirty) { lastTime=now; nextStepAt=now+period; requestAnimationFrame(frame); return; }
     const stepping = !paused;
     viewDirty = false;
     if (stepping) {
     const rawDt = Math.max(1,now-lastTime);
     lastTime = now;
+    // Preserve the target cadence across RAF rounding (24/45 Hz on 60/120 Hz displays).
+    // Drop missed deadlines after a stall; never replay a backlog or queue another GPU frame.
+    nextStepAt += period;
+    if (nextStepAt <= now + 1) nextStepAt = now + period;
     smoothDt = smoothDt * 0.9 + rawDt * 0.1;
     state.simTick++;
     state.blastPower = 0;
@@ -2623,7 +2645,7 @@ async function init() {
     }
     f32[11]=state.simTick<=fireUntil?1:0;packCraters(f32,72);packImpacts(f32,136);
     device.queue.writeBuffer(simParamBuffer, 0, simBuf);
-    } else lastTime=now;
+    } else { lastTime=now; nextStepAt=now+period; }
 
     const eye = cameraEye();
     const lens=arenaViewLens(canvas.width/canvas.height);
@@ -2710,6 +2732,7 @@ async function init() {
         }
         const eFlora = arr[12], eFauna = arr[13], eCarcass = arr[14];
         const totalE = Math.max(1, eFlora + eFauna + eCarcass);
+        telemetry.latest.sampled = true;
         telemetry.latest.tick = sampleTick;
         telemetry.latest.fps = Math.round(1000 / smoothDt);
         telemetry.latest.dynamicBonds = arr[19];
@@ -2723,7 +2746,7 @@ async function init() {
         document.getElementById('aftermath-status').textContent='Fire '+arr[30]+' cells · soil minerals '+arr[33]+' · impact losses (flora/fauna) '+arr[29]+'/'+arr[27]+' · fire flora lost '+arr[31]+' · remains '+arr[34]+' · older '+arr[36];
         telemetry.latest.guilds = { herbivore: arr[15], carnivore: arr[16], scavenger: arr[17], omnivore: arr[18] };
 
-        document.getElementById('tick-label').textContent = `T=${state.simTick} | Bonds: ${telemetry.latest.dynamicBonds} | Drops: ${telemetry.latest.autotomyDrops} | Dense: ${telemetry.latest.neighborTruncations}`;
+        document.getElementById('tick-label').textContent = `Measured T=${sampleTick} | Bonds: ${telemetry.latest.dynamicBonds} | Drops: ${telemetry.latest.autotomyDrops} | Dense: ${telemetry.latest.neighborTruncations}`;
         document.getElementById('g-herb').textContent = arr[15];
         document.getElementById('g-carn').textContent = arr[16];
         document.getElementById('g-scav').textContent = arr[17];
@@ -2738,7 +2761,7 @@ async function init() {
 
         ecologyAudio(telemetry.latest);
 
-        telemetry.history.push({ tick: state.simTick, populations: { ...telemetry.latest.populations } });
+        telemetry.history.push({ tick: sampleTick, populations: { ...telemetry.latest.populations } });
         if (telemetry.history.length > 100) telemetry.history.shift();
         drawSparkline();
         if (state.simTick % 90 === 0) evaluateEcosystemDirector();
@@ -2913,7 +2936,7 @@ const efPaths={
  volume:'<path d="M3 9h4l5-4v14l-5-4H3ZM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
  mute:'<path d="M3 9h4l5-4v14l-5-4H3Zm13 0 5 6m0-6-5 6"/>'
 };
-const efKey="evoforge.preview.appearance.v1";
+const efKey=typeof location!=="undefined"&&/\/preview\//.test(location.pathname)?"evoforge.preview.appearance.v1":"evoforge.appearance.v1";
 const efCss=`
 :root[data-ef-theme=light]{color-scheme:light;--ef-surface:#f6f8fa;--ef-ink:#18222d;--ef-border:#a8b1bc;--ef-active:#d4e8f5;--ef-accent:#075d9a}
 :root[data-ef-theme=dark]{color-scheme:dark;--ef-surface:#202832;--ef-ink:#f0f4f8;--ef-border:#677888;--ef-active:#284b63;--ef-accent:#9edbff}
@@ -3040,10 +3063,14 @@ if(typeof ResizeObserver!=="undefined")new ResizeObserver(measureTools).observe(
 const beginArena=()=>init().catch(error => failArena(error.message || String(error)));
 if(mobileBudget){
   const entry=document.getElementById('mobile-start'),start=document.getElementById('mobile-start-button'),status=document.getElementById('mobile-start-status');
-  entry.hidden=false;document.getElementById('backend-badge').textContent='AWAITING START';
+  document.getElementById('backend-badge').textContent='AWAITING START';
   experience.phase='awaiting-start';
   if(!navigator.gpu){start.disabled=true;status.textContent='WebGPU is not available in this browser. Return to the other experiences.';}
-  start.addEventListener('click',()=>{start.disabled=true;entry.hidden=true;beginArena();},{once:true});
+  // The native modal keeps keyboard and assistive-technology focus inside the
+  // start/return decision. Dismissing it must not expose an unstarted arena.
+  entry.addEventListener('cancel',event=>event.preventDefault());
+  entry.hidden=false;entry.showModal();
+  start.addEventListener('click',()=>{start.disabled=true;entry.close();entry.hidden=true;document.getElementById('canvas').focus();beginArena();},{once:true});
 }else beginArena();
 </script>
 </body>

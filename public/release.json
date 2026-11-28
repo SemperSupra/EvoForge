@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "0.2.0-rc.1",
-  "channel": "experimental-preview",
+  "version": "0.2.0-rc.2",
+  "channel": "release-candidate",
   "qualification": "pending",
   "scope": [
     "mosaic-craft",
@@ -12,7 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "Owner-authorized experimental preview only. Includes R102 and R104. Separate local storage and offline cache names. No production approval, physical-device certification or performance guarantee.",
-  "arenaVersion": "0.1.0-rdte.9",
-  "preview": "R106"
+  "notes": "Integrated MVP release candidate. Mosaic recipes preserve exact engine versions. Arena is experimental and requires functional WebGPU; mobile starts only with explicit consent. Physical-device, thermal and assistive-technology qualification are recorded separately from automated browser evidence.",
+  "arenaVersion": "0.1.0-rdte.10"
 }

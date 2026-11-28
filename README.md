@@ -2,7 +2,7 @@
 
 EvoForge is a local-first browser laboratory for evolutionary art and artificial-life simulations. No account or backend is required.
 
-**This branch is the reproducible 0.2.0-rc.1 release candidate, not a stable release.** The live site is [EvoForge](https://sempersupra.github.io/EvoForge/). It remains on its previously published version until a qualified candidate is promoted.
+**This branch contains a reproducible release candidate.** The live site is [EvoForge](https://sempersupra.github.io/EvoForge/). It remains on its previously published version until a qualified candidate is promoted.
 
 ## Start here
 
@@ -25,7 +25,11 @@ See [user guide](docs/USAGE.md) and [reproduction guide](docs/QUALIFICATION.md).
 
 ## Qualification
 
-The primary public qualification uses an optimized Alpine compiler, a separate isolated Alpine Chromium profile, and native Apple Metal. The workflow builds the exact reviewed source, scans the actual tool images, performs deterministic and production checks, and signs the verified distribution. It does not deploy. No failed, missing or skipped gate is acceptance. Older Debian tooling and optional manual browser/runtime diagnostics are retained for comparison, not as the release qualification authority.
+Public release qualification requires the Debian Trixie tooling tests and canonical goldens, two offline builds with the pinned Alpine compiler, a separate network-isolated Alpine Chromium profile, and native Apple Metal. Debian and Alpine distributions must match the reviewed manifest. The workflow scans the actual compiler and browser images, checks the locked application dependencies, exercises the built site and signs the verified distribution. It does not deploy. No failed, missing or skipped gate is acceptance.
+
+Manifest acquisition is a separate observation stage: two matching builds produce a proposed manifest, then its exact hash is reviewed and committed before the strict qualification run. Acquisition has no signing or deployment capability and cannot supply a release pass. The [reproduction guide](docs/QUALIFICATION.md) describes the sequence and exact evidence.
+
+Publication uses the separate guarded GitHub Pages workflow with an exact qualified source, run, artifact and manifest. The production site changes only after the eligible candidate is authorized and its deployed bytes pass HTTPS verification. Research and private development history are excluded from the public source and distribution.
 
 The [Actions runs](https://github.com/SemperSupra/EvoForge/actions) retain qualification evidence. Mobile emulation is not physical mobile testing.
 

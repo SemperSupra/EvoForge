@@ -23,7 +23,7 @@ try{
   localStorage.setItem(productionKey,JSON.stringify(sentinel));localStorage.setItem(lensKey,'{"leftWidth":333}');
   await new Promise((ok,fail)=>{const r=indexedDB.open('evoforge-db',1);r.onupgradeneeded=()=>r.result.createObjectStore('sentinel');r.onerror=()=>fail(r.error);r.onsuccess=()=>{const db=r.result,t=db.transaction('sentinel','readwrite');t.objectStore('sentinel').put('keep-production','marker');t.oncomplete=()=>{db.close();ok();};t.onerror=()=>fail(t.error);};});
   await(await caches.open(productionCache)).put(location.origin+'/production-marker',new Response('keep-cache'));
-  await(await caches.open('evoforge-preview-alife-0.1.0-rdte.8')).put(location.origin+'/preview-old-marker',new Response('old preview'));
+  await(await caches.open('evoforge-preview-alife-0.1.0-rdte.9')).put(location.origin+'/preview-old-marker',new Response('old preview'));
  },{sentinel,productionKey,lensKey,productionCache});
  await p.goto(preview);await p.locator('#preview-notice').waitFor();assert.equal(await p.locator('#preview-notice a').getAttribute('href'),'../');
  const hrefs=await p.locator('a[href]').evaluateAll(es=>es.map(e=>e.href));assert.ok(hrefs.some(h=>h.includes('/preview/')));
@@ -37,10 +37,10 @@ try{
  assert.equal(await p.evaluate(key=>localStorage.getItem(key),lensKey),'{"leftWidth":333}');
  const dbNames=await p.evaluate(async()=> (await indexedDB.databases()).map(d=>d.name).sort());assert.ok(dbNames.includes('evoforge-db')&&dbNames.includes('evoforge-preview-db'));
  await p.screenshot({path:evidence+'/preview-mosaic.png'});
- const shell=preview+'experiences/alife/index.html',manifest=preview+'experiences/alife/manifest.webmanifest',fresh='evoforge-preview-alife-0.1.0-rdte.9';
+ const shell=preview+'experiences/alife/index.html',manifest=preview+'experiences/alife/manifest.webmanifest',fresh='evoforge-preview-alife-0.1.0-rdte.10';
  await p.goto(shell+'?mode=observe&profile=mobile');
  await p.waitForFunction(()=>navigator.serviceWorker.controller!==null,null,{timeout:30000});
- await p.waitForFunction(async({fresh,productionCache})=>{const keys=await caches.keys();return keys.includes(fresh)&&keys.includes(productionCache)&&!keys.includes('evoforge-preview-alife-0.1.0-rdte.8');},{fresh,productionCache});
+ await p.waitForFunction(async({fresh,productionCache})=>{const keys=await caches.keys();return keys.includes(fresh)&&keys.includes(productionCache)&&!keys.includes('evoforge-preview-alife-0.1.0-rdte.9');},{fresh,productionCache});
  const scope=await p.evaluate(async()=> (await navigator.serviceWorker.getRegistration()).scope);assert.equal(scope,preview+'experiences/alife/');
  const preserved=await p.evaluate(async({productionCache,productionKey,lensKey})=>{
   const cache=await(await caches.open(productionCache)).match(location.origin+'/production-marker');
@@ -49,7 +49,7 @@ try{
  },{productionCache,productionKey,lensKey});
  assert.deepEqual(preserved,{cache:'keep-cache',marker:'keep-production',theme:sentinel,lens:'{"leftWidth":333}'});
  const online=await p.evaluate(async({shell,manifest})=>[await(await fetch(shell)).text(),await(await fetch(manifest)).text()],{shell,manifest});
- assert.ok(online[0].includes('Preview · Observe'));assert.equal(JSON.parse(online[1]).short_name,'ALife Preview');
+ assert.ok(online[0].includes('Preview · Observe'));assert.equal(JSON.parse(online[1]).short_name,'ALife Arena');
  await ctx.setOffline(true);
  const offline=await p.evaluate(async({shell,manifest})=>[await(await fetch(shell+'?mode=play')).text(),await(await fetch(manifest)).text()],{shell,manifest});
  assert.deepEqual(offline,online);await ctx.setOffline(false);

@@ -17,7 +17,7 @@ try{
   });
   await p.goto(base+'experiences/alife/index.html?mode=play&seed=42&profile=smoke');if(touch)await p.locator('#mobile-start-button').click();
   await p.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s&&(s.phase==='error'||s.telemetry.tick>=15);},null,{timeout:120000});
-  const snap=()=>p.evaluate(()=>window.__ARENA_RPC__.getState()),initial=await snap();assert.notEqual(initial.phase,'error',initial.error);assert.equal(initial.version,'0.1.0-rdte.9');assert.equal(await p.evaluate(()=>window.__adapter.fallback),false);
+  const snap=()=>p.evaluate(()=>window.__ARENA_RPC__.getState()),initial=await snap();assert.notEqual(initial.phase,'error',initial.error);assert.equal(initial.version,'0.1.0-rdte.10');assert.equal(await p.evaluate(()=>window.__adapter.fallback),false);
   await p.evaluate(()=>window.__ARENA_RPC__.setPaused(true));
   const matchedFrame=()=>p.waitForFunction(()=>{const v=lastSubmittedCamera,c=document.getElementById('canvas'),r=c.getBoundingClientRect();return v&&v.width===c.width&&v.height===c.height&&Math.abs(v.cssWidth-r.width)<=1&&Math.abs(v.cssHeight-r.height)<=1&&v.revision===window.__ARENA_RPC__.getState().knobs.state.viewRevision;},null,{timeout:20000});
   const refresh=async id=>{const rev=(await snap()).knobs.state.viewRevision;await p.locator('#'+id).click();await p.waitForFunction(r=>window.__ARENA_RPC__.getState().knobs.state.viewRevision>r,rev,{timeout:20000});await matchedFrame();};

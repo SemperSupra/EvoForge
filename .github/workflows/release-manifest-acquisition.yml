@@ -1,0 +1,43 @@
+name: Observe final candidate manifest (no release qualification)
+on:
+  pull_request:
+    branches: [rdte/experimental-preview-r106]
+permissions:
+  contents: read
+env:
+  EXPECTED_SOURCE: ${{ github.event.pull_request.head.sha }}
+jobs:
+  manifest-acquisition:
+    if: github.repository == 'SemperSupra/EvoForge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Observe two matching offline builds from exact reviewed dependency pins
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          bash scripts/build-alpine-candidate.sh "$RUNNER_TEMP/manifest-observation" "$EXPECTED_SOURCE" --observe-manifest
+          evidence="$RUNNER_TEMP/manifest-observation/evidence"
+          test "$(cat "$evidence/source.txt")" = "$EXPECTED_SOURCE"
+          test "$(cat "$evidence/build-result.txt")" = OBSERVED_BUILD_ONLY
+          cmp "$evidence/dist-1.sha256" "$evidence/dist-2.sha256"
+          printf '%s\n' "$GITHUB_SHA" > "$evidence/workflow-event-sha.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: manifest-acquisition-evidence
+          path: ${{ runner.temp }}/manifest-observation/evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: manifest-acquisition-site
+          path: ${{ runner.temp }}/manifest-observation/site/
+          if-no-files-found: error
+          retention-days: 30
+# Deliberately no id-token, attestations, Pages permission or promotion job.
+# Observation cannot satisfy the strict pipeline's PASS_BUILD_ONLY/scanner/browser/native receipts.

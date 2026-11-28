@@ -1,4 +1,4 @@
-name: Public Alpine release-source qualification
+name: Public release-source qualification
 on:
   push:
     branches: [release-source]
@@ -11,16 +11,44 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Qualify the exact source in the mandatory Debian tooling container
+        run: |
+          set -euo pipefail
+          mkdir -p debian-evidence
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf '%s\n' "$GITHUB_SHA" > debian-evidence/source.txt
+          docker build --pull --file Dockerfile.tooling --tag evoforge-release-tooling .
+          docker image inspect evoforge-release-tooling --format '{{.Id}}' > debian-evidence/container-id.txt
+          docker run --rm evoforge-release-tooling bash -lc 'node -v; npm -v; dpkg-query -W' > debian-evidence/tooling-inventory.txt
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          git archive HEAD | tar -x -C "$work"
+          args=(--rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/tmp -e CI=1 -v "$work:/workspace")
+          docker run "${args[@]}" evoforge-release-tooling bash -lc 'set -euo pipefail; npm ci --ignore-scripts --no-audit; npm run typecheck; npm test -- --exclude scripts/wait-for-server.test.mjs; node --test scripts/wait-for-server.test.mjs; npm run build; npm run verify:dist' 2>&1 | tee debian-evidence/build.log
+          (cd "$work/dist" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > debian-evidence/dist.sha256
+          docker run "${args[@]}" evoforge-release-tooling bash -lc 'set -euo pipefail; npx playwright install chromium; npm run dev -- --host 127.0.0.1 --port 5173 & pid=$!; trap "kill $pid 2>/dev/null || true" EXIT; node scripts/wait-for-server.mjs http://127.0.0.1:5173/ 60000; npm run golden:test' 2>&1 | tee debian-evidence/golden.log
+          printf 'PASS\n' > debian-evidence/result.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: candidate-debian-evidence
+          path: debian-evidence/
+          if-no-files-found: error
+          retention-days: 30
       - name: Rebuild from public pinned sources, then run two offline application builds
         run: |
           set -euo pipefail
           bash scripts/build-alpine-candidate.sh "$RUNNER_TEMP/candidate" "$GITHUB_SHA"
           for dir in evidence site package image-export; do mv "$RUNNER_TEMP/candidate/$dir" .; done
+          test "$(cat debian-evidence/source.txt)" = "$GITHUB_SHA"
+          test "$(cat debian-evidence/result.txt)" = PASS
+          cmp debian-evidence/dist.sha256 evidence/dist-1.sha256
+          cp debian-evidence/dist.sha256 evidence/debian-dist.sha256
       - name: Refresh full compiler vulnerability assessment
         run: |
           set -euo pipefail
@@ -279,6 +307,11 @@ jobs:
           name: candidate-metal-evidence
           path: metal-evidence
           digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: candidate-debian-evidence
+          path: debian-evidence
+          digest-mismatch: error
       - name: Verify same-run source and artifact receipts
         run: |
           set -euo pipefail
@@ -287,6 +320,9 @@ jobs:
             test "$(cat "$dir/result.txt")" = PASS
             cmp "$dir/dist-1.sha256" build-evidence/dist-1.sha256
           done
+          test "$(cat debian-evidence/source.txt)" = "$GITHUB_SHA"
+          test "$(cat debian-evidence/result.txt)" = PASS
+          cmp debian-evidence/dist.sha256 build-evidence/dist-1.sha256
           (cd package && sha256sum -c SHA256SUMS)
           mkdir extracted
           tar -xf package/evoforge-site.tar -C extracted
@@ -295,7 +331,7 @@ jobs:
           cp build-evidence/dist-1.sha256 package/
           printf '%s\n' "$GITHUB_SHA" > package/source.txt
           printf '%s\n' "$GITHUB_RUN_ID" > package/run.txt
-          printf '%s\n' 'Built by this exact workflow run; compiler scan, isolated Chromium, native Metal and distribution checks passed. Candidate only; no deployment or approval.' > package/SCOPE.txt
+          printf '%s\n' 'Built by this exact workflow run; Debian tests/goldens, matching Debian/Alpine distributions, compiler scan, isolated Chromium, native Metal and distribution checks passed. Candidate only; no deployment or approval.' > package/SCOPE.txt
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         id: attest
         with:

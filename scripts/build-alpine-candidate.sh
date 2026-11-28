@@ -2,7 +2,9 @@
 # Rebuild reviewed public source with a pinned, disposable Alpine compiler.
 # Requires local linux/amd64 Docker, Git, Bash, curl, GNU coreutils and tar.
 set -euo pipefail
-[[ $# == 1 || $# == 2 ]] || { echo 'Usage: bash scripts/build-alpine-candidate.sh NEW_OUTPUT_DIRECTORY [GIT_REVISION]' >&2; exit 2; }
+[[ $# -ge 1 && $# -le 3 ]] || { echo 'Usage: bash scripts/build-alpine-candidate.sh NEW_OUTPUT_DIRECTORY [GIT_REVISION [--observe-manifest]]' >&2; exit 2; }
+mode="${3:-qualify}"
+case "$mode" in qualify|--observe-manifest) ;; *) echo 'Unknown build mode; manifest observation requires explicit --observe-manifest' >&2; exit 2;; esac
 src="$(git rev-parse --verify "${2:-HEAD}^{commit}")"
 out="$(realpath -m "$1")"
 test ! -e "$out"
@@ -11,6 +13,9 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 base=alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 npm_sha=fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897
+# Set reviewed dependency pins before acquisition; update the manifest pin only after reviewing its observation.
+package_sha=f834a0fed83be75d92dbf35422b6424814ef907e0589829652cd3783bd9639d3
+lockfile_sha=6bbd173aa5c47dfbafef53ff7cd4f537b0134a0b99df7739b2ae09477dde9ede
 manifest_sha=bd4a36625418c9efb946f110534ac390593de31ab5fd8832a2cb58b9c32d8e1e
 printf '%s\n' "$src" > "$out/evidence/source.txt"
 mkdir "$tmp/context" "$tmp/cache" "$tmp/prefetch"
@@ -22,7 +27,8 @@ image="$(cat "$out/evidence/compiler-id.txt")"
 docker image inspect "$image" > "$out/evidence/compiler-image.json"
 docker run --rm --network none --platform linux/amd64 --entrypoint sh "$image" -ec 'apk info -v | sort; node --version; npm --version; sha256sum /usr/bin/node; find /usr/local/lib/node_modules/npm -type f -exec sha256sum {} + | sort' > "$out/evidence/compiler-inventory.txt"
 git archive "$src" | tar -x -C "$tmp/prefetch"
-(cd "$tmp/prefetch" && printf '%s  %s\n' 7552f1df20b233b04da2040c36eb5a992a262d7558149d1092c6deb9bb8e5812 package.json 65b6c770ed63455930bdc84c42aa9d00bd57f66ce6dd13943aa6af5baf2f8214 package-lock.json | sha256sum -c -)
+(cd "$tmp/prefetch" && printf '%s  %s\n' "$package_sha" package.json "$lockfile_sha" package-lock.json | sha256sum -c -)
+(cd "$tmp/prefetch" && sha256sum package.json package-lock.json) > "$out/evidence/dependency-inputs.sha256"
 common=(--rm --platform linux/amd64 --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/tmp -w /workspace --entrypoint sh)
 docker run "${common[@]}" -v "$tmp/prefetch:/workspace" -v "$tmp/cache:/npm-cache" "$image" -ec 'test "$(node --version)" = v24.22.3; test "$(npm --version)" = 12.2.3; npm ci --ignore-scripts --no-audit --cache /npm-cache' 2>&1 | tee "$out/evidence/prefetch.log"
 docker run "${common[@]}" -v "$tmp/prefetch:/workspace" "$image" -ec 'npm audit --audit-level=low --json' > "$out/evidence/npm-audit.json"
@@ -39,10 +45,19 @@ for i in 1 2; do
 done
 cmp "$out/evidence/dist-1.sha256" "$out/evidence/dist-2.sha256"
 sha256sum "$out/evidence/dist-1.sha256" | tee "$out/evidence/manifest-observed.sha256"
-printf '%s  %s\n' "$manifest_sha" "$out/evidence/dist-1.sha256" | sha256sum -c -
+if [ "$mode" = qualify ]; then
+  printf '%s  %s\n' "$manifest_sha" "$out/evidence/dist-1.sha256" | sha256sum -c -
+fi
 cp -a "$tmp/src-1/dist/." "$out/site/"
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$out/package/evoforge-site.tar" -C "$out/site" .
 (cd "$out/package" && sha256sum evoforge-site.tar > SHA256SUMS)
+if [ "$mode" = --observe-manifest ]; then
+  # Acquisition cannot supply the PASS_BUILD_ONLY marker consumed by release signing.
+  printf '%s\n' OBSERVED_BUILD_ONLY > "$out/evidence/build-result.txt"
+  printf '%s\n' 'Two equal offline builds observed. Manifest is not reviewed/pinned; no security, browser, provenance or promotion acceptance.' > "$out/evidence/SCOPE.txt"
+  printf 'Observed manifest for source %s; review %s before a separately pinned qualification.\n' "$src" "$out/evidence/manifest-observed.sha256"
+  exit 0
+fi
 docker tag "$image" evoforge-alpine-compiler:node24-npm12
 docker save evoforge-alpine-compiler:node24-npm12 | gzip -n > "$out/image-export/compiler.docker.tar.gz"
 (cd "$out/image-export" && sha256sum compiler.docker.tar.gz > SHA256SUMS)

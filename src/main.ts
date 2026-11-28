@@ -4,6 +4,8 @@ import { mountLauncher } from "./ui/launcher";
 import { installChrome } from "./ui/chrome.mjs";
 
 async function main() {
+  const notice=document.getElementById("preview-notice");
+  if(notice && /\/preview\//.test(location.pathname)){notice.hidden=false;notice.style.display="flex";}
   const root = document.getElementById("app");
   if (!root) throw new Error("Missing #app root");
   // The golden hook is a dev-only test surface, not a public experience.
