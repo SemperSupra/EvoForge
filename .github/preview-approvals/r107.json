@@ -1,0 +1,12 @@
+{
+  "action": "publish-experimental-preview",
+  "scope": "preview/",
+  "production_source": "02d587a0d684fb59af5d097ca6b81dfd5c87bf0a",
+  "source": "4ea94a81e64616f8baf84cdf1a17ecdb86f62331",
+  "qualified_run": "46167671166",
+  "manifest": "2f6264eabf4369a1bbeae5eb174e42287f51670cbc0080d203a7a7a402d118a4",
+  "site_artifact": 15272510778,
+  "site_digest": "sha256:77a106887083cdcaa94f942e960ec53b338bb305e0ade4110befe74b2a48fae0",
+  "evidence_artifact": 15271599328,
+  "evidence_digest": "sha256:3a66cac618e4e10627a591fbb2543f1be8760c200b1dc1ca1aaa0439c79ad5bc"
+}
