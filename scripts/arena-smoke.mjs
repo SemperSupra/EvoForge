@@ -98,7 +98,7 @@ try{
   const pan=await snapshot();assert.ok(Math.hypot(pan.knobs.state.camCenterX,pan.knobs.state.camCenterZ)>0);assert.equal(pan.tick,paused.tick);
   await page.getByRole('button',{name:'Zoom in',exact:true}).click();
   assert.ok((await snapshot()).knobs.state.camDist<initialView.camDist);
-  await page.getByRole('button',{name:'Top',exact:true}).click();
+  await page.getByRole('button',{name:'Top view',exact:true}).click();
   const top=await snapshot();assert.ok(top.knobs.state.camPitch>1.4&&top.knobs.state.camPitch<Math.PI/2);
   await page.waitForFunction(r=>window.__ARENA_RPC__.getState().knobs.state.viewRevision>r,top.knobs.state.viewRevision-1);
   await capture(page,'arena-top-view');
@@ -123,6 +123,14 @@ try{
   await page.getByRole('heading',{name:'EvoForge',exact:true}).waitFor();
   await page.goto(base+'experiences/alife/index.html?mode=play&profile=smoke&seed=42');
   await progress(15);
+  // Compact layouts start with Life only. Open World through its public control
+  // before exercising the family buttons, just as a person using this layout does.
+  async function openWorldPanel(){
+    const control=page.getByRole('button',{name:'World panel',exact:true});
+    if(await control.getAttribute('aria-expanded')!=='true')await control.click();
+    assert.equal(await page.locator('#hud-right').isVisible(),true);
+  }
+  await openWorldPanel();
   for(let family=0;family<7;family++){
     await page.evaluate(()=>window.__ARENA_RPC__.setPaused(true));
     await page.locator('#fam-'+family).click();
@@ -137,6 +145,7 @@ try{
   // Never bypass overlay interception with force clicks.
   for(const viewport of [{width:390,height:844},{width:844,height:390}]){
     await page.setViewportSize(viewport);
+    await openWorldPanel();
     await page.locator('#fam-0').click({trial:true,timeout:10000});
     await page.locator('#fam-6').click({trial:true,timeout:10000});
     await page.getByRole('link',{name:'All experiences',exact:true}).click({trial:true,timeout:10000});

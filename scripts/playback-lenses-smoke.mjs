@@ -16,6 +16,26 @@ const setSpeed=async(seconds)=>{await speed().fill(String(60-seconds));await pag
 const btn=name=>page.getByRole('button',{name,exact:true});
 const sleep=ms=>page.waitForTimeout(ms);
 const results=[];
+async function rosterSnapshot(route,phase){
+ const state=await page.evaluate(()=>{
+  const read=element=>{
+   if(!element)return null;
+   const style=getComputedStyle(element),r=element.getBoundingClientRect();
+   const details=element.tagName==='DETAILS'?getComputedStyle(element,'::details-content'):null;
+   return {tag:element.tagName,id:element.id,className:element.getAttribute('class'),open:element.hasAttribute('open'),hidden:element.hidden,
+    ariaHidden:element.getAttribute('aria-hidden'),display:style.display,visibility:style.visibility,contentVisibility:style.contentVisibility,
+    detailsDisplay:details?.display,detailsVisibility:details?.contentVisibility,overflow:style.overflow,position:style.position,
+    rect:{x:r.x,y:r.y,width:r.width,height:r.height},scrollTop:element.scrollTop,scrollHeight:element.scrollHeight,clientHeight:element.clientHeight,
+    checkVisibility:typeof element.checkVisibility==='function'?element.checkVisibility({contentVisibilityAuto:true,visibilityProperty:true}):null};
+  };
+  const radar=document.getElementById('mosaic-lens-right'),roster=radar?.querySelector('details.radar-all-candidates'),summary=roster?.querySelector(':scope > summary');
+  const ancestry=[];for(let element=summary;element;element=element.parentElement)ancestry.push(read(element));
+  return {viewport:{width:innerWidth,height:innerHeight,scrollX,scrollY},workspace:{...document.querySelector('.mosaic-workspace')?.dataset},
+   focused:read(document.activeElement),radar:read(radar),roster:read(roster),summary:read(summary),ancestry};
+ });
+ console.log('PLAYBACK_ROSTER_STATE '+JSON.stringify({route,phase,...state}));
+ return state;
+}
 try{
  for(const route of ['mosaic-legacy','mosaic']){
    await page.goto('http://127.0.0.1:5174/?experience='+route);
@@ -87,9 +107,21 @@ try{
    assert.deepEqual(await ringIds(),identities);
    assert.deepEqual(await members(),identities,'View filtering must not delete or replace candidates');
    assert.equal(await generation(),viewGeneration,'view changes must not advance evolution');
+   await rosterSnapshot(route,'before-fullpage-capture');
    if(shots)await page.screenshot({path:join(shots,route+'-rings-radar.png'),fullPage:true});
+   await rosterSnapshot(route,'after-fullpage-capture');
    const roster=radar.locator('details.radar-all-candidates');
-   if(await roster.getAttribute('open')===null)await roster.locator(':scope > summary').click();
+   try{
+    // Filter changes and screenshots must preserve the explicitly opened pane.
+    assert.equal(await radar.getAttribute('open'),'','Radar must stay open through view-only updates');
+    if(await roster.getAttribute('open')===null)await roster.locator(':scope > summary').click();
+   }catch(error){
+    await rosterSnapshot(route,'roster-open-failure');
+    let bytes=await page.screenshot({type:'jpeg',quality:35});
+    if(bytes.length>90000)bytes=await page.screenshot({type:'jpeg',quality:20});
+    if(bytes.length<=90000)console.log('EVOFORGE_ROSTER_VISUAL '+JSON.stringify({route,mime:'image/jpeg',base64:bytes.toString('base64')}));
+    throw error;
+   }
    assert.deepEqual(await roster.locator('button[data-radar-candidate]').evaluateAll(es=>es.map(e=>e.dataset.radarCandidate).sort()),identities);
    await roster.locator('button[data-radar-candidate]').first().click();
    await btn('Radar').click();assert.ok(await page.locator('.focus-radar.open').isVisible());

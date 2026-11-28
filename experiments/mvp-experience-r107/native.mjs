@@ -42,6 +42,42 @@ async function measuredView(page) {
   }));
 }
 
+async function startupSnapshot(page, errors) {
+  const observed = await page.evaluate(() => {
+    const dialog = document.getElementById('mobile-start');
+    const style = dialog ? getComputedStyle(dialog) : null;
+    let state = null, stateReadError = null;
+    try { state = window.__ARENA_RPC__?.getState(); } catch (error) { stateReadError = error.message; }
+    let classifiedMobile = null;
+    try { classifiedMobile = mobileBudget; } catch {}
+    return {
+      readyState: document.readyState,
+      phase: state?.phase ?? null,
+      error: state?.error ?? null,
+      stateReadError,
+      tick: state?.tick ?? null,
+      sampled: state?.telemetry.sampled ?? null,
+      classifiedMobile,
+      coarsePointer: matchMedia('(pointer: coarse)').matches,
+      anyCoarsePointer: matchMedia('(any-pointer: coarse)').matches,
+      hoverNone: matchMedia('(hover: none)').matches,
+      maxTouchPoints: navigator.maxTouchPoints,
+      platform: navigator.platform,
+      userAgent: navigator.userAgent,
+      gpuAvailable: Boolean(navigator.gpu),
+      admission: window.observedAdmission ?? null,
+      bodyClass: document.body.className,
+      activeElement: document.activeElement?.id ?? null,
+      dialog: dialog ? {
+        hidden: dialog.hidden, open: dialog.open, modal: dialog.matches(':modal'),
+        display: style.display, visibility: style.visibility,
+        width: dialog.getBoundingClientRect().width, height: dialog.getBoundingClientRect().height
+      } : null
+    };
+  });
+  return { ...observed, pageErrors: [...errors] };
+}
+
 function assertSampleParity(view) {
   assert.equal(view.state.telemetry.sampled, true);
   assert.ok(view.state.telemetry.tick >= 15);
@@ -60,8 +96,17 @@ try {
   for (const [width, height, touch] of [[390, 844, true], [844, 390, true], [1280, 800, false]]) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, deviceScaleFactor: 1, serviceWorkers: 'block' });
     await context.addInitScript(() => {
+      const coarse = matchMedia('(pointer: coarse)');
+      window.observedAdmission = { coarseAtInit: coarse.matches, coarseChanges: [], gpuRequests: 0 };
+      coarse.addEventListener('change', event => {
+        if (window.observedAdmission.coarseChanges.length < 8) {
+          window.observedAdmission.coarseChanges.push({ matches: event.matches, at: performance.now() });
+        }
+      });
+      if (!navigator.gpu?.requestAdapter) return;
       const request = navigator.gpu.requestAdapter.bind(navigator.gpu);
       navigator.gpu.requestAdapter = async (...args) => {
+        window.observedAdmission.gpuRequests++;
         const adapter = await request(...args);
         if (adapter) window.observedAdapter = { vendor: adapter.info.vendor, fallback: adapter.info.isFallbackAdapter ?? adapter.isFallbackAdapter };
         return adapter;
@@ -70,10 +115,29 @@ try {
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(base + 'experiences/alife/index.html?mode=play&seed=42&profile=smoke');
-    if (touch) {
-      assert.equal(await page.locator('#mobile-start').evaluate(element => element.matches(':modal')), true);
-      assert.equal(await page.evaluate(() => window.__ARENA_RPC__.getState().telemetry.sampled), false);
-      await page.locator('#mobile-start-button').click();
+    try {
+      // Observe the application's admission boundary, without changing the input
+      // classification or triggering GPU initialization on behalf of the page.
+      await page.waitForFunction(() => {
+        const state = window.__ARENA_RPC__?.getState();
+        return state && state.phase !== 'initializing';
+      }, null, { timeout: 30000 });
+      const startup = await startupSnapshot(page, errors);
+      await writeFile(`${out}/${width}x${height}-startup.json`, JSON.stringify(startup, null, 2));
+      console.log('NATIVE_STARTUP ' + JSON.stringify({ width, height, touch, ...startup }));
+      if (touch) {
+        assert.equal(await page.locator('#mobile-start').evaluate(element => element.matches(':modal')), true);
+        assert.equal(await page.evaluate(() => window.__ARENA_RPC__.getState().telemetry.sampled), false);
+        assert.equal(startup.phase, 'awaiting-start', 'Touch startup must await an explicit decision');
+        assert.equal(startup.admission.gpuRequests, 0, 'Touch startup must not request a GPU before Start');
+        await page.locator('#mobile-start-button').click();
+      }
+    } catch (error) {
+      const failure = await startupSnapshot(page, errors).catch(captureError => ({ captureError: captureError.message, pageErrors: [...errors] }));
+      console.log('NATIVE_STARTUP_FAILURE ' + JSON.stringify({ width, height, touch, ...failure }));
+      await writeFile(`${out}/${width}x${height}-startup-failure.json`, JSON.stringify(failure, null, 2));
+      await page.screenshot({ path: `${out}/${width}x${height}-startup-failure.png` }).catch(captureError => console.log('NATIVE_STARTUP_SCREENSHOT_FAILURE ' + captureError.message));
+      throw error;
     }
     await page.waitForFunction(() => {
       const state = window.__ARENA_RPC__?.getState();

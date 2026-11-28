@@ -14,6 +14,20 @@ assert.equal(blob(baseline),'82e4d8940f193636654e4776583a329107c13a9b','exact R1
 const candidate=await readFile('public/experiences/alife/index.html','utf8');
 const pct=(xs,q)=>xs.length?[...xs].sort((a,b)=>a-b)[Math.floor((xs.length-1)*q)]:null;
 const summarize=xs=>({p50:pct(xs,.5),p95:pct(xs,.95),mean:xs.reduce((a,b)=>a+b,0)/Math.max(1,xs.length)});
+async function startupSnapshot(page,errors){
+ const state=await page.evaluate(()=>{
+  let app=null,stateReadError=null,classifiedMobile=null;
+  try{app=window.__ARENA_RPC__?.getState();}catch(error){stateReadError=error.message;}
+  try{classifiedMobile=mobileBudget;}catch{}
+  const dialog=document.getElementById('mobile-start'),style=dialog?getComputedStyle(dialog):null;
+  return {readyState:document.readyState,phase:app?.phase??null,error:app?.error??null,stateReadError,tick:app?.tick??null,deviceProfile:app?.knobs.state.deviceProfile??null,classifiedMobile,
+   coarsePointer:matchMedia('(pointer: coarse)').matches,anyCoarsePointer:matchMedia('(any-pointer: coarse)').matches,hoverNone:matchMedia('(hover: none)').matches,
+   maxTouchPoints:navigator.maxTouchPoints,platform:navigator.platform,userAgent:navigator.userAgent,gpuAvailable:Boolean(navigator.gpu),admission:window.__cadence?.admission??null,
+   bodyClass:document.body.className,activeElement:document.activeElement?.id??null,
+   dialog:dialog?{tag:dialog.tagName,hidden:dialog.hidden,open:dialog.open??null,modal:dialog.matches(':modal'),display:style.display,visibility:style.visibility,width:dialog.getBoundingClientRect().width,height:dialog.getBoundingClientRect().height}:null};
+ });
+ return {...state,pageErrors:[...errors]};
+}
 const rows=[];const {base,close}=await serve();let browser;
 try{
  browser=await chromium.launch({channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']});
@@ -29,15 +43,18 @@ try{
    await route.fulfill({response,body:arm==='baseline'?baseline:served});
   });
   await ctx.addInitScript(()=>{
-   const P=window.__cadence={frames:[],adapter:null,phase:'warmup',pending:0,maxPending:0,errors:[]};
+   const coarse=matchMedia('(pointer: coarse)');
+   const P=window.__cadence={frames:[],adapter:null,phase:'warmup',pending:0,maxPending:0,errors:[],admission:{coarseAtInit:coarse.matches,coarseChanges:[],gpuRequests:0}};
+   coarse.addEventListener('change',event=>{if(P.admission.coarseChanges.length<8)P.admission.coarseChanges.push({matches:event.matches,at:performance.now()});});
    let tick=0,nodes=0,lastTick=0,lastFrame=null,lastRaf=null,dispatches=0,workgroups=0;
    const raf=window.requestAnimationFrame.bind(window);
    window.requestAnimationFrame=callback=>{
     const requested=performance.now();
     return raf(timestamp=>{lastRaf={requested,timestamp,delivered:performance.now()};callback(timestamp);});
    };
+   if(!navigator.gpu?.requestAdapter)return;
    const request=navigator.gpu.requestAdapter.bind(navigator.gpu);
-   navigator.gpu.requestAdapter=async(...args)=>{const a=await request(...args);if(a)P.adapter={vendor:a.info.vendor,fallback:a.info.isFallbackAdapter??a.isFallbackAdapter};return a;};
+   navigator.gpu.requestAdapter=async(...args)=>{P.admission.gpuRequests++;const a=await request(...args);if(a)P.adapter={vendor:a.info.vendor,fallback:a.info.isFallbackAdapter??a.isFallbackAdapter};return a;};
    const write=GPUQueue.prototype.writeBuffer;
    GPUQueue.prototype.writeBuffer=function(b,o,d,...rest){
     if(b.size===608&&o===0&&d instanceof ArrayBuffer&&d.byteLength===608){const v=new Uint32Array(d);nodes=v[0];tick=v[4];}
@@ -59,7 +76,23 @@ try{
    };
   });
   await p.goto(base+'experiences/alife/index.html?mode=play&seed=42');
-  if(touch)await p.locator('#mobile-start-button').click();
+  try{
+   await p.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s&&s.phase!=='initializing';},null,{timeout:30000});
+   const startup=await startupSnapshot(p,errors);
+   await writeFile(out+'/trial-'+trial+'-startup.json',JSON.stringify(startup,null,2));
+   console.log('CADENCE_STARTUP '+JSON.stringify({trial,profile,arm,...startup}));
+   if(touch){
+    assert.equal(startup.phase,'awaiting-start','Touch startup must await an explicit decision');
+    assert.equal(startup.admission.gpuRequests,0,'Touch startup must not request a GPU before Start');
+    await p.locator('#mobile-start-button').click();
+   }
+  }catch(error){
+   const failure=await startupSnapshot(p,errors).catch(captureError=>({captureError:captureError.message,pageErrors:[...errors]}));
+   console.log('CADENCE_STARTUP_FAILURE '+JSON.stringify({trial,profile,arm,...failure}));
+   await writeFile(out+'/trial-'+trial+'-startup-failure.json',JSON.stringify(failure,null,2));
+   await p.screenshot({path:out+'/trial-'+trial+'-startup-failure.png'}).catch(captureError=>console.log('CADENCE_STARTUP_SCREENSHOT_FAILURE '+captureError.message));
+   throw error;
+  }
   await p.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s&&(s.phase==='error'||s.tick>=15);},null,{timeout:120000});
   const initial=await p.evaluate(()=>window.__ARENA_RPC__.getState());
   assert.notEqual(initial.phase,'error',initial.error);assert.equal(initial.knobs.state.deviceProfile,profile);
