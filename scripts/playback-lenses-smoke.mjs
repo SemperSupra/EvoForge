@@ -6,6 +6,15 @@ const shots=process.env.EVOFORGE_SCREENSHOT_DIR;
 if(shots)await mkdir(shots,{recursive:true});
 const browser=await chromium.launch(process.env.EVOFORGE_CHROMIUM_EXECUTABLE?{executablePath:process.env.EVOFORGE_CHROMIUM_EXECUTABLE,args:['--disable-dev-shm-usage']}:{});
 const page=await browser.newPage({viewport:{width:1600,height:1000},serviceWorkers:'block'});
+await page.addInitScript(()=>{
+ const compact=matchMedia('(max-width: 999px)');
+ const trace=window.__rosterViewportTrace=[];
+ const record=event=>{trace.push({event,time:performance.now(),width:innerWidth,height:innerHeight,compact:compact.matches});if(trace.length>40)trace.shift();};
+ record('init');
+ window.addEventListener('resize',()=>record('resize'));
+ compact.addEventListener('change',()=>record('compact-change'));
+ document.addEventListener('DOMContentLoaded',()=>record('dom-ready'),{once:true});
+});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const ready=()=>page.waitForFunction(()=>{const cards=[...document.querySelectorAll('.grid .card')];return cards.length===16&&cards.every(c=>c.getAttribute('data-render-state')==='ready');},null,{timeout:90000});
 const generation=()=>page.locator('.grid').getAttribute('data-generation').then(Number);
@@ -30,7 +39,7 @@ async function rosterSnapshot(route,phase){
   };
   const radar=document.getElementById('mosaic-lens-right'),roster=radar?.querySelector('details.radar-all-candidates'),summary=roster?.querySelector(':scope > summary');
   const ancestry=[];for(let element=summary;element;element=element.parentElement)ancestry.push(read(element));
-  return {viewport:{width:innerWidth,height:innerHeight,scrollX,scrollY},workspace:{...document.querySelector('.mosaic-workspace')?.dataset},
+  return {viewport:{width:innerWidth,height:innerHeight,scrollX,scrollY},viewportTrace:window.__rosterViewportTrace??[],workspace:{...document.querySelector('.mosaic-workspace')?.dataset},
    focused:read(document.activeElement),radar:read(radar),roster:read(roster),summary:read(summary),ancestry};
  });
  console.log('PLAYBACK_ROSTER_STATE '+JSON.stringify({route,phase,...state}));
@@ -107,9 +116,11 @@ try{
    assert.deepEqual(await ringIds(),identities);
    assert.deepEqual(await members(),identities,'View filtering must not delete or replace candidates');
    assert.equal(await generation(),viewGeneration,'view changes must not advance evolution');
-   await rosterSnapshot(route,'before-fullpage-capture');
-   if(shots)await page.screenshot({path:join(shots,route+'-rings-radar.png'),fullPage:true});
-   await rosterSnapshot(route,'after-fullpage-capture');
+   // Keep capture inside this test's fixed interaction viewport. Full-page CDP
+   // capture previously changed responsive pane state between the two readouts.
+   await rosterSnapshot(route,'before-viewport-capture');
+   if(shots)await page.screenshot({path:join(shots,route+'-rings-radar.png')});
+   await rosterSnapshot(route,'after-viewport-capture');
    const roster=radar.locator('details.radar-all-candidates');
    try{
     // Filter changes and screenshots must preserve the explicitly opened pane.
@@ -120,6 +131,7 @@ try{
     let bytes=await page.screenshot({type:'jpeg',quality:35});
     if(bytes.length>90000)bytes=await page.screenshot({type:'jpeg',quality:20});
     if(bytes.length<=90000)console.log('EVOFORGE_ROSTER_VISUAL '+JSON.stringify({route,mime:'image/jpeg',base64:bytes.toString('base64')}));
+    else console.log('EVOFORGE_ROSTER_VISUAL_LIMIT '+JSON.stringify({route,bytes:bytes.length,limit:90000}));
     throw error;
    }
    assert.deepEqual(await roster.locator('button[data-radar-candidate]').evaluateAll(es=>es.map(e=>e.dataset.radarCandidate).sort()),identities);
