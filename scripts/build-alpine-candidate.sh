@@ -16,7 +16,7 @@ npm_sha=fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897
 # Set reviewed dependency pins before acquisition; update the manifest pin only after reviewing its observation.
 package_sha=f834a0fed83be75d92dbf35422b6424814ef907e0589829652cd3783bd9639d3
 lockfile_sha=6bbd173aa5c47dfbafef53ff7cd4f537b0134a0b99df7739b2ae09477dde9ede
-manifest_sha=a2c0c602a5b8336d9b42e1042b4fa4d41d0ae4f52ef9075f72aca29d4696a7fc
+manifest_sha=2f6264eabf4369a1bbeae5eb174e42287f51670cbc0080d203a7a7a402d118a4
 printf '%s\n' "$src" > "$out/evidence/source.txt"
 mkdir "$tmp/context" "$tmp/cache" "$tmp/prefetch"
 git show "$src:containers/alpine/Dockerfile.compiler" > "$tmp/context/Dockerfile"
