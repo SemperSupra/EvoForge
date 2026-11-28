@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ALife GPU compiler probe</title><style>body{font:16px system-ui;margin:16px;max-width:60rem}button{min-height:44px;margin:6px;padding:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere}li{margin:6px 0}</style></head><body><h1>ALife GPU compiler probe</h1><p>Compile only. No simulation, no dispatch, no upload. The original shader is not modified. Reduced variants are diagnostic and not equivalent.</p><button id="start">Run compiler tests</button><button id="download" disabled>Download JSON report</button><p role="status" id="status">Waiting for explicit start.</p><ol id="results"></ol><script id="fixture" type="application/json"><!--FIXTURE--></script><script>
+const {metadata,variants}=JSON.parse(document.getElementById('fixture').textContent);
+const report={...metadata,ua:navigator.userAgent,secure:isSecureContext,stage:'not-started',adapter:null,rows:[]};
+window.probeReport=()=>structuredClone(report);
+const status=document.getElementById('status'),results=document.getElementById('results'),start=document.getElementById('start'),download=document.getElementById('download');
+function show(message){status.textContent=message;}
+function bound(p,label,ms=60000){let timer;return Promise.race([p,new Promise((_,reject)=>timer=setTimeout(()=>reject(Error(label+' timeout')),ms))]).finally(()=>clearTimeout(timer));}
+function bounded(value){const s=String(value);return s.length<=65536?s:s.slice(0,49152)+'\n[truncated]\n'+s.slice(-16384);}
+async function run(){
+ start.disabled=true;download.disabled=false;
+ let device;
+ try{
+  report.stage='adapter';show('Requesting WebGPU adapter…');
+  if(!navigator.gpu){report.stage='no-webgpu';return;}
+  const adapter=await bound(navigator.gpu.requestAdapter(),'adapter');
+  if(!adapter){report.stage='no-adapter';return;}
+  const info=adapter.info??{};
+  report.adapter={vendor:info.vendor??null,architecture:info.architecture??null,fallback:info.isFallbackAdapter??null,storageBuffers:adapter.limits.maxStorageBuffersPerShaderStage};
+  report.stage='device';device=await bound(adapter.requestDevice(),'device');
+  device.lost.then(info=>{if(report.stage!=='complete')report.deviceLost={reason:info.reason,message:bounded(info.message)};});
+  const layout=device.createPipelineLayout({bindGroupLayouts:[device.createBindGroupLayout({entries:Array.from({length:9},(_,binding)=>({binding,visibility:GPUShaderStage.COMPUTE,buffer:{type:binding===0?'uniform':'storage'}}))})]});
+  report.stage='compiling';
+  for(const variant of variants){
+   show('Compiling '+variant.id+' ('+(report.rows.length+1)+'/'+variants.length+')');
+   const row={id:variant.id,entry:variant.entry,sha256:variant.sha256,scope:variant.scope,stage:'module',pass:false,diagnostics:[]};
+   const now=performance.now(),scopes=['validation','internal','out-of-memory'];
+   try{
+    for(const s of scopes)device.pushErrorScope(s);
+    const mod=device.createShaderModule({code:variant.code});
+    const diagnostics=await bound(mod.getCompilationInfo(),'compilation info');
+    row.diagnostics=diagnostics.messages.slice(0,20).map(m=>({type:m.type,line:m.lineNum,column:m.linePos,message:bounded(m.message)}));
+    if(diagnostics.messages.some(m=>m.type==='error'))throw Error('Shader module diagnostics contain errors');
+    row.stage='pipeline';
+    await bound(device.createComputePipelineAsync({layout,compute:{module:mod,entryPoint:variant.entry}}),'pipeline '+variant.entry);
+    row.pass=true;
+   }catch(error){row.error=bounded(error?.message||error);row.reason=error?.reason??error?.name??null;}
+   finally{
+    row.scopeErrors=[];
+    for(const scope of [...scopes].reverse()){
+     try{const e=await bound(device.popErrorScope(),'pop '+scope,10000);if(e){row.scopeErrors.push({scope,message:bounded(e.message)});row.pass=false;}}
+     catch(error){row.scopeErrors.push({scope,message:bounded(error)});row.pass=false;}
+    }
+   }
+   row.ms=Math.round(performance.now()-now);report.rows.push(row);
+   const li=document.createElement('li');li.textContent=variant.id+': '+(row.pass?'compiled':'FAILED at '+row.stage)+' ('+row.ms+' ms)';results.append(li);
+   if(report.deviceLost){report.stage='device-lost';return;}
+  }
+  device.pushErrorScope('validation');
+  const invalid=device.createShaderModule({code:'@compute @workgroup_size(1) fn main() { this_is_not_valid_wgsl; }'});
+  let rejected=false;
+  try{await bound(device.createComputePipelineAsync({layout:'auto',compute:{module:invalid,entryPoint:'main'}}),'negative');}catch{rejected=true;}
+  const err=await bound(device.popErrorScope(),'negative scope');
+  report.negativeControl={rejected:rejected||!!err};
+  report.stage='complete';
+ }catch(error){report.error=bounded(error?.message||error);}
+ finally{show('Finished: '+report.stage+'. Compiled '+report.rows.filter(r=>r.pass).length+'/'+variants.length+'. Download the report for details.');try{device?.destroy();}catch{}}
+}
+start.onclick=run;
+download.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='alife-compiler-probe.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+</script></body></html>
