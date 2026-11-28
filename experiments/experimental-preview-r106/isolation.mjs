@@ -49,7 +49,9 @@ try{
  },{productionCache,productionKey,lensKey});
  assert.deepEqual(preserved,{cache:'keep-cache',marker:'keep-production',theme:sentinel,lens:'{"leftWidth":333}'});
  const online=await p.evaluate(async({shell,manifest})=>[await(await fetch(shell)).text(),await(await fetch(manifest)).text()],{shell,manifest});
- assert.ok(online[0].includes('Preview · Observe'));assert.equal(JSON.parse(online[1]).short_name,'ALife Arena');
+ // The shared shell computes its channel label from its deployed path; inspect the live DOM.
+ assert.equal(await p.locator('#experience-mode').textContent(),'Preview · Observe');
+ assert.ok(online[0].includes("version: '0.1.0-rdte.10'"));assert.equal(JSON.parse(online[1]).short_name,'ALife Arena');
  await ctx.setOffline(true);
  const offline=await p.evaluate(async({shell,manifest})=>[await(await fetch(shell+'?mode=play')).text(),await(await fetch(manifest)).text()],{shell,manifest});
  assert.deepEqual(offline,online);await ctx.setOffline(false);

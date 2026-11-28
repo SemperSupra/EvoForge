@@ -68,6 +68,8 @@ body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sa
 :root[data-ef-arena=true][data-ef-theme=light]{--bg:#e9eef2;--panel:rgba(246,248,250,.97);--border:#9ba8b4;--text:#17252e;--muted:#475967}
 :root[data-ef-arena=true] #experience-toolbar{height:auto;min-height:48px;display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;overflow:visible;padding:5px;gap:4px}
 :root[data-ef-arena=true] #experience-toolbar .ef-settings-trigger{margin-inline-start:auto}
+:root[data-ef-arena=true] #experience-toolbar #scene-only{flex:0 0 auto;min-inline-size:44px}
+@media(pointer:coarse){:root[data-ef-arena=true] #experience-toolbar #scene-only{min-block-size:44px}}
 :root[data-ef-arena=true] #experience-toolbar a{color:var(--ef-accent)}
 :root[data-ef-arena=true] #experience-mode{font-size:11px;flex:1;min-width:64px}
 :root[data-ef-arena=true] #camera-controls .ef-icon{border-radius:7px}
@@ -127,7 +129,9 @@ export function installChrome(host,arena=false){
  const help=document.createElement('p');help.textContent='Hover or focus on a command to see its name. On touchscreens, choose icons and text labels whenever you need more guidance. Specialized and consequential actions retain text.';dialog.append(help);
  const done=document.createElement('button');done.type='button';done.textContent='Done';done.addEventListener('click',()=>dialog.close());dialog.append(done);document.body.append(dialog);
  trigger.setAttribute('aria-haspopup','dialog');trigger.addEventListener('click',()=>{syncTheme();syncLabels();dialog.showModal();});
- dialog.addEventListener('close',()=>trigger.focus());
+ // Native dialog closing restores focus immediately. Its queued close event must
+ // not take focus back after a user or automation has moved to another control.
+ dialog.addEventListener('close',()=>{const focused=document.activeElement;if(!focused||focused===document.body||dialog.contains(focused))trigger.focus();});
  media.addEventListener?.('change',()=>{if(prefs.theme==='system')apply();});
  window.addEventListener('storage',e=>{if(e.key===efKey||e.key===null){prefs=load();apply();syncTheme();syncLabels();}});
  const tip=document.createElement('div');tip.className='ef-tooltip';tip.hidden=true;tip.setAttribute('aria-hidden','true');document.body.append(tip);

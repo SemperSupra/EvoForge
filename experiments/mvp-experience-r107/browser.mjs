@@ -44,10 +44,17 @@ async function toolbarBounds(page) {
     return {
       viewport: { width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth },
       toolbar: rect(toolbar),
-      controls: [...toolbar.querySelectorAll('a, button')].map(element => ({
-        label: element.getAttribute('aria-label') || element.textContent.trim(),
-        ...rect(element), scrollWidth: element.scrollWidth, clientWidth: element.clientWidth
-      })),
+      controls: [...toolbar.querySelectorAll('a, button')].map(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const textRects = parseFloat(getComputedStyle(element).fontSize) > 0
+          ? [...range.getClientRects()].map(r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })) : [];
+        return {
+          label: element.getAttribute('aria-label') || element.textContent.trim(),
+          ...rect(element), scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
+          scrollHeight: element.scrollHeight, clientHeight: element.clientHeight, textRects
+        };
+      }),
       minimum: matchMedia('(pointer:coarse)').matches || innerWidth <= 600 ? 44 : 36
     };
   });
@@ -57,6 +64,11 @@ async function toolbarBounds(page) {
     assert.ok(control.width >= result.minimum - 1 && control.height >= result.minimum - 1, JSON.stringify(result));
     assert.ok(control.left >= result.toolbar.left && control.right <= result.toolbar.right + 1 && control.top >= result.toolbar.top && control.bottom <= result.toolbar.bottom + 1, JSON.stringify(result));
     assert.ok(control.scrollWidth <= control.clientWidth + 1, JSON.stringify(control));
+    assert.ok(control.scrollHeight <= control.clientHeight + 1, JSON.stringify(control));
+    for (const text of control.textRects) {
+      assert.ok(text.left >= control.left - 1 && text.right <= control.right + 1 && text.top >= control.top - 1 && text.bottom <= control.bottom + 1,
+        'Visible text must fit its control: ' + JSON.stringify(control));
+    }
   }
   for (let i = 0; i < result.controls.length; i++) for (let j = i + 1; j < result.controls.length; j++) {
     const a = result.controls[i], b = result.controls[j];
