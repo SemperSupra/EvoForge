@@ -37,7 +37,7 @@ for(const [id,marker,sink] of [
  ['prefix-carcass','  if (cEnergy == 0u) { return; }','  nodes[idx].pos.w=f32(cEnergy)/1000.0;'],
  ['prefix-ecology','  // Multiphase Media Physics: Land, Water, Air + Variable Gravity + Temperature','  nodes[idx].pos=vec4<f32>(p+prev*0.0001,f32(fVal)*0.001+genome.diet.x+tuning.senseGain);'],
  ['prefix-forces','  // Read the same immutable pre-integration head snapshot','  nodes[idx].pos=vec4<f32>(p+vel,thermalPerf);'],
- ['prefix-sensing','  var drive = floraGrad + scentGrad;','  nodes[idx].pos=vec4<f32>(p+vel+floraGrad+scentGrad+lgpOut,thermalPerf);'],
+ ['prefix-sensing','  var drive = floraGrad + scentGrad;','  nodes[idx].pos=vec4<f32>(p+vel+floraGrad+scentGrad+lgpOut.xyz,thermalPerf+lgpOut.w);'],
  ['prefix-locomotion','  // Each admitted impact is applied on one simulation step','  nodes[idx].pos=vec4<f32>(p+vel,effSpeed);'],
  ['prefix-impacts','  if (params.arena.lavaRadius > 0.05','  nodes[idx].pos=vec4<f32>(p+vel,effSpeed);'],
 ]){
