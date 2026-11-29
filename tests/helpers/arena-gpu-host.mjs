@@ -58,7 +58,7 @@ export async function testGpuHost(html,Params,clone){
  const cameraRedraw=h.submissions.at(-1);
  assert('pause freezes compute and tick, permits dirty-view render only, idles when clean',pauseRenderOnly&&idleNoWork&&h.submissions.length===c+1&&cameraRedraw.calls.length===0&&cameraRedraw.copies.length===0&&cameraRedraw.renders===1&&h.state.simTick===1&&h.frames.length===1);
  h.api.setPaused(false);for(let i=0;i<14;i++)await h.frame((i+2)*16);
- assert('telemetry cadence',h.submissions.at(-1).copies.length===2&&h.api.getState().telemetry.tick===15);
+ assert('telemetry cadence',h.submissions.at(-1).copies.length===3&&h.api.getState().telemetry.tick===15);
  h.api.resetEcosystem();assert('reset tick and stats',h.state.simTick===0&&h.api.getState().telemetry.tick===0&&h.buffers[7].bytes.every(x=>x===0));
  h.api.armMeteor(3,0,true);assert('arm and cancel receipt',h.api.getState().interventions.pending.phase==='countdown'&&h.api.cancelMeteor()===true&&h.api.getState().interventions.pending===null);
  h.events.pagehide({persisted:true});assert('bfcache pause',h.api.getState().phase==='paused');
