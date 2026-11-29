@@ -1,0 +1,170 @@
+name: Ecosystem assembly and meta-search R124
+on:
+  push:
+    branches: [rdte/ecosystem-meta-r124]
+  pull_request:
+    branches: [rdte/arena-environment-r122]
+permissions:
+  contents: read
+concurrency:
+  group: ecosystem-meta-r124-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.ref_name == 'rdte/ecosystem-meta-r124' || github.head_ref == 'rdte/ecosystem-meta-r124'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Pinned compiler and exact shared engine build
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends emscripten=3.1.6~dfsg-7 libglm-dev=0.9.9.8+ds-7
+          mkdir -p "$RUNNER_TEMP/arena-wasm-include" meta-build
+          cp -a /usr/include/glm "$RUNNER_TEMP/arena-wasm-include/glm"
+          export ARENA_GLM_INCLUDE="$RUNNER_TEMP/arena-wasm-include"
+          npm run build:dual
+          cp dist/experiences/alife/arena-host-contract.js meta-build/arena-host-contract.mjs
+          cp dist/experiences/alife/compiled-contract.js meta-build/compiled-contract.mjs
+          # Same generated C++ and optimization/float flags; independent Node-target wrapper.
+          em++ -I"$ARENA_GLM_INCLUDE" build/arena-wasm/arena.generated.cpp -std=c++17 -O3 -ffp-contract=off -fno-fast-math --no-entry -sMODULARIZE=1 -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=0 -sEXPORTED_FUNCTIONS='["_arena_buffer","_arena_size","_arena_control","_arena_dispatch"]' -o meta-build/kernel.js
+          mv meta-build/kernel.js meta-build/kernel.cjs
+          node experiments/ecosystem-meta-r124/generate-organisms.mjs
+          node --input-type=module -e 'import fs from "node:fs";import cp from "node:child_process";import crypto from "node:crypto";const hash=p=>crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");const m={schema:1,sourceCommit:cp.execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim(),wasmSHA256:hash("meta-build/kernel.wasm"),wrapperSHA256:hash("meta-build/kernel.cjs"),browserWasmSHA256:hash("dist/experiences/alife/compiled.wasm"),compiler:cp.execFileSync("em++",["--version"],{encoding:"utf8"}),scope:"Node-target serial WASM research build from exact R122 kernels; not the published browser binary"};fs.writeFileSync("meta-build/manifest.json",JSON.stringify(m,null,2));'
+          cat meta-build/manifest.json
+      - run: node --test experiments/ecosystem-meta-r124/registry.test.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: meta-build
+          path: meta-build/
+          if-no-files-found: error
+          retention-days: 14
+  screen:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        world: [temperate, desert, tropical, coastal, cold]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: meta-build
+          path: meta-build/
+          digest-mismatch: error
+      - run: node experiments/ecosystem-meta-r124/run.mjs screen ${{ matrix.world }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: meta-screen-${{ matrix.world }}
+          path: meta-results/screen/${{ matrix.world }}/
+          if-no-files-found: error
+          retention-days: 14
+  select:
+    needs: screen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: meta-screen-*
+          path: receipts-screen/
+          digest-mismatch: error
+      - run: node experiments/ecosystem-meta-r124/rank.mjs screen receipts-screen meta-selection
+      - run: cat meta-selection/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: meta-selection
+          path: meta-selection/
+          if-no-files-found: error
+          retention-days: 14
+  holdout:
+    needs: select
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        world: [temperate, desert, tropical, coastal, cold]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: meta-build
+          path: meta-build/
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: meta-selection
+          path: meta-selection/
+          digest-mismatch: error
+      - run: node experiments/ecosystem-meta-r124/run.mjs holdout ${{ matrix.world }} meta-selection/selection.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: meta-holdout-${{ matrix.world }}
+          path: meta-results/holdout/${{ matrix.world }}/
+          if-no-files-found: error
+          retention-days: 14
+  archive:
+    needs: holdout
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: meta-holdout-*
+          path: receipts-holdout/
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: meta-selection
+          path: meta-selection/
+          digest-mismatch: error
+      - run: node experiments/ecosystem-meta-r124/rank.mjs holdout receipts-holdout meta-archive meta-selection/selection.json
+      - run: cat meta-archive/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: meta-archive
+          path: meta-archive/
+          if-no-files-found: error
+          retention-days: 14
