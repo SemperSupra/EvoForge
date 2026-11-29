@@ -1,3 +1,4 @@
+import { DUAL_BACKEND_BUILD } from "../experiences";
 // Lightweight runtime observation and admission. Never import a demo backend here.
 export type BackendId = "cpu-canvas2d" | "webgpu" | "cpu-wasm-webgl2";
 export type ProbeState = "not-checked" | "checking" | "eligible" | "unavailable";
@@ -21,7 +22,12 @@ export function admission(backend:BackendId,r:RuntimeReceipt):BackendReceipt {
  switch(backend){
  case "cpu-canvas2d":return {...r.cpu};
  case "webgpu":return {state:r.webgpu.state,reason:r.webgpu.reason};
- case "cpu-wasm-webgl2":return receipt("unavailable","CPU/WASM–WebGL2 ALife backend is not implemented");
+ case "cpu-wasm-webgl2": {
+  if(!DUAL_BACKEND_BUILD)return receipt("unavailable","CPU/WASM–WebGL2 ALife backend is not implemented in this build");
+  if(r.webgl2.state!=="eligible")return {...r.webgl2};
+  try{if(typeof Worker!=="function"||typeof WebAssembly!=="object"||!WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0])))return receipt("unavailable","WASM worker prerequisites unavailable");}catch{return receipt("unavailable","WASM validation failed");}
+  return receipt("eligible","WebGL2 verified and WASM worker prerequisites available; initialize after launch.");
+ }
  }
 }
 function bounded<T>(p:Promise<T>,ms:number):Promise<T>{
