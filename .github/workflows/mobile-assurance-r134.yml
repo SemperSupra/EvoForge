@@ -1,0 +1,128 @@
+name: R134 mobile Observe interaction and lifecycle assurance
+on:
+  push:
+    branches: [rdte/mobile-assurance-r134]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integrity:
+    if: github.repository == 'SemperSupra/EvoForge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Enforce tests-only delta from exact published R132 source
+        run: |
+          set -euo pipefail
+          git diff --name-only 807cd66bef9746e25d4bdbdeb081109d8b3f04f4 HEAD > paths.txt
+          test "$(wc -l < paths.txt)" -eq 3
+          if grep -vE '^(experiments/mobile-assurance-r134/(gestures|endurance)\.mjs|\.github/workflows/mobile-assurance-r134\.yml)$' paths.txt; then exit 1; fi
+          test "$(git rev-parse 807cd66bef9746e25d4bdbdeb081109d8b3f04f4)" = 807cd66bef9746e25d4bdbdeb081109d8b3f04f4
+          node --check experiments/mobile-assurance-r134/gestures.mjs
+          node --check experiments/mobile-assurance-r134/endurance.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: research-mobile-daylight-site
+          run-id: '46246654748'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: dist/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r133-preview-integrity
+          run-id: '46247374191'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: evidence/
+      - name: Verify exact existing 32-file release bytes and original biological kernel
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' 'd00ca33a295874eb29031d1f8e91253e6d3c8554d5340e41a19354fef6c7b94d' evidence/frozen.sha256 | sha256sum -c -
+          printf '%s  %s\n' '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4' dist/experiences/alife/compiled.wasm | sha256sum -c -
+          node scripts/verify-artifact.mjs dist evidence/frozen.sha256
+  gestures:
+    if: github.repository == 'SemperSupra/EvoForge'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+          - {os: macos-15, lane: metal, browser: chromium}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: research-mobile-daylight-site
+          run-id: '46246654748'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: dist/
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - run: node experiments/mobile-assurance-r134/gestures.mjs ${{ matrix.lane }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r134-input-${{ matrix.lane }}
+          path: mobile-input-r134-${{ matrix.lane }}/
+          if-no-files-found: error
+          retention-days: 30
+  endurance:
+    if: github.repository == 'SemperSupra/EvoForge'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+          - {os: macos-15, lane: metal, browser: chromium}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: research-mobile-daylight-site
+          run-id: '46246654748'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: dist/
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - run: node experiments/mobile-assurance-r134/endurance.mjs ${{ matrix.lane }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r134-endurance-${{ matrix.lane }}
+          path: mobile-endurance-r134-${{ matrix.lane }}/
+          if-no-files-found: error
+          retention-days: 30
