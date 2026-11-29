@@ -9,7 +9,10 @@ export const TERMS=Object.freeze({
  genotype:{en:'genotype',de:'Genotyp',th:'จีโนไทป์',meaning:'Heritable biological parameters, not a render-only mesh'},
  phenotype:{en:'appearance and behavior',de:'Aussehen und Verhalten',th:'รูปร่างและพฤติกรรม',meaning:'Traits expressed by the genotype in an environment, not guaranteed to be wholly heritable'},
  breeding:{en:'selective breeding',de:'gezielte Zucht',th:'การคัดเลือกพันธุ์',meaning:'Human preference-guided selection over generations, also called artificial selection'},
- wild:{en:'wild population',de:'Wildpopulation',th:'ประชากรในธรรมชาติ',meaning:'Population subject to ecological conditions without preference-only fitness; use feral only for formerly domesticated lineages'},
+ wild:{en:'wild population',de:'Wildpopulation',th:'ประชากรในธรรมชาติ',meaning:'Population living without deliberate breeding or husbandry; not automatically descended from domesticated lines'},
+ feral:{en:'feral population',de:'verwilderte Population',th:'ประชากรสัตว์เลี้ยงที่กลับไปอยู่ในธรรมชาติ',meaning:'Descendants of domesticated organisms that establish populations without human care; feralization is different from wild adaptation'},
+ cannibalism:{en:'cannibalism',de:'Kannibalismus',th:'การกินกันเองในชนิดพันธุ์เดียวกัน',meaning:'Consumption of an organism of the same species; distinguish live predation and scavenging'},
+ kin:{en:'kin',de:'Verwandte',th:'เครือญาติ',meaning:'Related organisms, distinct from membership in the same species or population'},
  creatureEvolver:{en:'Animal Evolver',de:'Tier-Evolver',th:'เครื่องมือวิวัฒนาการสัตว์',meaning:'Workspace for intentional animal genotype selection; technical historical Creature Evolver is a searchable alias'},
  plantEvolver:{en:'Plant Evolver',de:'Pflanzen-Evolver',th:'เครื่องมือวิวัฒนาการพืช',meaning:'Future workspace for heritable plant biology; not current flora-density options'},
  arena:{en:'Arena',de:'Arena',th:'สนามจำลอง',meaning:'Running simulation of organisms and ecological processes'},
@@ -22,7 +25,7 @@ export const LEGACY_ALIASES=Object.freeze({
  'creature evolver':'creatureEvolver','critter evolver':'creatureEvolver',
  'flora evolver':'plantEvolver','plant evolver':'plantEvolver',
  'artificial selection':'breeding','selective breeding':'breeding',
- 'feral':'wild'
+ 'feral':'feral'
 });
 export function normalizedTerm(raw){
  if(typeof raw!=='string'||raw.length>80)throw TypeError('Term');
