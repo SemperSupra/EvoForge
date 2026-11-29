@@ -6,7 +6,7 @@ import { resolve,extname,sep } from 'node:path';
 const name=process.argv[2],out='cpu-reference-evidence',root=resolve(out,'site');
 assert.ok(['chromium','webkit'].includes(name));
 const server=createServer(async(req,res)=>{try{
- const u=new URL(req.url,'http://localhost'),path=resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));
+ const u=new URL(req.url,'http://localhost');if(u.pathname==='/favicon.ico'){res.writeHead(204).end();return;}const path=resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));
  assert.ok(path.startsWith(root+sep));const body=await readFile(path);
  res.writeHead(200,{'Content-Type':extname(path)==='.js'?'text/javascript; charset=utf-8':extname(path)==='.html'?'text/html; charset=utf-8':'application/octet-stream'}).end(body);
 }catch{res.writeHead(404).end();}});
