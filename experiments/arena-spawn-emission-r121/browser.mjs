@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import {chromium,webkit} from '@playwright/test';
+import {configureNativeInput} from '../native-input-r107.mjs';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {serve} from '../human-ux-r58/server.mjs';
+const lane=process.argv[2],native=lane==='metal',out='arena-spawn-emission-'+lane;
+assert.ok(['chromium','webkit','metal'].includes(lane));await mkdir(out,{recursive:true});
+const {base,close}=await serve();let browser;const rows=[],errors=[];
+try{
+ browser=await (lane==='webkit'?webkit:chromium).launch(native?{channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']}:lane==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:undefined);
+ const context=await browser.newContext({viewport:{width:960,height:720},hasTouch:true,serviceWorkers:'block'});
+ const page=await context.newPage();if(native)await configureNativeInput(context,page,true,'spawn-emission');
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(base+'experiences/alife/index.html?mode=play&profile=smoke&seed=42&backend='+(native?'webgpu':'webgl2'));
+ await page.locator('#mobile-start').waitFor({state:'visible'});await page.locator('#mobile-check-graphics').click();
+ await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled);await page.locator('#mobile-start-button').click();
+ const wait=pred=>page.waitForFunction(pred,null,{timeout:120000});
+ const read=()=>page.evaluate(()=>({state:window.__ARENA_RPC__.getState(),controls:window.__ARENA_RPC__.getWorldControls(),graphics:window.__ARENA_RPC__.getCapabilities()}));
+ const patch=p=>page.evaluate(p=>window.__ARENA_RPC__.setWorldControls(p),p);
+ const pause=p=>page.evaluate(p=>window.__ARENA_RPC__.setPaused(p),p);
+ const sample=async t=>{await page.waitForFunction(t=>{const s=window.__ARENA_RPC__.getState();return s.phase==='error'||s.telemetry.tick>=t;},t,{timeout:120000});const v=await read();assert.notEqual(v.state.phase,'error',v.state.error);return v;};
+ await sample(15);await pause(true);await page.waitForTimeout(250);
+ await page.evaluate(()=>window.__ARENA_RPC__.setKnobs({pillarCount:0}));
+ await patch({laser:{scope:'off',armed:false},cycle:{enabled:false}});
+ await page.evaluate(()=>window.__ARENA_RPC__.resetEcosystem());await wait(()=>{const r=window.__ARENA_RPC__;return r.getState().phase==='paused'&&r.getState().tick===0&&r.getWorldControls().roster.length===16;});
+ const baseline=await read(),sp=1;
+ assert.equal(baseline.graphics.activeBackend,native?'webgpu':'cpu-wasm-webgl2');
+ assert.equal(baseline.state.telemetry.emissions.total,null);
+ assert.equal(baseline.controls.roster.filter(c=>c.species===sp).length,2);
+ const candidates=[[6,2],[-6,-2],[2,6],[-2,-6],[6,-2],[-6,2]];
+ const locations=candidates.map(([x,z])=>({x,z,clearance:Math.min(...baseline.controls.roster.map(c=>Math.hypot(x-c.position[0],z-c.position[2])))})).sort((a,b)=>b.clearance-a.clearance);
+ const at=locations[0],other=locations.find(p=>Math.hypot(p.x-at.x,p.z-at.z)>5);
+ await assert.rejects(patch({spawn:{species:sp,emit:true}}),/Enable the spawn anchor/);
+ await assert.rejects(patch({spawn:{species:sp,enabled:true,x:at.x,z:at.z,emit:true,periodTicks:0}}),/spawn interval/);
+ await patch({spawn:{species:sp,enabled:true,x:at.x,z:at.z,spread:.35,emit:true,periodTicks:30,maxAlive:3,energy:1150}});
+ await pause(false);await wait(()=>{const s=window.__ARENA_RPC__.getState();return s.phase==='error'||s.telemetry.emissions?.total===1;});await pause(true);
+ let v=await read();assert.notEqual(v.state.phase,'error',v.state.error);
+ assert.deepEqual(v.state.telemetry.emissions.bySpecies,[0,1,0,0,0,0]);assert.equal(v.state.telemetry.emissions.externalEnergy,1150);
+ const emitted=v.controls.roster.filter(c=>c.origin==='emitted');
+ assert.equal(emitted.length,1);assert.equal(emitted[0].species,sp);assert.equal(emitted[0].generation,1);assert.equal(emitted[0].lineage,1024);assert.ok(emitted[0].birthTick>0&&emitted[0].birthTick%30===0);
+ assert.ok(Math.hypot(emitted[0].position[0]-at.x,emitted[0].position[2]-at.z)<1.5,'new founder appeared near its source');
+ const first=structuredClone(emitted[0]);rows.push({scenario:'first measured external founder',source:at,first,ledger:v.state.telemetry.emissions});
+ // Hold target count and allow two more scheduled opportunities; no further
+ // externally introduced energy while the target is met.
+ const t=v.state.telemetry.tick;await pause(false);await sample(t+60);await pause(true);v=await read();
+ assert.equal(v.state.telemetry.emissions.total,1,'target population cap');
+ await patch({spawn:{species:sp,x:other.x,z:other.z,maxAlive:4}});
+ await pause(false);await wait(()=>{const s=window.__ARENA_RPC__.getState();return s.phase==='error'||s.telemetry.emissions?.total===2;});await pause(true);v=await read();
+ assert.notEqual(v.state.phase,'error',v.state.error);assert.equal(v.state.telemetry.emissions.externalEnergy,2300);assert.equal(v.state.telemetry.emissions.bySpecies[sp],2);
+ const second=v.controls.roster.find(c=>c.origin==='emitted'&&c.lineage===1025);assert.ok(second);assert.ok(Math.hypot(second.position[0]-other.x,second.position[2]-other.z)<1.5);
+ assert.notEqual(second.slot,first.slot);rows.push({scenario:'relocated source and distinct lineage',source:other,second,ledger:v.state.telemetry.emissions});
+ await patch({spawn:{species:sp,enabled:false}});assert.equal((await read()).controls.settings.spawns[sp].emit,false);
+ const tick=v.state.telemetry.tick;await pause(false);await sample(tick+60);await pause(true);v=await read();assert.equal(v.state.telemetry.emissions.total,2);
+ rows.push({scenario:'disable source without deleting existing creatures',ledger:v.state.telemetry.emissions});
+ await page.screenshot({path:out+'/emission.png'});
+ await page.evaluate(()=>window.__ARENA_RPC__.resetEcosystem());await wait(()=>window.__ARENA_RPC__.getState().tick===0&&window.__ARENA_RPC__.getState().phase==='paused');
+ assert.equal((await read()).state.telemetry.emissions.total,null);await pause(false);await sample(15);await pause(true);v=await read();assert.equal(v.state.telemetry.emissions.total,0);assert.equal(v.state.telemetry.emissions.externalEnergy,0);
+ rows.push({scenario:'reset clears measured external ledger',ledger:v.state.telemetry.emissions});assert.deepEqual(errors,[]);
+ console.log('SPAWN_EMISSION_RECEIPT '+JSON.stringify({lane,rows,errors}));await context.close();
+}catch(e){console.log('SPAWN_EMISSION_FAILURE '+JSON.stringify({lane,error:String(e),rows,errors}));throw e;}
+finally{await browser?.close();await close();await writeFile(out+'/receipt.json',JSON.stringify({lane,rows,errors},null,2));}
