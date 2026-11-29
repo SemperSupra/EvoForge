@@ -27,6 +27,9 @@
           "label": "Legacy Mosaic 1.0.0",
           "href": "./?experience=mosaic-legacy"
         }
+      ],
+      "backends": [
+        "cpu-canvas2d"
       ]
     },
     {
@@ -43,6 +46,12 @@
           "label": "Play",
           "href": "./experiences/alife/index.html?mode=play"
         }
+      ],
+      "backends": [
+        "webgpu"
+      ],
+      "plannedBackends": [
+        "cpu-wasm-webgl2"
       ]
     }
   ]
