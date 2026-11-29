@@ -9,16 +9,9 @@ assert.ok(['chromium','webkit','metal'].includes(lane));await mkdir(out,{recursi
 const {base,close}=await serve(),source=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const rows=[];let browser;
 const cases=[
- {id:'smoke',counts:[6,2,2,2,2,2],reserve:12,radius:9.5},
- {id:'phone',counts:[12,4,4,4,4,4],reserve:12,radius:8},
- {id:'desktop',counts:[50,23,22,19,16,14],reserve:36,radius:17},
- {id:'mixed-256',counts:[38,38,38,38,36,36],reserve:32,radius:20},
- {id:'mixed-512',counts:[75,75,75,75,74,74],reserve:64,radius:20},
- {id:'dense-512',counts:[75,75,75,75,74,74],reserve:64,radius:8},
- {id:'large-radius-512',counts:[75,75,75,75,74,74],reserve:64,radius:40},
- {id:'node-ceiling',counts:[0,0,512,0,0,0],reserve:0,radius:20},
- {id:'pixel-load-desktop',counts:[50,23,22,19,16,14],reserve:36,radius:17,viewport:{width:1280,height:720},dpr:2},
- {id:'phone-24hz',counts:[12,4,4,4,4,4],reserve:12,radius:8,hz:24}
+ {id:'radius20-512',counts:[75,75,75,75,74,74],reserve:64,radius:20},
+ {id:'radius40-512',counts:[75,75,75,75,74,74],reserve:64,radius:40},
+ {id:'radius80-512',counts:[75,75,75,75,74,74],reserve:64,radius:80},
 ];
 const weights=[10,13,14,14,9,12];
 try{
@@ -32,7 +25,7 @@ try{
    page=await context.newPage();
    if(native)await configureNativeInput(context,page,true,'capacity-'+fixture.id);
    await page.addInitScript(native=>{
-    window.capacityAdapter=null;window.capacityGPUCalls=0;
+    window.capacityAdapter=null;window.capacityGPUCalls=0;window.addEventListener('error',e=>window.capacityStartupError=e.message);
     if(!native){
      Object.defineProperty(navigator,'gpu',{configurable:true,value:{async requestAdapter(){window.capacityGPUCalls++;throw Error('Forced WebGL2 must not request WebGPU');}}});
     }else if(navigator.gpu){
@@ -44,6 +37,7 @@ try{
    page.on('request',r=>requests.push(new URL(r.url()).pathname));
    const q=new URLSearchParams({mode:'play',profile:'capacity',backend:native?'webgpu':'webgl2',seed:'42',counts:fixture.counts.join(','),reserve:String(fixture.reserve),radius:String(fixture.radius),hz:String(fixture.hz||60),dpr:String(fixture.dpr||1)});
    const started=Date.now();await page.goto(base+'experiences/alife/index.html?'+q);
+   await page.waitForFunction(()=>!!window.__ARENA_RPC__||!!window.capacityStartupError,null,{timeout:15000});
    await page.locator('#mobile-start').waitFor({state:'visible'});
    await page.locator('#mobile-check-graphics').click();
    await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled);
