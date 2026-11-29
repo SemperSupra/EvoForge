@@ -1,0 +1,274 @@
+name: Guarded EvoForge R135 multilingual mobile review preview only
+on:
+  push:
+    branches: [gh-pages]
+    paths:
+      - .github/preview-approvals/r135-review.json
+concurrency:
+  group: evoforge-guarded-pages-promotion
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+env:
+  PROD_SOURCE: 02d587a0d684fb59af5d097ca6b81dfd5c87bf0a
+  PRIOR_RUN: '46247562717'
+  PRIOR_ARTIFACT: '15304531752'
+  PRIOR_DIGEST: sha256:630ae99efbb57772bc1ef7f0e8c7c0dc1606553ebb407b174126a1c4d1bb5627
+  PREVIEW_SOURCE: bd32c15bbe6ef600384e391ccde418b5976ee89c
+  PREVIEW_RUN: '46250487821'
+  PREVIEW_ARTIFACT: '15305548124'
+  PREVIEW_DIGEST: sha256:885531bee0aeba8f50f65b4d581e963b1132df32f246ec9e791efc8834522262
+  PREVIEW_PATH: preview/r135/
+  SITE_URL: https://sempersupra.github.io/EvoForge/
+jobs:
+  prepare:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref == 'refs/heads/gh-pages'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pages: read
+    outputs:
+      gate_source: ${{ steps.authorize.outputs.gate_source }}
+      gate_run: ${{ steps.authorize.outputs.gate_run }}
+    steps:
+      - name: Exact one-commit approval and immutable prior/source/test receipts
+        id: authorize
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE_SHA...$GITHUB_SHA" > evidence/diff.json
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/preview-approvals/r135-review.json?ref=$GITHUB_SHA" --jq .content | base64 -d > evidence/approval.json
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = "$PROD_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/mobile-localization-r135" --jq .object.sha)" = "$PREVIEW_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = workflow
+          python3 - <<'PY'
+          import json,os,re
+          a=json.load(open('evidence/approval.json'));d=json.load(open('evidence/diff.json'))
+          fields={'action','scope','source','qualified_run','site_artifact','site_digest','gate_source','gate_run','gate_artifact','gate_digest','manifest','production_source','previous_publish_run','previous_manifest_artifact'}
+          assert set(a)==fields
+          assert d['status']=='ahead' and d['total_commits']==1
+          assert [(f['filename'],f['status']) for f in d['files']]==[('.github/preview-approvals/r135-review.json','added')]
+          assert a['action']=='publish-online-evaluation-preview' and a['scope']==os.environ['PREVIEW_PATH']
+          for key,env in [('source','PREVIEW_SOURCE'),('qualified_run','PREVIEW_RUN'),('site_artifact','PREVIEW_ARTIFACT'),('site_digest','PREVIEW_DIGEST'),('production_source','PROD_SOURCE'),('previous_publish_run','PRIOR_RUN'),('previous_manifest_artifact','PRIOR_ARTIFACT')]:
+              assert str(a[key])==os.environ[env],(key,a[key])
+          assert re.fullmatch('[0-9a-f]{40}',a['gate_source']) and type(a['gate_run']) is int and a['gate_run']>0
+          assert type(a['gate_artifact']) is int and a['gate_artifact']>0
+          assert re.fullmatch('sha256:[0-9a-f]{64}',a['gate_digest']) and re.fullmatch('[0-9a-f]{64}',a['manifest'])
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('gate_source='+a['gate_source']+'\n'+'gate_run='+str(a['gate_run'])+'\n')
+          PY
+          gate_source=$(python3 -c "import json;print(json.load(open('evidence/approval.json'))['gate_source'])")
+          gate_run=$(python3 -c "import json;print(json.load(open('evidence/approval.json'))['gate_run'])")
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/mobile-preview-r137" --jq .object.sha)" = "$gate_source"
+          for run in "$PRIOR_RUN" "$PREVIEW_RUN" "$gate_run"; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "evidence/run-$run.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" > "evidence/jobs-$run.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" > "evidence/artifacts-$run.json"
+          done
+          python3 - <<'PY'
+          import json,os
+          a=json.load(open('evidence/approval.json'))
+          def verify(run,sha,names,artifact_name,artifact_id,digest,path):
+              r=json.load(open('evidence/run-'+str(run)+'.json'))
+              jobs=json.load(open('evidence/jobs-'+str(run)+'.json'))['jobs']
+              assets=json.load(open('evidence/artifacts-'+str(run)+'.json'))['artifacts']
+              assert r['head_sha']==sha and r['status']=='completed' and r['conclusion']=='success'
+              assert r['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY']
+              assert r['path'].split('@')[0]==path
+              assert len(jobs)==len(names) and {j['name'] for j in jobs}==set(names)
+              assert all(j['conclusion']=='success' for j in jobs)
+              matches=[x for x in assets if x['name']==artifact_name]
+              assert len(matches)==1
+              x=matches[0];assert x['id']==int(artifact_id) and x['digest']==digest and not x['expired']
+          prior=json.load(open('evidence/run-'+os.environ['PRIOR_RUN']+'.json'))
+          verify(os.environ['PRIOR_RUN'],prior['head_sha'],['prepare','deploy','live-acceptance'],'r132-publication-preflight',os.environ['PRIOR_ARTIFACT'],os.environ['PRIOR_DIGEST'],'.github/workflows/publish-r132-review.yml')
+          verify(os.environ['PREVIEW_RUN'],os.environ['PREVIEW_SOURCE'],['build','browser (ubuntu-24.04, chromium, chromium)','browser (ubuntu-24.04, webkit, webkit)','browser (macos-15, metal, chromium)'],'research-mobile-localized-site',os.environ['PREVIEW_ARTIFACT'],os.environ['PREVIEW_DIGEST'],'.github/workflows/mobile-localization-r135.yml')
+          verify(a['gate_run'],a['gate_source'],['reproducibility','container','nested'],'r137-preview-integrity',a['gate_artifact'],a['gate_digest'],'.github/workflows/mobile-preview-r137.yml')
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.authorize.outputs.gate_source }}
+          path: gate-source
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r132-publication-preflight
+          run-id: '46247562717'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: prior-evidence
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: research-mobile-localized-site
+          run-id: '46250487821'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: new-preview
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r137-preview-integrity
+          run-id: ${{ steps.authorize.outputs.gate_run }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: gate-evidence
+      - name: Verify all old bytes from live site and new frozen payload
+        run: |
+          set -euo pipefail
+          test "$(cat gate-evidence/source.txt)" = "$PREVIEW_SOURCE"
+          cmp gate-evidence/frozen.sha256 gate-evidence/dist-1.sha256
+          cmp gate-evidence/frozen.sha256 gate-evidence/dist-2.sha256
+          node gate-source/experiments/mobile-preview-r137/verify.mjs new-preview > evidence/new.sha256
+          cmp gate-evidence/frozen.sha256 evidence/new.sha256
+          manifest=$(python3 -c "import json;print(json.load(open('evidence/approval.json'))['manifest'])")
+          printf '%s  %s\n' "$manifest" evidence/new.sha256 | sha256sum -c -
+          cp prior-evidence/combined.sha256 evidence/prior.sha256
+          node gate-source/scripts/verify-artifact.mjs new-preview evidence/new.sha256
+          mkdir site
+          python3 - <<'PY'
+          import pathlib,urllib.parse,urllib.request,hashlib,json,os,time,re
+          lines=pathlib.Path('evidence/prior.sha256').read_text().splitlines()
+          assert len(lines)==122
+          old={};base=os.environ['SITE_URL'];out=pathlib.Path('site')
+          for line in lines:
+              digest,relative=line.split('  ./',1)
+              p=pathlib.PurePosixPath(relative)
+              assert re.fullmatch('[0-9a-f]{64}',digest) and relative not in old
+              assert p.parts and not p.is_absolute() and all(x not in ('.','..') for x in p.parts)
+              assert len(str(p))<256 and all(re.fullmatch('[A-Za-z0-9_.-]+',x) for x in p.parts)
+              old[relative]=digest
+          assert sum(not p.startswith('preview/') for p in old)==13
+          assert sum(p.startswith('preview/') and not p.startswith(('preview/r125/','preview/r130/','preview/r132/')) for p in old)==13
+          assert sum(p.startswith('preview/r125/') for p in old)==32
+          assert sum(p.startswith('preview/r130/') for p in old)==32
+          assert sum(p.startswith('preview/r132/') for p in old)==32
+          observed={}
+          for rel,digest in old.items():
+              url=base+urllib.parse.quote(rel,safe='/')+'?r135-preflight='+os.environ['PREVIEW_SOURCE']
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'EvoForge-r135-guarded-preview'}),timeout=12) as response:
+                  assert response.url.startswith(base)
+                  data=response.read(2*1024*1024+1)
+              good=len(data)<=2*1024*1024 and hashlib.sha256(data).hexdigest()==digest
+              observed[rel]={'sha256':hashlib.sha256(data).hexdigest(),'pass':good}
+              assert good,'Existing live source mismatched: '+rel
+              target=out/rel;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data)
+          pathlib.Path('evidence/prior-verified.json').write_text(json.dumps({'count':len(observed),'pass':all(v['pass'] for v in observed.values()),'files':observed},indent=2))
+          PY
+          test ! -e site/preview/r135
+          mv new-preview site/preview/r135
+          { cat evidence/prior.sha256; sed 's@  \./@  ./preview/r135/@' evidence/new.sha256; } | LC_ALL=C sort -k2 > evidence/combined.sha256
+          node gate-source/scripts/verify-artifact.mjs site evidence/combined.sha256
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
+        with:
+          enablement: false
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: site
+          name: github-pages
+          retention-days: 1
+      - name: Verify Pages archive complete and unchanged
+        run: |
+          python3 - <<'PY'
+          import pathlib,hashlib,tarfile,json,os
+          expected={line.split('  ./',1)[1]:line.split('  ./',1)[0] for line in pathlib.Path('evidence/combined.sha256').read_text().splitlines()}
+          assert len(expected)==154
+          found={}
+          with tarfile.open(pathlib.Path(os.environ['RUNNER_TEMP'])/'artifact.tar','r:') as t:
+              for m in t:
+                  if m.isdir():continue
+                  name=m.name.removeprefix('./')
+                  assert m.isfile() and name in expected and name not in found
+                  found[name]=hashlib.sha256(t.extractfile(m).read()).hexdigest()
+          assert found==expected
+          pathlib.Path('evidence/archive.json').write_text(json.dumps({'count':154,'match':True},indent=2))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r135-publication-preflight
+          path: evidence/
+          retention-days: 30
+  deploy:
+    needs: prepare
+    if: needs.prepare.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Enforce source and Pages binding before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GATE_SOURCE: ${{ needs.prepare.outputs.gate_source }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = "$PROD_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/mobile-localization-r135" --jq .object.sha)" = "$PREVIEW_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/mobile-preview-r137" --jq .object.sha)" = "$GATE_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = workflow
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+        id: deployment
+  live-acceptance:
+    needs: [prepare,deploy]
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r135-publication-preflight
+          path: evidence
+          digest-mismatch: error
+      - name: Verify 154 HTTPS bytes and preserve live receipts
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          mkdir live-evidence
+          python3 - <<'PY'
+          import urllib.request,urllib.parse,hashlib,pathlib,json,time,os
+          base=os.environ['SITE_URL'];assert os.environ['PAGE_URL'].rstrip('/')==base.rstrip('/')
+          expected={l.split('  ./',1)[1]:l.split('  ./',1)[0] for l in pathlib.Path('evidence/combined.sha256').read_text().splitlines()}
+          assert len(expected)==154
+          for attempt in range(10):
+              results={}
+              for path,digest in expected.items():
+                  try:
+                      url=base+urllib.parse.quote(path,safe='/')+'?r135-qualification='+os.environ['PREVIEW_SOURCE']
+                      with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'EvoForge-r135-live-acceptance'}),timeout=10) as response:
+                          assert response.url.startswith(base)
+                          actual=hashlib.sha256(response.read(2*1024*1024+1)).hexdigest()
+                      results[path]={'expected':digest,'actual':actual,'pass':actual==digest}
+                  except Exception as err:results[path]={'expected':digest,'pass':False,'error':str(err)}
+              if all(z['pass'] for z in results.values()):break
+              time.sleep(10)
+          report={'preview_url':base+os.environ['PREVIEW_PATH'],'source':os.environ['PREVIEW_SOURCE'],
+                  'stable':sum(v['pass'] for k,v in results.items() if not k.startswith('preview/')),
+                  'prior_previews':sum(v['pass'] for k,v in results.items() if k.startswith('preview/') and not k.startswith('preview/r135/')),
+                  'r135_preview':sum(v['pass'] for k,v in results.items() if k.startswith('preview/r135/')),
+                  'pass':all(v['pass'] for v in results.values()),'files':results}
+          pathlib.Path('live-evidence/acceptance.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k!='files'}))
+          assert report['pass'],'Published HTTPS hashes differ from qualified artifact'
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: live-r135-acceptance
+          path: live-evidence/
+          retention-days: 30
