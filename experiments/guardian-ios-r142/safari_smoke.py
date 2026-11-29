@@ -194,7 +194,7 @@ try:
         if any(x.get("phase")=="error" for x in rows):
             receipt["status"]="FAIL_SAFARI_ARENA_ERROR"
             break
-        running=[x for x in rows if x.get("phase")=="running" and isinstance(x.get("sampledTick"),int) and x.get("activeBackend")=="cpu-wasm-webgl2"]
+        running=[x for x in rows if x.get("phase")=="running" and isinstance(x.get("sampledTick"),int) and x.get("activeBackend")=="cpu-wasm-webgl2" and (x.get("renderDetail") or {}).get("terrainGrid")==32]
         if len(running)>=3 and running[-1]["timestamp"]-running[0]["timestamp"]>=12000 and running[-1]["sampledTick"]-running[0]["sampledTick"]>=30:
             receipt["status"]="PASS_EXACT_IPHONE12_SIMULATOR_SAFARI" if receipt["exactIPhone12Type"] else "PASS_ALTERNATE_IPHONE_SIMULATOR_SAFARI"
             receipt["run"]={"sampleCount":len(running),"firstTick":running[0]["sampledTick"],"lastTick":running[-1]["sampledTick"],
