@@ -2256,13 +2256,14 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
    let inner=select(0.0,cam.arena.radius*.26,cam.multi.arenaFamily==6u);
    let r=select(inner,cam.arena.radius+.2,q>=2u);
    let xz=vec2<f32>(cos(a),sin(a))*r;
-   return foundationVertex(vec3<f32>(xz.x,foundationY(),xz.y),xz,vec3<f32>(.29,.22,.16),0u);
+   return foundationVertex(vec3<f32>(xz.x,select(foundationY(),terrainHeight(xz)-0.16,cam.targetPos.z>0.5),xz.y),xz,vec3<f32>(.29,.22,.16),0u);
  }
  @vertex fn vsFoundationRim(@builtin(vertex_index) i:u32,@builtin(instance_index) ring:u32)->VSOut{
    let q=foundationCorner(i);let a=(f32(i/6u)+f32(q%2u))*6.2831853/128.0;
    let r=select(cam.arena.radius+.2,cam.arena.radius*.26,ring==1u);
    let xz=vec2<f32>(cos(a),sin(a))*r;
-   let y=select(foundationY(),terrainHeight(xz),q>=2u);
+   let bottom=select(foundationY(),terrainHeight(xz)-0.16,cam.targetPos.z>0.5);
+   let y=select(bottom,terrainHeight(xz),q>=2u);
    return foundationVertex(vec3<f32>(xz.x,y,xz.y),vec2<f32>(a,y),vec3<f32>(.38,.27,.19),1u);
  }
  @fragment fn fsFoundation(in:VSOut)->@location(0) vec4<f32>{
@@ -3181,13 +3182,16 @@ function cameraEye() {
 }
 let lastSurfaceView=true;
 function updateCamera() {
-  state.camPitch=clamp(state.camPitch,-1.50,1.54); // Avoid singular poles; permit deliberate underside orbit.
+  const panLimit=state.arenaRadius*1.5+.2;
+  state.camCenterX=clamp(state.camCenterX,-panLimit,panLimit);
+  state.camCenterZ=clamp(state.camCenterZ,-panLimit,panLimit);
+  const inside=Math.hypot(state.camCenterX,state.camCenterZ)<=state.arenaRadius+.2;
+  state.camPitch=clamp(state.camPitch,inside?0:-1.50,1.54);
    const surfaceView=state.camPitch>=0;
   if(surfaceView!==lastSurfaceView){disarmTool();strikeHover=null;lastSurfaceView=surfaceView;strikeMessage=surfaceView?'Surface targeting restored; choose a tool and target.':'Underside view; accepted events continue.';strikeStatus();}
   if(!surfaceView&&state.worldTool)disarmTool();
   state.camDist=clamp(state.camDist,state.camPitch<0?Math.max(3.5,state.arenaRadius*.95):3.5,Math.max(42,state.arenaRadius*3.4));
-  state.camCenterX=clamp(state.camCenterX,-state.arenaRadius,state.arenaRadius);
-  state.camCenterZ=clamp(state.camCenterZ,-state.arenaRadius,state.arenaRadius);
+
   state.camYaw=((state.camYaw%(Math.PI*2))+Math.PI*2)%(Math.PI*2);
   viewDirty=true;
   document.getElementById('camera-status').textContent=(state.camPitch<0?'Mythic underside · ':state.camMode+' · ')+Math.round(state.camDist)+' units';
@@ -3224,7 +3228,7 @@ for(const [id,fn] of Object.entries({
   down:()=>{if(state.camMode==='pan')panView(0,36);else state.camPitch-=0.12;},
   in:()=>state.camDist*=0.82,out:()=>state.camDist/=0.82,
   top:()=>state.camPitch=1.50,
-   under:()=>{state.camPitch=-.80;state.camCenterX=0;state.camCenterZ=0;state.camDist=Math.max(state.camDist,state.arenaRadius*2.6);},
+   under:()=>{if(Math.hypot(state.camCenterX,state.camCenterZ)>state.arenaRadius+.2){state.camPitch=-.80;state.camDist=Math.max(state.camDist,state.arenaRadius*2.6);}},
   home:()=>{state.camYaw=0.65;state.camPitch=0.72;state.camDist=homeCameraDistance(state.arenaRadius,viewportAspect(),arenaProfile.name==='smoke');state.camCenterX=0;state.camCenterZ=0;}
 }))document.getElementById('cam-'+id).onclick=()=>{fn();updateCamera();};
 const pointers=new Map();let moved=false,gesture=null;
