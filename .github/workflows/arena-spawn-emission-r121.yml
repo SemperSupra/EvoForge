@@ -1,0 +1,100 @@
+name: Arena population-source emission R121
+on:
+  push:
+    branches: [rdte/arena-spawn-emission-r121]
+  pull_request:
+    branches: [rdte/arena-world-controls-r119]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref_name == 'rdte/arena-spawn-emission-r121' || github.head_ref == 'rdte/arena-spawn-emission-r121'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Exact reviewed WASM toolchain
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends emscripten=3.1.6~dfsg-7 libglm-dev=0.9.9.8+ds-7
+          mkdir -p "$RUNNER_TEMP/arena-wasm-include"
+          cp -a /usr/include/glm "$RUNNER_TEMP/arena-wasm-include/glm"
+          echo "ARENA_GLM_INCLUDE=$RUNNER_TEMP/arena-wasm-include" >> "$GITHUB_ENV"
+      - run: npm run build:dual
+      - run: node scripts/verify-dist.mjs dist --dual
+      - run: sha256sum dist/experiences/alife/compiled.wasm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: spawn-emission-site
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+  browser:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            lane: chromium
+            browser: chromium
+          - os: ubuntu-24.04
+            lane: webkit
+            browser: webkit
+          - os: macos-15
+            lane: metal
+            browser: chromium
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: spawn-emission-site
+          path: dist/
+          digest-mismatch: error
+      - run: node scripts/verify-dist.mjs dist --dual
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - run: node experiments/arena-dual-runtime-r118/browser.mjs ${{ matrix.lane }}
+      - run: node experiments/arena-world-controls-r119/browser.mjs ${{ matrix.lane }}
+      - run: node experiments/arena-spawn-emission-r121/browser.mjs ${{ matrix.lane }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: spawn-emission-${{ matrix.lane }}
+          path: |
+            arena-dual-evidence-${{ matrix.lane }}/
+            arena-world-controls-${{ matrix.lane }}/
+            arena-spawn-emission-${{ matrix.lane }}/
+          retention-days: 14
+  container:
+    if: github.ref_name == 'rdte/arena-spawn-emission-r121' || github.head_ref == 'rdte/arena-spawn-emission-r121'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - run: ./scripts/container-npm.sh ci
+      - run: ./scripts/container-npm.sh test
+      - run: ./scripts/container-npm.sh run build
+      - run: ./scripts/container-npm.sh run verify:dist
