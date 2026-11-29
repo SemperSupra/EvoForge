@@ -1,0 +1,57 @@
+name: R142 actual iOS Simulator Safari R140 32-grid differential
+on:
+  push:
+    branches: [rdte/guardian-ios-r142]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  safari:
+    if: github.repository == 'SemperSupra/EvoForge'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Test-only public source diff and Python syntax
+        run: |
+          set -euo pipefail
+          git diff --name-only ef1dd9bd6164d446df413ff709d4748e83b45387 HEAD | LC_ALL=C sort > /tmp/actual.txt
+          printf '%s\n' '.github/workflows/guardian-ios-r142.yml' 'experiments/guardian-ios-r142/safari_smoke.py' | LC_ALL=C sort > /tmp/expected.txt
+          cmp /tmp/actual.txt /tmp/expected.txt
+          python3 -m py_compile experiments/guardian-ios-r142/safari_smoke.py
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r140-climate-guardian-site
+          run-id: '46266367724'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: dist/
+      - name: Verify 32-file R140 artifact, exact original compute WASM and shared visual grid
+        run: |
+          set -euo pipefail
+          test "$(find dist -type f | wc -l)" -eq 32
+          test "$(shasum -a 256 dist/experiences/alife/compiled.wasm | cut -d' ' -f1)" = 6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4
+          node -e "const r=require('./dist/release.json');if(r.arenaVersion!=='0.1.0-rdte.22'||r.channel!=='research-only')process.exit(1)"
+          grep -Fq "let gridN = select(64u,32u,cam.targetPos.z>0.5);" public/experiences/alife/index.html
+          node --check dist/experiences/alife/arena-cpu-backend.js
+          node --check dist/experiences/alife/webgpu-backend.js
+      - name: Exercise actual hosted Xcode iPhone Safari on low-grid candidate
+        run: python3 experiments/guardian-ios-r142/safari_smoke.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r142-ios-r140-lowterrain-${{ matrix.os }}
+          path: guardian-ios-r142-evidence/
+          if-no-files-found: error
+          retention-days: 30
