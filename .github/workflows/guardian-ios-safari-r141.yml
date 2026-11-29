@@ -1,0 +1,59 @@
+name: R141 iOS Simulator Safari exact R140 adaptive terrain qualification
+on:
+  push:
+    branches: [rdte/guardian-ios-safari-r141]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  safari:
+    if: github.repository == 'SemperSupra/EvoForge'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Exact test-only diff and source qualification required
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git diff --name-only cc3e6b6b4f75ea5760d5468fc657dfd9f12c8260 HEAD | LC_ALL=C sort > /tmp/actual.txt
+          printf '%s\n' '.github/workflows/guardian-ios-safari-r141.yml' 'experiments/guardian-ios-r141/safari_smoke.py' | LC_ALL=C sort > /tmp/expected.txt
+          cmp /tmp/actual.txt /tmp/expected.txt
+          python3 -m py_compile experiments/guardian-ios-r141/safari_smoke.py
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/46267727421 --jq .head_sha)" = cc3e6b6b4f75ea5760d5468fc657dfd9f12c8260
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/46267727421 --jq .conclusion)" = success
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r140-climate-guardian-site
+          run-id: '46267727421'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: dist/
+      - name: Exact 32-file candidate with frozen original WASM
+        run: |
+          set -euo pipefail
+          test "$(find dist -type f | wc -l | tr -d ' ')" = 32
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  dist/experiences/alife/compiled.wasm' | shasum -a 256 -c -
+          echo '49810f2ae1d8868ee2e571dcb5bec004e937294f064ec9728c7d8f3cefacf620  dist/experiences/alife/index.html' | shasum -a 256 -c -
+          node -e "const r=require('./dist/release.json');if(r.arenaVersion!=='0.1.0-rdte.22'||r.version!=='0.2.0-rc.13'||r.channel!=='research-only')process.exit(1)"
+      - name: Actual iPhone simulator Safari 32-grid WASM/WebGL2 world
+        run: python3 experiments/guardian-ios-r141/safari_smoke.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r141-ios-safari-${{ matrix.os }}
+          path: ios-safari-r141-evidence/
+          if-no-files-found: error
+          retention-days: 30
