@@ -26,7 +26,9 @@ test('six source-grounded fauna portable in all three presentation tiers',async(
    assert.ok(receipt.caveat.includes('NOT IMPLEMENTED'));
   }
   const tampered=structuredClone(p);tampered.payload.genotype.traits[0]+=0.01;
-  await assert.rejects(verifyPack(tampered,sha),/checksum mismatch/);results.negative++;
+  await assert.rejects(verifyPack(tampered,sha),/byte count/);results.negative++;
+  const reboxed=packageSelection(tampered.payload);
+  await assert.rejects(verifyPack(reboxed,sha),/checksum mismatch/);results.negative++;
   const unknown=structuredClone(parsed);unknown.genotype.executable='https://host.invalid/unsafe.mjs';
   assert.throws(()=>validateSelection(unknown),/Unknown fauna genotype field/);results.negative++;
   results.fauna.push({id,bytes:p.byteLength,sha});
