@@ -32,9 +32,14 @@ def save(name, data):
     (OUTPUT / name).write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 def screen(udid, name):
-    proc = call("xcrun", "simctl", "io", udid, "screenshot", str(OUTPUT / name), timeout=40)
-    if proc.returncode:
-        (OUTPUT / (name + ".error.txt")).write_text(proc.stderr, encoding="utf-8")
+    try:
+        proc = call("xcrun", "simctl", "io", udid, "screenshot", str(OUTPUT / name), timeout=20)
+        if proc.returncode:
+            (OUTPUT / (name + ".error.txt")).write_text(proc.stderr, encoding="utf-8")
+    except (subprocess.TimeoutExpired, OSError) as error:
+        # A hosted simulator UI screenshot failure must not prevent the live
+        # browser/engine admission probe from running.
+        (OUTPUT / (name + ".error.txt")).write_text(str(error), encoding="utf-8")
 
 PROBE = """<!doctype html><html lang=en><head>
 <meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1.0">
@@ -155,7 +160,29 @@ try:
     server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=str(ROOT)))
     threading.Thread(target=server.serve_forever,daemon=True).start()
     url="http://127.0.0.1:"+str(server.server_port)+"/__ios_probe"
-    run("xcrun","simctl","openurl",udid,url,timeout=70)
+    # Hosted simulator app launch can stall even when bootstatus succeeds.
+    # Separate a browser-control-plane failure from a graphics/engine result.
+    open_attempts=[]
+    try:
+        launched=call("xcrun","simctl","launch",udid,"com.apple.mobilesafari",timeout=40)
+        open_attempts.append({"action":"launch-safari","returnCode":launched.returncode,"stderr":launched.stderr[-1200:]})
+    except (subprocess.TimeoutExpired,OSError) as err:
+        open_attempts.append({"action":"launch-safari","error":str(err)[-1200:]})
+    opened=False
+    for attempt in (1,2):
+        try:
+            result=call("xcrun","simctl","openurl",udid,url,timeout=55)
+            open_attempts.append({"action":"openurl","attempt":attempt,"returnCode":result.returncode,"stderr":result.stderr[-1600:]})
+            if result.returncode == 0:
+                opened=True
+                break
+        except (subprocess.TimeoutExpired,OSError) as err:
+            open_attempts.append({"action":"openurl","attempt":attempt,"error":str(err)[-1600:]})
+        time.sleep(6)
+    save("safari-launch-attempts.json",open_attempts)
+    if not opened:
+        receipt["status"]="NOT_EXECUTED_SIMULATOR_SAFARI_LAUNCH"
+        raise RuntimeError("Hosted simulator did not accept any bounded Safari openurl attempt")
     time.sleep(7)
     screen(udid,"ios-safari-begin.png")
     deadline=time.monotonic()+155
