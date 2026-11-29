@@ -1,7 +1,7 @@
 import { readdir, readFile, lstat } from 'node:fs/promises';
 import { resolve, relative, join, sep } from 'node:path';
 const root=resolve(process.argv[2]||'dist');
-const required=new Set(['LICENSE','release.json','index.html','experiences.json','experiences/alife/index.html','experiences/alife/manifest.webmanifest','experiences/alife/sw.js']);
+const required=new Set(['LICENSE','release.json','index.html','experiences.json','experiences/alife/index.html','experiences/alife/manifest.webmanifest','experiences/alife/sw.js','experiences/alife/webgpu-backend.js']);
 const seen=new Set();
 async function walk(dir){
   for(const name of await readdir(dir)){
@@ -22,6 +22,8 @@ const html=await readFile(join(root,'experiences/alife/index.html'),'utf8');
 const expectedArena='0.1.0-rdte.10';
 const declarations=[...html.matchAll(/const experience = \{ id: 'alife', version: '([^']+)'/g)];
 if(declarations.length!==1||declarations[0][1]!==expectedArena)throw Error('Unexpected arena version: '+(declarations[0]?.[1]??'missing'));
+const backend=await readFile(join(root,'experiences/alife/webgpu-backend.js'),'utf8');
+if(html.includes('const WGSL_COMPUTE')||html.includes('createComputePipelineAsync')||!html.includes("import('./webgpu-backend.js')")||!backend.includes('export async function initWebGPU')||!backend.includes('const WGSL_COMPUTE'))throw Error('Lazy Arena backend boundary missing');
 const sw=await readFile(join(root,'experiences/alife/sw.js'),'utf8');
 const caches=[...sw.matchAll(/const CACHE = PREFIX \+ '([^']+)'/g)];
 if(caches.length!==1||caches[0][1]!==expectedArena)throw Error('Arena cache version mismatch');
