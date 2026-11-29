@@ -2302,7 +2302,7 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
 
 @vertex
 fn vsTerrain(@builtin(vertex_index) vIdx: u32) -> VSOut {
-  let gridN = 64u;
+  let gridN = select(64u,32u,cam.targetPos.z>0.5);
   let quadIdx = vIdx / 6u;
   let corner = vIdx % 6u;
   let gx = quadIdx % gridN;
@@ -2898,7 +2898,7 @@ async function init() {
     if (typeof device.createRenderBundleEncoder !== 'function') return;
     const be = device.createRenderBundleEncoder({ colorFormats: [format], depthStencilFormat: 'depth24plus' });
     be.setBindGroup(0, renderBG);
-    be.setPipeline(terrainPipe); be.draw(64 * 64 * 6, 1, 0, 0);
+    be.setPipeline(terrainPipe); be.draw((state.deviceProfile==='observe-lite'?32:64)**2*6, 1, 0, 0);
     be.setPipeline(linkPipe);    be.draw(eco.activeNodes * 6, 1, 0, 0);
     be.setPipeline(nodePipe);    be.draw(6, eco.activeNodes, 0, 0);
     renderBundle = be.finish();
@@ -3001,7 +3001,7 @@ async function init() {
     const cf32 = new Float32Array(camBuf), cu32 = new Uint32Array(camBuf);
     cf32.set(viewProj, 0);
     cf32[16] = eye[0]; cf32[17] = eye[1]; cf32[18] = eye[2]; cf32[19] = currentLight().delta;
-    cf32[20] = envNow.eruption; cf32[21] = currentLight().light; cf32[22] = state.targetZ; cf32[23] = state.inspectKind;
+    cf32[20] = envNow.eruption; cf32[21] = currentLight().light; cf32[22] = state.deviceProfile === 'observe-lite' ? 1 : 0; cf32[23] = state.inspectKind;
     cu32[24] = state.renderMode; cu32[25] = eco.activeNodes; cu32[26] = state.simTick; cu32[27] = state.seed;
     cf32[28] = state.arenaRadius; cf32[29] = state.pillarCount; cf32[30] = state.pillarRadius; cf32[31] = state.smoothMinK;
     cf32[32] = state.bowlSlope; cf32[33] = Math.max(state.lavaRadius,envNow.eruption*state.arenaRadius*.40); cf32[34] = state.crusherSpeed; cf32[35] = state.surfaceGrip;
@@ -3049,7 +3049,7 @@ async function init() {
     if(state.camPitch>=0 && renderBundle) rpass.executeBundles([renderBundle]);
     else if(state.camPitch>=0) {
       rpass.setBindGroup(0, renderBG);
-      rpass.setPipeline(terrainPipe); rpass.draw(64 * 64 * 6, 1, 0, 0);
+      rpass.setPipeline(terrainPipe); rpass.draw((state.deviceProfile==='observe-lite'?32:64)**2*6, 1, 0, 0);
       rpass.setPipeline(linkPipe);    rpass.draw(eco.activeNodes * 6, 1, 0, 0);
       rpass.setPipeline(nodePipe);    rpass.draw(6, eco.activeNodes, 0, 0);
     }
