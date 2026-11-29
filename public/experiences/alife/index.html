@@ -2338,7 +2338,6 @@ fn vsTerrain(@builtin(vertex_index) vIdx: u32) -> VSOut {
 fn fsTerrain(in: VSOut) -> @location(0) vec4<f32> {
   let xz = in.localUV;
   let r = length(xz);
-  let gridWidth = max(fwidth(xz / 0.6), vec2<f32>(1e-6));
   if (r > cam.arena.radius + 0.2) { discard; }
   if (cam.multi.arenaFamily == 6u && r < cam.arena.radius * 0.26) { discard; }
 
@@ -2348,10 +2347,24 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4<f32> {
   let simT = f32(cam.simTick) * 0.016;
   let wLevel = cam.multi.waterLevel + cam.multi.tidalAmp * sin(simT * 0.55);
 
-  let grid = abs(fract(xz / 0.6 - 0.5) - 0.5) / gridWidth;
-  let gridMask = 1.0 - min(min(grid.x, grid.y), 1.0);
-  var col = in.color + vec3<f32>(0.04) * gridMask + vec3<f32>(0.04) * in.worldPos.y;
-  col = mix(col, vec3<f32>(0.10, 0.44, 0.18), flora * 0.72);
+  var col=in.color+vec3<f32>(.04)*in.worldPos.y;
+  if(cam.targetPos.z<.5){
+    let gridWidth=max(fwidth(xz/.6),vec2<f32>(1e-6));
+    let grid=abs(fract(xz/.6-.5)-.5)/gridWidth;
+    let gridMask=1.0-min(min(grid.x,grid.y),1.0);
+    col+=vec3<f32>(.04)*gridMask;
+  }
+  if(cam.multi.ambientTemp<8.0){
+    col=mix(vec3<f32>(.29,.36,.43),vec3<f32>(.85,.90,.94),clamp(.55+.15*in.worldPos.y,0.0,1.0));
+    col=mix(col,vec3<f32>(.22,.33,.29),flora*.13);
+  }else if(cam.multi.ambientTemp>34.0&&cam.multi.waterLevel<-.55){
+    col=mix(vec3<f32>(.52,.34,.17),vec3<f32>(.78,.58,.31),clamp(.56+.11*in.worldPos.y,0.0,1.0));
+    col=mix(col,vec3<f32>(.39,.40,.16),flora*.20);
+  }else if(cam.multi.ambientTemp>26.0&&cam.multi.waterLevel>-.5){
+    col=mix(vec3<f32>(.12,.20,.16),vec3<f32>(.11,.40,.22),clamp(flora*.88,0.0,1.0));
+  }else if(cam.multi.waterLevel>.8){
+    col=mix(vec3<f32>(.39,.36,.25),vec3<f32>(.13,.34,.25),clamp(flora*.72,0.0,1.0));
+  }else{col=mix(col,vec3<f32>(.14,.40,.22),flora*.68);}
   let terrainChange=craterOffset(xz,cam.craters);
   if(abs(terrainChange)>.008){col=mix(col,select(vec3<f32>(.27,.12,.055),vec3<f32>(.46,.30,.13),terrainChange>0.0),.85);}
   col=mix(col,vec3<f32>(.35,.47,.15),mineralPotential(xz,cam.craters)*.5);
@@ -2359,7 +2372,9 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4<f32> {
   // Water table visualization
   if (in.worldPos.y < wLevel) {
     let depth = clamp((wLevel - in.worldPos.y) * 0.9, 0.0, 1.0);
-    col = mix(col, vec3<f32>(0.05, 0.26, 0.52), 0.45 + 0.45 * depth);
+    if(cam.multi.ambientTemp<8.0){col=mix(col,vec3<f32>(.22,.41,.58),.38+.43*depth);}
+    else if(cam.multi.ambientTemp>26.0&&cam.multi.waterLevel>-.5){col=mix(col,vec3<f32>(.06,.35,.42),.45+.43*depth);}
+    else{col=mix(col,vec3<f32>(.06,.30,.51),.45+.43*depth);}
   }
 
   // Temperature heatmap mode
@@ -2387,7 +2402,11 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4<f32> {
     if (length(xz - dir * proj) < 0.42) { col = vec3<f32>(0.95, 0.55, 0.15); }
   }
 
-  if(cam.renderMode!=2u){col*=cam.targetPos.y;}
+  if(cam.renderMode!=2u){
+    if(cam.multi.ambientTemp<8.0){col*=vec3<f32>(.88,.97,1.06);}
+    else if(cam.multi.ambientTemp>34.0&&cam.multi.waterLevel<-.55){col*=vec3<f32>(1.09,1.00,.84);}
+    col*=cam.targetPos.y;
+  }
   if (cam.arena.lavaRadius > 0.05 && r < cam.arena.lavaRadius) {
     col = vec3<f32>(1.0, 0.28, 0.06) * (0.8 + 0.2 * sin(simT * 4.0 + r * 5.0));
   }
