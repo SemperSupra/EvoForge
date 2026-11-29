@@ -79,6 +79,9 @@ export async function observeGraphics(base:RuntimeReceipt):Promise<RuntimeReceip
  r.webgpu.state="unavailable";r.webgpu.reason="No eligible WebGPU adapter (Arena requires eight storage buffers; fallback not qualified)";
  return r;
 }
-export function projectActions<T>(backend:BackendId,actions:readonly T[],r:RuntimeReceipt):readonly T[]{
- return admission(backend,r).state==="eligible"?actions:[];
+export function selectBackend(backends:readonly BackendId[],r:RuntimeReceipt):BackendId|null{
+ return backends.find(b=>admission(b,r).state==="eligible")??null;
+}
+export function projectActions<T>(backends:readonly BackendId[],actions:readonly T[],r:RuntimeReceipt):readonly T[]{
+ return selectBackend(backends,r)!==null?actions:[];
 }
