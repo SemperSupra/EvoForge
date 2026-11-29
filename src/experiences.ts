@@ -1,3 +1,4 @@
+export const DUAL_BACKEND_BUILD = import.meta.env.VITE_ARENA_DUAL_BACKEND === "1";
 export const EXPERIENCES = [
   {
     "id": "mosaic",
@@ -32,9 +33,9 @@ export const EXPERIENCES = [
     "id": "alife",
     "title": "ALife Creature Arena",
     "description": "Watch and influence evolving artificial creatures across seven configurable environments.",
-    "status": "Experimental · WebGPU required · not bit-exact replay",
-    "backends": ["webgpu"],
-    "plannedBackends": ["cpu-wasm-webgl2"],
+    "status": DUAL_BACKEND_BUILD ? "Experimental · WebGPU or CPU/WASM–WebGL2 · not bit-exact replay" : "Experimental · WebGPU required · not bit-exact replay",
+    "backends": DUAL_BACKEND_BUILD ? (["webgpu","cpu-wasm-webgl2"] as const) : (["webgpu"] as const),
+    ...(!DUAL_BACKEND_BUILD ? {"plannedBackends": ["cpu-wasm-webgl2"] as const} : {}),
     "actions": [
       {
         "label": "Observe",
