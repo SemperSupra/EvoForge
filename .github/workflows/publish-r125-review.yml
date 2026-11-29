@@ -1,0 +1,296 @@
+name: Guarded EvoForge R125 online evaluation preview publication
+on:
+  push:
+    branches: [gh-pages]
+    paths: ['.github/preview-approvals/r125-review.json']
+concurrency:
+  group: evoforge-guarded-pages-promotion
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+env:
+  PROD_SOURCE: 02d587a0d684fb59af5d097ca6b81dfd5c87bf0a
+  PROD_RUN: '46086500560'
+  PROD_SUBJECT: 41e4c5bc9f658cb4a21a4803412170679146bc6065de75ee7ea77b92a0bd6c82
+  PROD_MANIFEST: bd4a36625418c9efb946f110534ac390593de31ab5fd8832a2cb58b9c32d8e1e
+  OLD_SOURCE: 4ea94a81e64616f8baf84cdf1a17ecdb86f62331
+  OLD_RUN: '46167671166'
+  OLD_MANIFEST: 2f6264eabf4369a1bbeae5eb174e42287f51670cbc0080d203a7a7a402d118a4
+  PREVIEW_SOURCE: 0a1306930f1ae5d74ec0c5ed6166a1cefd652984
+  PREVIEW_RUN: '46227318367'
+  PREVIEW_PATH: preview/r125/
+  SITE_URL: https://sempersupra.github.io/EvoForge/
+jobs:
+  prepare:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref == 'refs/heads/gh-pages'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      pages: read
+    outputs:
+      gate_source: ${{ steps.authorize.outputs.gate_source }}
+      gate_run: ${{ steps.authorize.outputs.gate_run }}
+    steps:
+      - name: Verify exact preview-only approval and immutable source and evidence identities
+        id: authorize
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE_SHA...$GITHUB_SHA" > evidence/approval-diff.json
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/preview-approvals/r125-review.json?ref=$GITHUB_SHA" --jq .content | base64 -d > evidence/approval.json
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = "$PROD_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/scene-picker-r125" --jq .object.sha)" = "$PREVIEW_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = workflow
+          python3 - <<'PY'
+          import json,re,os
+          a=json.load(open('evidence/approval.json'));d=json.load(open('evidence/approval-diff.json'))
+          assert d['status']=='ahead' and d['total_commits']==1 and [(f['filename'],f['status']) for f in d['files']]==[('.github/preview-approvals/r125-review.json','added')]
+          assert set(a)=={'action','scope','production_source','old_preview_source','source','qualified_run','site_artifact','site_digest','gate_source','gate_run','gate_artifact','gate_digest','manifest'}
+          assert a['action']=='publish-online-evaluation-preview' and a['scope']==os.environ['PREVIEW_PATH']
+          assert a['production_source']==os.environ['PROD_SOURCE'] and a['old_preview_source']==os.environ['OLD_SOURCE']
+          assert a['source']==os.environ['PREVIEW_SOURCE'] and a['qualified_run']==os.environ['PREVIEW_RUN']
+          assert a['site_artifact']==15295599605 and a['site_digest']=='sha256:ad583214240b3212abc260c9a41a3793240e208c9c5f0ef30e340e82f20ed124'
+          assert re.fullmatch('[0-9a-f]{40}',a['gate_source']) and re.fullmatch('[0-9]+',a['gate_run']) and re.fullmatch('[0-9a-f]{64}',a['manifest'])
+          assert type(a['gate_artifact']) is int and a['gate_artifact']>0 and re.fullmatch('sha256:[0-9a-f]{64}',a['gate_digest'])
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('gate_source='+a['gate_source']+'\ngate_run='+a['gate_run']+'\n')
+          PY
+          gate_source=$(python3 -c "import json;print(json.load(open('evidence/approval.json'))['gate_source'])")
+          gate_run=$(python3 -c "import json;print(json.load(open('evidence/approval.json'))['gate_run'])")
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/preview-release-r129" --jq .object.sha)" = "$gate_source"
+          for run in "$PROD_RUN" "$OLD_RUN" "$PREVIEW_RUN" "$gate_run"; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "evidence/run-$run.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" > "evidence/jobs-$run.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" > "evidence/artifacts-$run.json"
+          done
+          python3 - <<'PY'
+          import json,os
+          a=json.load(open('evidence/approval.json'))
+          def verify(run,source,names,artifacts,path=None):
+              r=json.load(open('evidence/run-'+run+'.json')); j=json.load(open('evidence/jobs-'+run+'.json'))['jobs']
+              assert r['head_sha']==source and r['status']=='completed' and r['conclusion']=='success' and r['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY']
+              if path: assert r['path'].split('@')[0]==path
+              assert {x['name'] for x in j}==set(names) and len(j)==len(names) and all(x['conclusion']=='success' for x in j)
+              items={x['name']:x for x in json.load(open('evidence/artifacts-'+run+'.json'))['artifacts']}
+              for name,ident,digest in artifacts:
+                  v=items[name];assert v['id']==ident and v['digest']==digest and not v['expired']
+          verify(os.environ['PROD_RUN'],os.environ['PROD_SOURCE'],['build','isolated-browser','metal','provenance'],[('candidate-site',15239546483,'sha256:b961dc53d4b5a358042a98daa61384cdf37f94a925d486d61196293553dfb439'),('signed-release-candidate',15239506884,'sha256:cf41940507a54b96a68771f5e4fc5cca9f1f4c51d564b83b3c913e28a4dcd279')])
+          verify(os.environ['OLD_RUN'],os.environ['OLD_SOURCE'],['container','offline','mosaic (ubuntu-24.04, firefox)','mosaic (ubuntu-24.04, webkit)','mosaic (windows-latest, chromium)','native (visual)','native (governor)','native (endurance)'],[('mvp-candidate-site',15272510778,'sha256:77a106887083cdcaa94f942e960ec53b338bb305e0ade4110befe74b2a48fae0'),('r107-container',15271599328,'sha256:3a66cac618e4e10627a591fbb2543f1be8760c200b1dc1ca1aaa0439c79ad5bc')])
+          verify(os.environ['PREVIEW_RUN'],os.environ['PREVIEW_SOURCE'],['build','browser (ubuntu-24.04, chromium, chromium)','browser (ubuntu-24.04, webkit, webkit)','browser (macos-15, metal, chromium)'],[('research-scene-picker-site',a['site_artifact'],a['site_digest'])],'.github/workflows/scene-picker-r125.yml')
+          verify(a['gate_run'],a['gate_source'],['reproducibility','container','nested'],[('r129-preview-integrity',a['gate_artifact'],a['gate_digest'])],'.github/workflows/preview-release-r129.yml')
+          print('PASS exact source, successful qualification and provider artifact identities')
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.authorize.outputs.gate_source }}
+          path: gate-source
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: candidate-site
+          run-id: '46086500560'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: site
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: signed-release-candidate
+          run-id: '46086500560'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: signed
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: mvp-candidate-site
+          run-id: '46167671166'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: old-preview
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r107-container
+          run-id: '46167671166'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: old-evidence
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: research-scene-picker-site
+          run-id: '46227318367'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: new-preview
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r129-preview-integrity
+          run-id: ${{ steps.authorize.outputs.gate_run }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: gate-evidence
+      - name: Verify both existing sites and the new exact preview; compose without modifying existing files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GATE_SOURCE: ${{ steps.authorize.outputs.gate_source }}
+        run: |
+          set -euo pipefail
+          test "$(git -C gate-source rev-parse HEAD)" = "$GATE_SOURCE"
+          test "$(cat signed/EvoForge/EvoForge/package/source.txt)" = "$PROD_SOURCE"
+          test "$(cat signed/EvoForge/EvoForge/package/run.txt)" = "$PROD_RUN"
+          printf '%s  %s\n' "$PROD_SUBJECT" signed/EvoForge/EvoForge/package/evoforge-site.tar "$PROD_MANIFEST" signed/EvoForge/EvoForge/package/dist-1.sha256 | sha256sum -c -
+          gh attestation verify signed/EvoForge/EvoForge/package/evoforge-site.tar --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/public-qualification.yml" --source-digest "$PROD_SOURCE" --format json > evidence/production-attestation.json
+          cp signed/EvoForge/EvoForge/package/dist-1.sha256 evidence/production.sha256
+          test "$(cat old-evidence/product-source.txt)" = "$OLD_SOURCE"
+          cmp old-evidence/dist-1.sha256 old-evidence/dist-2.sha256
+          cp old-evidence/dist-1.sha256 evidence/old-preview.sha256
+          printf '%s  %s\n' "$OLD_MANIFEST" evidence/old-preview.sha256 | sha256sum -c -
+          test "$(cat gate-evidence/source.txt)" = "$PREVIEW_SOURCE"
+          cmp gate-evidence/frozen.sha256 gate-evidence/dist-1.sha256
+          cmp gate-evidence/frozen.sha256 gate-evidence/dist-2.sha256
+          node gate-source/experiments/preview-release-r129/verify.mjs new-preview > evidence/new-preview.sha256
+          cmp evidence/new-preview.sha256 gate-evidence/frozen.sha256
+          printf '%s  %s\n' "$(python3 -c "import json;print(json.load(open('evidence/approval.json'))['manifest'])")" evidence/new-preview.sha256 | sha256sum -c -
+          node gate-source/scripts/verify-artifact.mjs site evidence/production.sha256
+          node gate-source/scripts/verify-artifact.mjs old-preview evidence/old-preview.sha256
+          node gate-source/scripts/verify-artifact.mjs new-preview evidence/new-preview.sha256
+          python3 - <<'PY'
+          import json,pathlib,hashlib,urllib.request,urllib.parse,os,tarfile
+          def manifest(path): return {l.split('  ',1)[1][2:]:l.split('  ',1)[0] for l in pathlib.Path(path).read_text().splitlines()}
+          prod=manifest('evidence/production.sha256'); old=manifest('evidence/old-preview.sha256'); new=manifest('evidence/new-preview.sha256')
+          assert len(prod)==13 and len(old)==13 and len(new)==32 and all(not p.startswith('preview/') for p in prod)
+          with tarfile.open('signed/EvoForge/EvoForge/package/evoforge-site.tar','r:') as t:
+              found={}
+              for m in t:
+                  if m.isdir():continue
+                  p=m.name.removeprefix('./');assert m.isfile() and p in prod and p not in found
+                  found[p]=hashlib.sha256(t.extractfile(m).read()).hexdigest()
+              assert found==prod
+          expected={**prod,**{'preview/'+p:d for p,d in old.items()}}
+          assert len(expected)==26
+          observed={}
+          for p,d in expected.items():
+              url=os.environ['SITE_URL']+urllib.parse.quote(p,safe='/')+'?r125-preflight='+os.environ['PREVIEW_SOURCE']
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache'}),timeout=12) as r:
+                  assert r.url.startswith(os.environ['SITE_URL'])
+                  actual=hashlib.sha256(r.read(2*1024*1024+1)).hexdigest()
+              observed[p]={'expected':d,'actual':actual,'pass':actual==d}
+          pathlib.Path('evidence/preexisting-live.json').write_text(json.dumps(observed,indent=2))
+          assert all(v['pass'] for v in observed.values()),'Existing live bytes differ; refuse replacement'
+          PY
+          test ! -e site/preview
+          mv old-preview site/preview
+          test ! -e site/preview/r125
+          mv new-preview site/preview/r125
+          { cat evidence/production.sha256; sed 's@  \./@  ./preview/@' evidence/old-preview.sha256; sed 's@  \./@  ./preview/r125/@' evidence/new-preview.sha256; } | LC_ALL=C sort -k2 > evidence/combined.sha256
+          node gate-source/scripts/verify-artifact.mjs site evidence/combined.sha256
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
+        with:
+          enablement: false
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: site
+          name: github-pages
+          retention-days: 1
+      - name: Verify official Pages archive contents
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,tarfile,pathlib,hashlib,json
+          expected={l.split('  ',1)[1][2:]:l.split('  ',1)[0] for l in pathlib.Path('evidence/combined.sha256').read_text().splitlines()}
+          assert len(expected)==58
+          found={}
+          with tarfile.open(pathlib.Path(os.environ['RUNNER_TEMP'])/'artifact.tar','r:') as t:
+              for m in t:
+                  if m.isdir():continue
+                  p=m.name.removeprefix('./');assert m.isfile() and p in expected and p not in found
+                  found[p]=hashlib.sha256(t.extractfile(m).read()).hexdigest()
+          assert found==expected
+          pathlib.Path('evidence/package.json').write_text(json.dumps({'files':58,'stable':13,'old_preview':13,'r125_preview':32,'manifest_match':True},indent=2))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r125-publication-preflight
+          path: evidence/
+          retention-days: 30
+  deploy:
+    needs: prepare
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref == 'refs/heads/gh-pages' && needs.prepare.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Reject source pin or Pages configuration drift
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GATE_SOURCE: ${{ needs.prepare.outputs.gate_source }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = "$PROD_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/scene-picker-r125" --jq .object.sha)" = "$PREVIEW_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/preview-release-r129" --jq .object.sha)" = "$GATE_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = workflow
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+        id: deployment
+  live-acceptance:
+    needs: [prepare, deploy]
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r125-publication-preflight
+          path: evidence
+          digest-mismatch: error
+      - name: Verify all 58 live HTTPS bytes against immutable manifest
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          mkdir live-evidence
+          python3 - <<'PY'
+          import urllib.request,urllib.parse,hashlib,pathlib,json,time,os
+          base=os.environ['SITE_URL'];assert os.environ['PAGE_URL'].rstrip('/')==base.rstrip('/')
+          expected={l.split('  ',1)[1][2:]:l.split('  ',1)[0] for l in pathlib.Path('evidence/combined.sha256').read_text().splitlines()}
+          assert len(expected)==58
+          for attempt in range(10):
+              results={}
+              for p,d in expected.items():
+                  try:
+                      url=base+urllib.parse.quote(p,safe='/')+'?r125-qualification='+os.environ['PREVIEW_SOURCE']
+                      with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'EvoForge-preview-acceptance'}),timeout=8) as r:
+                          assert r.url.startswith(base)
+                          actual=hashlib.sha256(r.read(2*1024*1024+1)).hexdigest()
+                      results[p]={'expected':d,'actual':actual,'pass':actual==d}
+                  except Exception as e:results[p]={'expected':d,'pass':False,'error':str(e)}
+              if all(v['pass'] for v in results.values()):break
+              time.sleep(10)
+          report={'preview_url':base+os.environ['PREVIEW_PATH'],'preview_source':os.environ['PREVIEW_SOURCE'],'stable_verified':sum(v['pass'] for k,v in results.items() if not k.startswith('preview/')),'old_preview_verified':sum(v['pass'] for k,v in results.items() if k.startswith('preview/') and not k.startswith('preview/r125/')),'r125_verified':sum(v['pass'] for k,v in results.items() if k.startswith('preview/r125/')),'pass':all(v['pass'] for v in results.values()),'files':results}
+          pathlib.Path('live-evidence/acceptance.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report))
+          assert report['pass'],'Live hashes not accepted'
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: live-r125-acceptance
+          path: live-evidence/
+          retention-days: 30
