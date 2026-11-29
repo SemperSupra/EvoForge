@@ -2266,6 +2266,11 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
    return foundationVertex(vec3<f32>(xz.x,y,xz.y),vec2<f32>(a,y),vec3<f32>(.38,.27,.19),1u);
  }
  @fragment fn fsFoundation(in:VSOut)->@location(0) vec4<f32>{
+   if(cam.targetPos.z>0.5){
+     if(cam.multi.ambientTemp<8.0){return vec4<f32>(in.color*vec3<f32>(.80,.90,1.03)*cam.targetPos.y,1.0);}
+     if(cam.multi.ambientTemp>34.0&&cam.multi.waterLevel<-.55){return vec4<f32>(in.color*vec3<f32>(1.16,1.02,.82)*cam.targetPos.y,1.0);}
+     return vec4<f32>(in.color*cam.targetPos.y,1.0);
+   }
    let strata=0.82+0.18*sin(in.worldPos.y*5.0+in.worldPos.x*.35+in.worldPos.z*.42);
    let grain=0.93+0.07*cos(in.worldPos.x*7.0)*sin(in.worldPos.z*5.0);
    return vec4<f32>(in.color*strata*grain*cam.targetPos.y,1.0);
@@ -2295,8 +2300,15 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
    if(in.part<=1u){
      let u=abs(sin(in.localUV.x*5.0+.32*cos(in.localUV.y*6.0)));
      let v=abs(sin(in.localUV.y*6.0));
-     col*=mix(.60,1.0,smoothstep(.03,.18,min(u,v)));
+     col*=mix(.53,1.0,smoothstep(.035,.16,min(u,v)));
    }
+   if(in.part==0u){
+     col=mix(col,vec3<f32>(.38,.29,.17),.26);
+     if(cam.targetPos.z<.5){col*=.90+.10*cos(in.localUV.y*19.0+in.localUV.x*7.0);}
+   }else if(in.part==1u){col=mix(col,vec3<f32>(.60,.48,.30),.20);}
+   else{col=mix(col,vec3<f32>(.19,.30,.18),.15);}
+   if(cam.multi.ambientTemp<8.0){col*=vec3<f32>(.86,.96,1.06);}
+   else if(cam.multi.ambientTemp>34.0&&cam.multi.waterLevel<-.55){col*=vec3<f32>(1.07,.98,.83);}
    return vec4<f32>(col*cam.targetPos.y,1.0);
  }
 
