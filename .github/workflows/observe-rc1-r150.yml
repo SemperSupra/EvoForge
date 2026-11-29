@@ -1,0 +1,68 @@
+name: EvoForge R150 exact RC1 browser assurance (no product mutation)
+on:
+  push:
+    branches: [rdte/observe-rc1-browser-acceptance-r150]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  browser:
+    if: github.repository == 'SemperSupra/EvoForge'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            lane: chromium
+            browser: chromium
+          - os: ubuntu-24.04
+            lane: webkit
+            browser: webkit
+          - os: macos-15
+            lane: metal
+            browser: chromium
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Frozen candidate path allowlist
+        run: |
+          set -euo pipefail
+          git diff --name-only 0ede4db26ed73038a7d3026c8a9dfa71fe91baf7 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/observe-rc1-r150.yml' 'experiments/observe-rc1-r150/browser.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          node --check experiments/observe-rc1-r150/browser.mjs
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r140-climate-guardian-site
+          run-id: '46266634015'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: dist/
+      - name: Exact product artifact gate
+        run: |
+          set -euo pipefail
+          test "$(find dist -type f | wc -l | tr -d ' ')" -eq 32
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  dist/experiences/alife/compiled.wasm' | sha256sum -c -
+          node -e "const x=require('./dist/release.json');if(x.version!=='0.2.0-rc.13'||x.channel!=='research-only'||x.arenaVersion!=='0.1.0-rdte.22')process.exit(1)"
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Three locales by two viewports with pause and real 90-second execution
+        run: node experiments/observe-rc1-r150/browser.mjs ${{ matrix.lane }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: observe-rc1-r150-${{ matrix.lane }}
+          path: rc150-${{ matrix.lane }}/
+          if-no-files-found: error
+          retention-days: 30
