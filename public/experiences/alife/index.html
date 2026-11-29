@@ -352,7 +352,7 @@ const launchQuery = new URLSearchParams(location.search);
 const mode = launchQuery.get('mode') === 'play' ? 'play' : 'observe';
 const initialSeed = launchQuery.get('seed');
 const validSeed = initialSeed !== null && /^\d{1,10}$/.test(initialSeed) && Number(initialSeed) <= 0xffffffff;
-const experience = { id: 'alife', version: '0.1.0-rdte.10', upstream: 'gemini-v7', mode, phase: 'initializing', error: null };
+const experience = { id: 'alife', version: '0.1.0-rdte.12', upstream: 'gemini-v7', mode, phase: 'initializing', error: null };
 let paused = false, stopped = false, resetEpoch = 0, viewDirty = true;
 let gpuStage='startup', gpuEntryPoint=null, gpuLimits=null, failureReport=null;
 const failureDialog=document.getElementById('arena-message');
@@ -552,13 +552,14 @@ const worldControlModel=(()=>{
   return d+r<=env.arenaRadius-.35 && (env.arenaFamily!==6||d-r>=env.arenaRadius*.26+.15);
  }
  function spawnFits(env,s){
-  if(!fits(env,s.x,s.z,s.spread+.75)||Math.hypot(s.x,s.z)-s.spread-.75<env.lavaRadius+.15)return false;
+  const body=[2.15,.65,1.65,.75,.65,.70][s.species]??2.15,footprint=s.spread+body;
+  if(!fits(env,s.x,s.z,footprint)||Math.hypot(s.x,s.z)-footprint<env.lavaRadius+.15)return false;
   const count=Math.round(env.pillarCount);
-  for(let k=0;k<count;k++){const a=2*Math.PI*k/count,R=env.arenaRadius*.52;if(Math.hypot(s.x-Math.cos(a)*R,s.z-Math.sin(a)*R)<s.spread+.75+env.pillarRadius)return false;}
+  for(let k=0;k<count;k++){const a=2*Math.PI*k/count,R=env.arenaRadius*.52;if(Math.hypot(s.x-Math.cos(a)*R,s.z-Math.sin(a)*R)<footprint+env.pillarRadius)return false;}
   return true;
  }
  function create(){
-  return {revision:0,spawns:Array.from({length:6},(_,i)=>({enabled:false,x:Math.cos(i*Math.PI/3)*3,z:Math.sin(i*Math.PI/3)*3,spread:.35})),
+  return {revision:0,spawns:Array.from({length:6},(_,i)=>({species:i,enabled:false,x:Math.cos(i*Math.PI/3)*3,z:Math.sin(i*Math.PI/3)*3,spread:.35})),
    laser:{scope:'legacy',species:0,slot:0,birthTick:0,x:0,z:0,strength:.55,power:0,armed:false},
    cycle:{enabled:false,frozen:false,periodTicks:1800,phase:.5,anchorTick:0,amplitude:4.5}};
  }
@@ -833,7 +834,7 @@ function strikeStatus(){
 }
 function showWorldTools(open){if(mode!=='play')return;strikeEl('strike-panel').hidden=!open;strikeEl('cam-interact').setAttribute('aria-expanded',String(open));viewDirty=true;}
 function disarmTool(){state.worldTool=null;strikeHover=null;canvasEl.style.cursor='grab';for(const id of ['spawn-aim','laser-aim'])document.getElementById(id).setAttribute('aria-pressed','false');for(const t of ['meteor','lightning'])strikeEl('strike-'+t).setAttribute('aria-pressed','false');strikeEl('tool-navigate').setAttribute('aria-pressed','true');strikeEl('tool-status').textContent='Navigation · no armed tool';viewDirty=true;}
-function chooseStrike(tool){assertPlay();if(state.camPitch<0){strikeMessage="Return to the surface view to arm a world tool.";strikeStatus();return;}if(!Object.hasOwn(strikeProfiles,tool))throw Error('Unknown strike');strikeTool=tool;state.worldTool=tool;showWorldTools(true);canvasEl.style.cursor='crosshair';for(const t of ['meteor','lightning'])strikeEl('strike-'+t).setAttribute('aria-pressed',String(t===tool));strikeEl('tool-navigate').setAttribute('aria-pressed','false');strikeEl('tool-status').textContent=(tool==='meteor'?'Meteor':'Lightning')+' armed · tap terrain once';viewDirty=true;strikeStatus();}
+function chooseStrike(tool){assertPlay();if(state.camPitch<0){strikeMessage="Return to the surface view to arm a world tool.";strikeStatus();return;}if(!Object.hasOwn(strikeProfiles,tool))throw Error('Unknown strike');strikeTool=tool;state.worldTool=tool;for(const id of ['spawn-aim','laser-aim'])document.getElementById(id).setAttribute('aria-pressed','false');showWorldTools(true);canvasEl.style.cursor='crosshair';for(const t of ['meteor','lightning'])strikeEl('strike-'+t).setAttribute('aria-pressed',String(t===tool));strikeEl('tool-navigate').setAttribute('aria-pressed','false');strikeEl('tool-status').textContent=(tool==='meteor'?'Meteor':'Lightning')+' armed · tap terrain once';viewDirty=true;strikeStatus();}
 function admitStrike(tool,x,z,nutrients=true){
  assertPlay();if(stopped||experience.phase!=='running'||paused)throw Error('Resume a running arena first');
  const p=strikeProfiles[tool];if(!p||!Number.isFinite(x)||!Number.isFinite(z))throw Error('Invalid target');
@@ -2454,6 +2455,8 @@ function buildEcosystem() {
     for (let s = 0; s < 12; s++) { const th = (s / 12) * Math.PI * 2; writeNode(cx + Math.cos(th)*0.52, 1.45, cz + Math.sin(th)*0.52, 5, cid, s, base + ((s+11)%12), base + ((s+1)%12)); }
   }
 
+  // Raise anchored founders above the highest sampled terrain under their original morphology.
+  for(let cid=0;cid<cCursor;cid++){const o=cid*8,sp=cu32[o+1],a=worldControls.spawns[sp];if(!a.enabled||!worldControlModel.spawnFits(state,a))continue;const first=cu32[o+4],count=cu32[o+5];let raise=0;for(let n=first;n<first+count;n++){const k=n*12;raise=Math.max(raise,baseSurface(nf32[k],nf32[k+2])+.35-nf32[k+1]);}for(let n=first;n<first+count;n++){const k=n*12;nf32[k+1]+=raise;nf32[k+5]+=raise;}}
   const founding=Array(6).fill(-1);
   for(let cid=0;cid<cCursor;cid++){const sp=cu32[cid*8+1];if(founding[sp]===-1)founding[sp]=cid;}
   const reserveCount=arenaProfile.reserve;
@@ -2855,6 +2858,7 @@ async function init() {
     }
     device.queue.writeBuffer(genomeBuffer, 0, packed);
     device.queue.writeBuffer(creatureBuffer, 0, eco.creatureBuf);
+    publishRoster(new Uint32Array(eco.creatureBuf),eco.totalCreatures);
     device.queue.writeBuffer(floraBuffer, 0, eco.initialFlora);
     device.queue.writeBuffer(scentBuffer, 0, new Uint32Array(GRID_DIM * GRID_DIM * 5));
     rebuildRenderBundle(); viewDirty = true; audioPrevious = null;
