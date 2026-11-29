@@ -1,0 +1,28 @@
+name: Metabolic planes and evolvable brains R127
+on:
+  push:
+    branches: [rdte/metabolic-brains-r127]
+  pull_request:
+    branches: [rdte/scene-picker-r125]
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: github.ref_name == 'rdte/metabolic-brains-r127' || github.head_ref == 'rdte/metabolic-brains-r127'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - run: node experiments/metabolic-brains-r127/experiment.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: metabolic-brains-reference
+          path: metabolic-brains-evidence/
+          retention-days: 14
