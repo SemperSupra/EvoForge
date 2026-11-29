@@ -35,7 +35,7 @@ await writeFile(join(site,'arena-host-contract.js'),contract);
 for(const [from,to] of [['src/runtime/arena-wasm-worker.js','arena-wasm-worker.js'],['src/runtime/arena-cpu-backend.js','arena-cpu-backend.js'],['experiments/arena-webgl-render-r117/renderer.js','webgl-renderer.js']])await copyFile(from,join(site,to));
 replace('The simulation uses WebGPU. Start a reduced-load session only when ready.','The simulation chooses WebGPU or CPU/WASM with WebGL2 after capability checks. Start a reduced-load session only when ready.');
 replace('id="arena-retry" type="button">Retry Arena</button>','id="arena-retry" type="button">Retry Arena</button><a id="arena-alternate" hidden>Restart with the compatible backend</a>');
-replace("const experience = { id: 'alife', version: '0.1.0-rdte.12'","const experience = { id: 'alife', version: '0.1.0-rdte.13'");
+replace("const experience = { id: 'alife', version: '0.1.0-rdte.14'","const experience = { id: 'alife', version: '0.1.0-rdte.15'");
 replace("contextStatus:'not-checked',renderStatus:'not-checked',backendImplemented:false,limits:null,error:null","contextStatus:'not-checked',renderStatus:'not-checked',backendImplemented:true,arenaStatus:'not-started',limits:null,error:null");
 replace('let graphicsAdapter=null,graphicsProbe=null;',[
  'let graphicsAdapter=null,graphicsProbe=null,selectedAttempt=null;',
@@ -51,9 +51,9 @@ replace("if(experience.phase==='awaiting-start')document.getElementById('mobile-
 "if(experience.phase==='awaiting-start'){const untested=graphics.webgl2.contextStatus==='not-checked'&&graphics.webgpu.adapterStatus==='not-checked';const prospective=(backendPreference!=='webgl2'&&graphics.webgpu.apiPresent)||(backendPreference!=='webgpu'&&graphics.webgl2.apiPresent&&wasmAvailable());document.getElementById('mobile-start-button').disabled=!(candidate()||(untested&&prospective));}");
 replace("status.textContent=(!graphics.webgpu.apiPresent?'WebGPU is not available in this browser. Return to the other experiences. ':'')+summary;","status.textContent=summary;");
 replace("    w.attempts=[];w.adapter=null;\n    if(!w.apiPresent)","    w.attempts=[];w.adapter=null;\n    if(backendPreference==='webgl2'){w.adapterStatus='skipped';updateGraphics();return null;}\n    if(!w.apiPresent)");
-replace("  stopped = true; experience.phase = 'error'; graphics.activeBackend=null;graphics.webgpu.arenaStatus='failed';if(gpuStage==='device')graphics.webgpu.deviceStatus='failed';",
-"  const startupFailure=state.simTick===0&&experience.phase!=='running'&&experience.phase!=='paused';stopped = true; experience.phase = 'error'; graphics.activeBackend=null;if(selectedAttempt==='cpu-wasm-webgl2')graphics.webgl2.arenaStatus='failed';else if(selectedAttempt==='webgpu')graphics.webgpu.arenaStatus='failed';if(gpuStage==='device')graphics.webgpu.deviceStatus='failed';");
-replace("revision:'r111-graphics-capability'","revision:'r119-dual-world-controls'");
+replace("  stopThermal();stopped = true; experience.phase = 'error'; graphics.activeBackend=null;graphics.webgpu.arenaStatus='failed';if(gpuStage==='device')graphics.webgpu.deviceStatus='failed';",
+"  const startupFailure=state.simTick===0&&experience.phase!=='running'&&experience.phase!=='paused';stopThermal();stopped = true; experience.phase = 'error'; graphics.activeBackend=null;if(selectedAttempt==='cpu-wasm-webgl2')graphics.webgl2.arenaStatus='failed';else if(selectedAttempt==='webgpu')graphics.webgpu.arenaStatus='failed';if(gpuStage==='device')graphics.webgpu.deviceStatus='failed';");
+replace("revision:'r111-graphics-capability'","revision:'r120-interactive-targeting'");
 replace("  try{gpuDevice?.destroy();}catch{} try{audioCtx?.close().catch(()=>{});}catch{}","  try{disposeBackendRef?.();}catch{} try{gpuDevice?.destroy();}catch{} try{audioCtx?.close().catch(()=>{});}catch{}");
 replace("  failureDialog.hidden=false;if(!failureDialog.open)failureDialog.showModal();",[
  "  const alt=document.getElementById('arena-alternate');const canAlternate=selectedAttempt==='webgpu'?glEligible():!!graphicsAdapter;",
@@ -81,13 +81,13 @@ const js=cut(shell,'<script>','</script>').slice('<script>'.length);
 assert.equal(ts.createSourceFile('shell.js',js,ts.ScriptTarget.ES2022,true,ts.ScriptKind.JS).parseDiagnostics.length,0);
 await writeFile(path,shell);
 const swPath=join(site,'sw.js');let sw=await readFile(swPath,'utf8');
-assert.ok(sw.includes("'0.1.0-rdte.12'")&&sw.includes('new Set([shell.href, manifest.href, backend.href])'));
-sw=sw.replace("'0.1.0-rdte.12'","'0.1.0-rdte.13'").replace('new Set([shell.href, manifest.href, backend.href])',"new Set([shell.href, manifest.href, backend.href, ...['arena-cpu-backend.js','arena-wasm-worker.js','arena-host-contract.js','webgl-renderer.js','render-shaders.js','compiled-contract.js','compiled.js','compiled.wasm'].map(p=>new URL(p,self.registration.scope).href)])");
+assert.ok(sw.includes("'0.1.0-rdte.14'")&&sw.includes('new Set([shell.href, manifest.href, backend.href])'));
+sw=sw.replace("'0.1.0-rdte.14'","'0.1.0-rdte.15'").replace('new Set([shell.href, manifest.href, backend.href])',"new Set([shell.href, manifest.href, backend.href, ...['arena-cpu-backend.js','arena-wasm-worker.js','arena-host-contract.js','webgl-renderer.js','render-shaders.js','compiled-contract.js','compiled.js','compiled.wasm'].map(p=>new URL(p,self.registration.scope).href)])");
 await writeFile(swPath,sw);
 const catalogPath=join(root,'experiences.json'),catalog=JSON.parse(await readFile(catalogPath,'utf8'));
 const arena=catalog.experiences.find(x=>x.id==='alife');arena.status='Experimental · WebGPU or CPU/WASM–WebGL2 · not bit-exact replay';arena.backends=['webgpu','cpu-wasm-webgl2'];delete arena.plannedBackends;
 await writeFile(catalogPath,JSON.stringify(catalog,null,2)+'\n');
 const releasePath=join(root,'release.json'),release=JSON.parse(await readFile(releasePath,'utf8'));
-release.version='0.2.0-rc.5';release.arenaVersion='0.1.0-rdte.13';release.notes='Dual-backend Arena world-controls research candidate; species spawn anchors, scoped steering/thermal designator and day/night clock. No bit-exact cross-backend replay claim; physical qualification pending. Mosaic engine versions unchanged.';
+release.version='0.2.0-rc.7';release.arenaVersion='0.1.0-rdte.15';release.notes='Dual-backend Arena world-controls research candidate; species spawn anchors, scoped steering/thermal designator and day/night clock. No bit-exact cross-backend replay claim; physical qualification pending. Mosaic engine versions unchanged.';
 await writeFile(releasePath,JSON.stringify(release,null,2)+'\n');
 console.log('DUAL_ASSEMBLY '+JSON.stringify({shellBytes:Buffer.byteLength(shell),wasmBytes:bytes.length,wasmSHA256:createHash('sha256').update(bytes).digest('hex'),arenaVersion:release.arenaVersion}));
