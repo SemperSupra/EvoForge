@@ -33,7 +33,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends emscripten libglm-dev
           em++ --version | tee cpu-reference-evidence/compiler-version.txt
           dpkg-query -W emscripten libglm-dev | tee -a cpu-reference-evidence/compiler-version.txt
-          em++ cpu-reference-evidence/arena.generated.cpp -std=c++17 -O3 -ffp-contract=off -fno-fast-math --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker -sALLOW_MEMORY_GROWTH=0 -sEXPORTED_FUNCTIONS='["_arena_buffer","_arena_size","_arena_control","_arena_dispatch"]' -o cpu-reference-evidence/site/compiled.js 2>&1 | tee cpu-reference-evidence/compile.log
+          mkdir -p "$RUNNER_TEMP/arena-wasm-include"
+          cp -a /usr/include/glm "$RUNNER_TEMP/arena-wasm-include/glm"
+          em++ -I"$RUNNER_TEMP/arena-wasm-include" cpu-reference-evidence/arena.generated.cpp -std=c++17 -O3 -ffp-contract=off -fno-fast-math --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker -sALLOW_MEMORY_GROWTH=0 -sEXPORTED_FUNCTIONS='["_arena_buffer","_arena_size","_arena_control","_arena_dispatch"]' -o cpu-reference-evidence/site/compiled.js 2>&1 | tee cpu-reference-evidence/compile.log
           cp experiments/arena-compiled-wasm-r115/worker.js cpu-reference-evidence/site/worker.js
           sed -i 's/cpu-wgsl-webgl2/cpu-wasm-webgl2/g' cpu-reference-evidence/site/app.js
           sed -i 's/Runs the original compute shader serially on a CPU worker./Runs a compiled serial lowering of the original compute shader in a WASM worker./g' cpu-reference-evidence/site/index.html
