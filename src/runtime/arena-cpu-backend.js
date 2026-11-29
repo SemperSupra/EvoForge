@@ -46,7 +46,7 @@ export async function initCPUWebGL(host){
  function render(){
   if(!snapshot)return;
   const {camBuf,eye,lens,viewProj}=packCamera(host,eco,canvas);
-  renderer.draw(camBuf,snapshot,{pitch:state.camPitch,family:state.arenaFamily,refresh});
+  renderer.draw(camBuf,snapshot,{pitch:state.camPitch,family:state.arenaFamily,refresh,cameraDetailLow:state.deviceProfile==='observe-lite'});
   refresh=false;paintInterventions(viewProj,canvas.width,canvas.height);
   host.lastSubmittedCamera={eye:eye.slice(),yaw:state.camYaw,pitch:state.camPitch,aspect:lens.aspect,width:canvas.width,height:canvas.height,cssWidth:canvas.clientWidth||innerWidth||canvas.width,cssHeight:canvas.clientHeight||innerHeight||canvas.height,revision:state.viewRevision+1};
   state.viewRevision++;
