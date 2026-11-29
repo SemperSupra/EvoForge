@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {chromium,webkit} from '@playwright/test';
+import {configureNativeInput} from '../native-input-r107.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {serve} from '../human-ux-r58/server.mjs';
@@ -24,7 +25,8 @@ try{
     HTMLCanvasElement.prototype.getContext=function(kind,...args){return kind==='webgl2'?null:original.call(this,kind,...args);};
    }
   },scenario);
-  const page=await ctx.newPage();page.on('request',r=>requests.push(new URL(r.url()).pathname));page.on('pageerror',e=>errors.push(e.message));
+  const page=await ctx.newPage();
+  const input=native?await configureNativeInput(ctx,page,true,'dual-runtime'):null;page.on('request',r=>requests.push(new URL(r.url()).pathname));page.on('pageerror',e=>errors.push(e.message));
   const read=()=>page.evaluate(()=>({state:window.__ARENA_RPC__.getState(),graphics:window.__ARENA_RPC__.getCapabilities(),gpuCalls:window.__testGPUCalls}));
   const wait=async pred=>{await page.waitForFunction(pred,null,{timeout:120000});return read();};
   try{
@@ -39,7 +41,8 @@ try{
     assert.equal(await page.locator('[data-demo]:not([data-demo="arena"]) .launcher-launch').count(),5);
    }
    const url=base+'experiences/alife/index.html?mode=play&profile=smoke&seed=42'+(scenario==='forced-webgpu'?'&backend=webgpu':scenario==='forced-webgl2'?'&backend=webgl2':'');
-   requests.length=0;await page.goto(url);await page.locator('#mobile-start').waitFor({state:'visible'});
+   requests.length=0;await page.goto(url);
+  if(native){const observed=await page.evaluate(()=>({touch:navigator.maxTouchPoints,coarse:matchMedia('(pointer: coarse)').matches}));assert.equal(observed.touch,1);assert.equal(observed.coarse,true);}await page.locator('#mobile-start').waitFor({state:'visible'});
    assert.equal(requests.some(p=>/arena-cpu-backend|compiled\.wasm|webgpu-backend/.test(p)),false);
    await page.locator('#mobile-check-graphics').click();
    await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled);
