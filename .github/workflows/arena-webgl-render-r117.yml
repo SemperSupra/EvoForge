@@ -1,0 +1,48 @@
+name: Arena full WebGL2 renderer R117
+on:
+  push:
+    branches: [rdte/arena-webgl-render-r117]
+  pull_request:
+    branches: [rdte/arena-uniform-abi-r116]
+permissions:
+  contents: read
+jobs:
+  render:
+    if: github.ref_name == 'rdte/arena-webgl-render-r117' || github.head_ref == 'rdte/arena-webgl-render-r117'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            engine: chromium
+            browser: chromium
+          - os: ubuntu-24.04
+            engine: webkit
+            browser: webkit
+          - os: macos-15
+            engine: metal
+            browser: chromium
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - run: node scripts/lower-arena-render.mjs
+      - run: node experiments/arena-webgl-render-r117/generate.mjs
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - run: node experiments/arena-webgl-render-r117/browser.mjs ${{ matrix.engine }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: webgl-render-${{ matrix.engine }}
+          path: webgl-render-evidence/
+          retention-days: 14
