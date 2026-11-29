@@ -40,7 +40,7 @@ export async function initCPUWebGL(host){
   resetPending=false;const epoch=host.resetEpoch;eco=buildEcosystem();
   const buffers=makeBuffers(eco);const data=await invoke('reset',{epoch,activeNodes:eco.activeNodes,totalCreatures:eco.totalCreatures,buffers},Object.values(buffers).map(b=>b instanceof ArrayBuffer?b:b.buffer));
   if(disposed||host.stopped||epoch!==host.resetEpoch)return false;
-  snapshot=data;publishRoster(new Uint32Array(data.creatures),data.totalCreatures);lastSample=0;refresh=true;experience.phase=host.paused?'paused':'running';graphics.activeBackend='cpu-wasm-webgl2';graphics.webgl2.arenaStatus='running';updateGraphics();badge.textContent='WASM / WEBGL2';document.getElementById('btn-pause').disabled=false;
+  snapshot=data;publishRoster(new Uint32Array(data.creatures),data.totalCreatures,new Float32Array(data.nodes));lastSample=0;refresh=true;experience.phase=host.paused?'paused':'running';graphics.activeBackend='cpu-wasm-webgl2';graphics.webgl2.arenaStatus='running';updateGraphics();badge.textContent='WASM / WEBGL2';document.getElementById('btn-pause').disabled=false;
   return true;
  }
  function render(){
@@ -82,7 +82,7 @@ export async function initCPUWebGL(host){
     if(epoch!==host.resetEpoch||disposed){if(!disposed)requestAnimationFrame(frame);return;}
     snapshot=data;refresh=true;
     if(data.tick!==state.simTick)throw Error('Simulation tick drift');
-    if(data.tick%15===0&&lastSample!==data.tick){lastSample=data.tick;publishRoster(new Uint32Array(data.creatures),data.totalCreatures);publishSample(host,new Uint32Array(data.stats),data.tick,smoothed);}
+    if(data.tick%15===0&&lastSample!==data.tick){lastSample=data.tick;publishRoster(new Uint32Array(data.creatures),data.totalCreatures,new Float32Array(data.nodes));publishSample(host,new Uint32Array(data.stats),data.tick,smoothed);}
     document.getElementById('perf-line').textContent=eco.activeNodes.toLocaleString()+' Nodes | '+Math.round(1000/smoothed)+' FPS · '+state.deviceProfile+' / '+state.targetHz+' Hz · WASM '+data.computeMs.toFixed(1)+' ms';
     document.getElementById('env-telemetry').textContent='T_amb: '+state.ambientTemp.toFixed(0)+'°C | g: '+state.gravityScale.toFixed(2)+'G';
    }
