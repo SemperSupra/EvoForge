@@ -1,0 +1,124 @@
+name: R131 frozen R130 mobile online preview qualification
+on:
+  pull_request:
+    branches: [rdte/mobile-observe-r130]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reproducibility:
+    if: github.repository == 'SemperSupra/EvoForge' && github.head_ref == 'rdte/mobile-preview-r131'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Verify exact qualified artifact and untouched source inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          git diff --name-only 4011beaa67a3fc5c6a3e3efd445f9b63e9ccde1b HEAD | tee evidence/qualification-only-delta.txt
+          if grep -vE '^(experiments/mobile-preview-r131/|\.github/workflows/mobile-preview-r131\.yml$)' evidence/qualification-only-delta.txt; then exit 1; fi
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/46233398231 > evidence/prior-run.json
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/46233398231/jobs?per_page=100 > evidence/prior-jobs.json
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/15299325756 > evidence/prior-artifact.json
+          python3 - <<'PY'
+          import json
+          r=json.load(open('evidence/prior-run.json')); j=json.load(open('evidence/prior-jobs.json'))['jobs']; a=json.load(open('evidence/prior-artifact.json'))
+          assert r['head_sha']=='4011beaa67a3fc5c6a3e3efd445f9b63e9ccde1b' and r['conclusion']=='success'
+          assert {x['name'] for x in j}=={'build','browser (ubuntu-24.04, chromium, chromium)','browser (ubuntu-24.04, webkit, webkit)','browser (macos-15, metal, chromium)'} and all(x['conclusion']=='success' for x in j)
+          assert a['digest']=='sha256:054c99bc014a18aa3bba3528e7b951df067a7f66a2a52d96a34bc4f257c42ce6' and not a['expired']
+          PY
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: research-mobile-observe-site
+          run-id: '46233398231'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: frozen/
+      - name: Rebuild twice, compare every file to frozen qualified site
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends emscripten=3.1.6~dfsg-7 libglm-dev=0.9.9.8+ds-7
+          mkdir -p "$RUNNER_TEMP/arena-wasm-include"
+          cp -a /usr/include/glm "$RUNNER_TEMP/arena-wasm-include/glm"
+          export ARENA_GLM_INCLUDE="$RUNNER_TEMP/arena-wasm-include"
+          npm ci --ignore-scripts
+          npm audit --omit=dev --audit-level=high --json > evidence/application-audit.json
+          node experiments/mobile-preview-r131/verify.mjs frozen > evidence/frozen.sha256
+          for i in 1 2; do
+            rm -rf dist meta-build build/arena-wasm
+            npm run build:dual
+            node experiments/ecosystem-meta-r124/generate-organisms.mjs
+            node experiments/scene-picker-r125/project.mjs
+            node experiments/mobile-observe-r130/project.mjs
+            node experiments/mobile-preview-r131/verify.mjs dist > evidence/dist-$i.sha256
+            cmp evidence/frozen.sha256 evidence/dist-$i.sha256
+          done
+          node scripts/verify-artifact.mjs frozen evidence/frozen.sha256
+          sha256sum evidence/frozen.sha256 | tee evidence/manifest-observed.sha256
+          printf '%s\n' '4011beaa67a3fc5c6a3e3efd445f9b63e9ccde1b' > evidence/source.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r131-preview-integrity
+          path: evidence/
+          retention-days: 30
+  container:
+    if: github.repository == 'SemperSupra/EvoForge' && github.head_ref == 'rdte/mobile-preview-r131'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Debian tooling container regression and canonical Mosaic goldens
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          docker build --pull --file Dockerfile.tooling --tag evoforge-r131-tooling .
+          docker run --rm --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges -e HOME=/tmp -e CI=1 -v "$PWD:/workspace" evoforge-r131-tooling bash -lc 'set -euo pipefail; npm ci --ignore-scripts --no-audit; npm run typecheck; npm test; npm run build; npm run verify:dist; npx playwright install chromium; npm run dev -- --host 127.0.0.1 --port 5173 & pid=$!; trap "kill $pid 2>/dev/null || true" EXIT; node scripts/wait-for-server.mjs http://127.0.0.1:5173/ 60000; npm run golden:test' 2>&1 | tee evidence/container.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r131-container
+          path: evidence/
+          retention-days: 30
+  nested:
+    needs: reproducibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: research-mobile-observe-site
+          run-id: '46233398231'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: dist/
+      - run: npx playwright install --with-deps chromium
+      - run: node experiments/mobile-preview-r131/nested.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r131-nested-preview
+          path: preview-r131-evidence/
+          retention-days: 30
