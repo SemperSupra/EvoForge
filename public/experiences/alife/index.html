@@ -2570,7 +2570,7 @@ async function init() {
   const scentBuffer = device.createBuffer({ size: GRID_DIM * GRID_DIM * 4 * 5, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const statsBuffer = device.createBuffer({ size: 164, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   const statsReadBuffer = device.createBuffer({ size: 164, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
-  const simParamBuffer = device.createBuffer({ size: 608, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const simParamBuffer = device.createBuffer({ size: 576, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const camParamBuffer = device.createBuffer({ size: 432, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   floraBufferRef = floraBuffer;
 
@@ -2720,7 +2720,7 @@ async function init() {
     document.getElementById('perf-line').textContent = `${eco.activeNodes.toLocaleString()} Nodes | ${Math.round(1000 / smoothDt)} FPS · ${state.deviceProfile} / ${state.targetHz} Hz`;
     document.getElementById('env-telemetry').textContent = `T_amb: ${state.ambientTemp.toFixed(0)}°C | g: ${state.gravityScale.toFixed(2)}G`;
 
-    const simBuf = new ArrayBuffer(608);
+    const simBuf = new ArrayBuffer(576);
     const u32 = new Uint32Array(simBuf), f32 = new Float32Array(simBuf);
     u32[0] = eco.activeNodes; u32[1] = eco.totalCreatures; u32[2] = state.renderMode; u32[3] = state.seed;
     u32[4] = state.simTick; f32[5] = state.kinBias; f32[6] = CELL_SIZE; f32[7] = NODE_RADIUS; f32[8] = state.blastPower;
@@ -2738,7 +2738,7 @@ async function init() {
       f32[40 + s*4 + 2] = speciesConfig[s].sense;
       f32[40 + s*4 + 3] = speciesConfig[s].split;
     }
-    f32[11]=state.simTick<=fireUntil?1:0;packCraters(f32,72);packImpacts(f32,136);
+    f32[11]=state.simTick<=fireUntil?1:0;packCraters(f32,64);packImpacts(f32,128);
     device.queue.writeBuffer(simParamBuffer, 0, simBuf);
     } else { lastTime=now; nextStepAt=now+period; }
 
