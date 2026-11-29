@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {chromium,webkit} from '@playwright/test';
+import {configureNativeInput} from '../native-input-r107.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {serve} from '../human-ux-r58/server.mjs';
 const lane=process.argv[2],native=lane==='metal',out='arena-world-controls-'+lane;
@@ -9,10 +10,12 @@ let browser;const rows=[],errors=[];
 try{
  browser=await (lane==='webkit'?webkit:chromium).launch(native?{channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']}:lane==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:undefined);
  const context=await browser.newContext({viewport:{width:960,height:720},hasTouch:true,serviceWorkers:'block'});
- const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+ const page=await context.newPage();
+  const input=native?await configureNativeInput(context,page,true,'world-controls'):null;page.on('pageerror',e=>errors.push(e.message));
  const backend=native?'webgpu':'webgl2';
  const url=base+'experiences/alife/index.html?mode=play&profile=smoke&seed=42&backend='+backend;
- await page.goto(url);await page.locator('#mobile-start').waitFor({state:'visible'});
+ await page.goto(url);
+  if(native){const observed=await page.evaluate(()=>({touch:navigator.maxTouchPoints,coarse:matchMedia('(pointer: coarse)').matches}));assert.equal(observed.touch,1);assert.equal(observed.coarse,true);}await page.locator('#mobile-start').waitFor({state:'visible'});
  await page.locator('#mobile-check-graphics').click();
  await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled);
  await page.locator('#mobile-start-button').click();
