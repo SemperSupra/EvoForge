@@ -43,7 +43,7 @@ const report={
  terminology:publicGlossary(),filesTracked:paths.length,filesMentioningTerms:kept.length,
  documentFiles:docs.length,userInterfaceFiles:ui.length,apiRuntimeFiles:api.length,
  otherSourceFiles:legacy.length,tokenCounts:Object.fromEntries(Object.entries(occ).sort((a,b)=>b[1]-a[1])),
- criticalReviewLocations:critical,matchingFiles:kept,
+ criticalReviewLocations:critical,actionableReviewLocations:critical.filter(x=>!x.path.startsWith('experiments/life-terminology-r147/')),matchingFiles:kept,
  policy:'Audit occurrences; DO NOT automatically rewrite code fields, wire ABI, historical evidence, third-party data or quoted primary materials',
  followUps:['Review private canonical DLE against same glossary in a separate authorized access context',
   'Annotate labels by audience: human text vs stable API field vs internal symbol',
@@ -55,4 +55,4 @@ await mkdir('r147-evidence',{recursive:true});
 await writeFile('r147-evidence/terminology-audit.json',JSON.stringify(report,null,2)+'\n');
 console.log('R147_LEXICAL_AUDIT '+JSON.stringify({filesTracked:report.filesTracked,filesMentioningTerms:report.filesMentioningTerms,
  documentFiles:report.documentFiles,userInterfaceFiles:report.userInterfaceFiles,apiRuntimeFiles:report.apiRuntimeFiles,
- criticalLocations:critical.length,tokenCounts:report.tokenCounts,scope:report.scope}));
+ criticalLocations:critical.length,actionableLocations:report.actionableReviewLocations.length,tokenCounts:report.tokenCounts,scope:report.scope}));
