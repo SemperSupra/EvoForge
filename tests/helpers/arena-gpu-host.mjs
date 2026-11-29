@@ -39,14 +39,14 @@ export async function testGpuHost(html,Params,clone){
  assert('initialized',h.experience.phase==='running'&&h.pipes.length===12&&h.frames.length===1,{experience:h.experience,pipes:h.pipes,frames:h.frames.length});
  const e=h.buildEcosystem();
  assert('binding counts',h.groups.length===2&&h.groups[0].length===9&&h.groups[1].length===6);
- assert('ABI buffer sizes',h.buffers[0].size===7200*48*3&&h.buffers[3].size===512*128&&h.buffers[4].size===512*32&&h.buffers[6].size===16384*4*5&&h.buffers[7].size===164&&h.buffers[8].size===164);
+ assert('ABI buffer sizes',h.buffers[0].size===7200*48*3&&h.buffers[3].size===512*128&&h.buffers[4].size===512*32&&h.buffers[6].size===16384*4*5&&h.buffers[7].size===192&&h.buffers[8].size===192);
  assert('template upload',h.writes.some(w=>w.b===h.buffers[0]&&w.o===e.activeNodes*96&&w.len===e.activeNodes*48));
  await h.frame();
  const cmd=h.submissions.at(-1);
  assert('compute pass sequence',cmd.calls.map(x=>x[0]).join(',')===['clearGrid','updateEcology','reproduce','snapshotNodes','integrateVerlet','initCarrionClaims',...Array.from({length:4},()=>['clearHash','snapshotNodes','buildSpatialHash','relaxConstraints']).flat(),'finalizeCarrion','collectStats'].join(','),cmd.calls);
  assert('node coverage',cmd.calls.filter(x=>['integrateVerlet','initCarrionClaims','snapshotNodes','buildSpatialHash','relaxConstraints','finalizeCarrion'].includes(x[0])).every(x=>x[1]===Math.ceil(e.activeNodes/64)));
  assert('one render, one scheduled successor',cmd.renders===1&&h.frames.length===1&&h.state.simTick===1);
- const sim=h.buffers.find(b=>b.size===720&&b.usage===18),cam=h.buffers.find(b=>b.size===432&&b.usage===18);
+ const sim=h.buffers.find(b=>b.size===1584&&b.usage===18),cam=h.buffers.find(b=>b.size===432&&b.usage===18);
  const su=new Uint32Array(sim.bytes.buffer),cu=new Uint32Array(cam.bytes.buffer);
  assert('uniform offsets',su[0]===e.activeNodes&&su[1]===e.totalCreatures&&su[3]===42&&su[4]===1&&cu[25]===e.activeNodes&&cu[26]===1&&cu[27]===42);
  h.api.setPaused(true);let c=h.submissions.length;await h.frame();
