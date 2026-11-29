@@ -25,27 +25,27 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p evidence
-          git diff --name-only 377c55ad05e699446fd0be2b178cc10e4dde39be HEAD | tee evidence/qualification-only-delta.txt
+          git diff --name-only bd32c15bbe6ef600384e391ccde418b5976ee89c HEAD | tee evidence/qualification-only-delta.txt
           if grep -vE '^(experiments/mobile-preview-r137/|\.github/workflows/mobile-preview-r137\.yml$)' evidence/qualification-only-delta.txt; then exit 1; fi
           test "$(wc -l < evidence/qualification-only-delta.txt)" -eq 3
           node --check experiments/mobile-preview-r137/verify.mjs
           node --check experiments/mobile-preview-r137/nested.mjs
-          gh api repos/$GITHUB_REPOSITORY/actions/runs/46249819688 > evidence/prior-run.json
-          gh api repos/$GITHUB_REPOSITORY/actions/runs/46249819688/jobs?per_page=100 > evidence/prior-jobs.json
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46249819688/artifacts?per_page=100" > evidence/prior-artifacts.json
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/46250487821 > evidence/prior-run.json
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/46250487821/jobs?per_page=100 > evidence/prior-jobs.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46250487821/artifacts?per_page=100" > evidence/prior-artifacts.json
           python3 - <<'PY'
           import json,re
           r=json.load(open('evidence/prior-run.json')); j=json.load(open('evidence/prior-jobs.json'))['jobs']; artifacts=json.load(open('evidence/prior-artifacts.json'))['artifacts']
           matches=[a for a in artifacts if a['name']=='research-mobile-localized-site'];assert len(matches)==1
           a=matches[0]
-          assert r['head_sha']=='377c55ad05e699446fd0be2b178cc10e4dde39be' and r['conclusion']=='success'
+          assert r['head_sha']=='bd32c15bbe6ef600384e391ccde418b5976ee89c' and r['conclusion']=='success'
           assert {x['name'] for x in j}=={'build','browser (ubuntu-24.04, chromium, chromium)','browser (ubuntu-24.04, webkit, webkit)','browser (macos-15, metal, chromium)'} and all(x['conclusion']=='success' for x in j)
           assert re.fullmatch('sha256:[0-9a-f]{64}',a['digest']) and a['size_in_bytes']>0 and not a['expired']
           PY
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: research-mobile-localized-site
-          run-id: '46249819688'
+          run-id: '46250487821'
           github-token: ${{ github.token }}
           digest-mismatch: error
           path: frozen/
@@ -73,7 +73,7 @@ jobs:
           done
           node scripts/verify-artifact.mjs frozen evidence/frozen.sha256
           sha256sum evidence/frozen.sha256 | tee evidence/manifest-observed.sha256
-          printf '%s\n' '377c55ad05e699446fd0be2b178cc10e4dde39be' > evidence/source.txt
+          printf '%s\n' 'bd32c15bbe6ef600384e391ccde418b5976ee89c' > evidence/source.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -117,7 +117,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: research-mobile-localized-site
-          run-id: '46249819688'
+          run-id: '46250487821'
           github-token: ${{ github.token }}
           digest-mismatch: error
           path: dist/
