@@ -1,5 +1,6 @@
 import "./ui/styles.css";
-import { resolveExperience } from "./experiences";
+import { EXPERIENCES, resolveExperience } from "./experiences";
+import { admission, observeBaseRuntime } from "./runtime/admission";
 import { mountLauncher } from "./ui/launcher";
 import { installChrome } from "./ui/chrome.mjs";
 
@@ -23,6 +24,10 @@ async function main() {
       const back = document.createElement("a");
       back.href = "./"; back.textContent = "All EvoForge experiences";
       nav.append(back); root.append(nav); installChrome(nav);
+    }
+    const candidate=admission(EXPERIENCES[0].backends[0],observeBaseRuntime());
+    if(candidate.state!=="eligible"){
+      const message=document.createElement("p");message.setAttribute("role","status");message.textContent="This demo cannot start: "+candidate.reason;root.append(message);return;
     }
     const { App } = await import("./ui/app");
     root.appendChild(route==="mosaic-motifs"?App("1.0.0","mosaic-motif"):route==="mosaic-emblems"?App("1.0.0","mosaic-emblem"):App(route==="mosaic-craft"?"3.0.0":route==="mosaic"?"2.0.0":"1.0.0"));
