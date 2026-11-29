@@ -26,7 +26,7 @@ const css = [
   'body.observe-lite #lite-docks .lite-pad{position:absolute;top:calc(50% + 20px);transform:translateY(-50%);display:grid;grid-template-columns:repeat(2,44px);gap:4px;padding:4px;border:1px solid rgba(185,213,227,.45);border-radius:10px;background:rgba(15,30,43,.72)}',
   'body.observe-lite #lite-pad-left{left:calc(5px + env(safe-area-inset-left))}',
   'body.observe-lite #lite-pad-right{right:calc(5px + env(safe-area-inset-right))}',
-  'body.observe-lite #lite-pad-solo{grid-template-columns:repeat(3,44px);left:calc(5px + env(safe-area-inset-left))}',
+  'body.observe-lite #lite-docks #lite-pad-solo{grid-template-columns:repeat(3,44px);left:calc(5px + env(safe-area-inset-left))}',
   'body.observe-lite #lite-docks[data-hand="right"] #lite-pad-solo{left:auto;right:calc(5px + env(safe-area-inset-right))}',
   'body.observe-lite #lite-docks[data-hand="both"] #lite-pad-solo,body.observe-lite #lite-docks[data-hand="left"] #lite-pad-left,body.observe-lite #lite-docks[data-hand="left"] #lite-pad-right,body.observe-lite #lite-docks[data-hand="right"] #lite-pad-left,body.observe-lite #lite-docks[data-hand="right"] #lite-pad-right{display:none}',
   'body.observe-lite #lite-docks .lite-pad button{pointer-events:auto;display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:8px;background:rgba(35,61,77,.93);border:1px solid #87aabd;color:white;font:700 21px system-ui;touch-action:manipulation}',
