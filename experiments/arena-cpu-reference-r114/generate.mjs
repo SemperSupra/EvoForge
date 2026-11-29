@@ -39,5 +39,5 @@ await mkdir(out,{recursive:true});
 await writeFile(out+'/fixture.js',f);
 for(const file of ['index.html','worker.js','webgl.js','app.js'])await copyFile('experiments/arena-cpu-reference-r114/'+file,out+'/'+file);
 const sha=createHash('sha256').update(shader).digest('hex');
-await writeFile('cpu-reference-evidence/source.json',JSON.stringify({source,arenaBlob:actual,shaderDeclarationSHA256:sha,interpreter:'wgsl_reflect@1.5.0',scope:'experimental isolated site; no product catalog or production deployment'},null,2));
+await writeFile('cpu-reference-evidence/source.json',JSON.stringify({source,arenaBlob:actual,shaderDeclarationSHA256:sha,interpreter:'wgsl_reflect@1.6.0',scope:'experimental isolated site; no product catalog or production deployment'},null,2));
 console.log('CPU_FIXTURE '+JSON.stringify({source,arenaBlob:actual,sha}));
