@@ -198,11 +198,11 @@
         <div class="btn-row"><label for="strike-x">X <input aria-label="Target X" id="strike-x" type="number" value="3" step=".1"></label><label for="strike-z">Z <input aria-label="Target Z" id="strike-z" type="number" value="0" step=".1"></label><button id="strike-place">Apply coordinates</button></div>
         <div id="strike-status" role="status">Select Meteor or Lightning, then tap terrain. Drag to navigate.</div>
 <details id="world-control-panel"><summary>Spawn points, laser and daylight</summary>
-<div class="section-title">Species spawn anchors</div><p>Enabled anchors place founders on reset and future offspring nearby. Disabled anchors return to natural placement; existing creatures are not moved.</p>
+<div class="section-title">Species spawn anchors</div><p>Enabled anchors place founders on reset and future offspring nearby. Optional population sources introduce reference founders into vacant slots with externally supplied energy. Disabled anchors return to natural placement; existing creatures are not moved.</p>
 <label>Species <select id="spawn-species"><option value="0">Swarm Worms</option><option value="1">Bramble Urchins</option><option value="2">Wall Centipedes</option><option value="3">Slime Amoebas</option><option value="4">Mimic Anglers</option><option value="5">Lantern-Jellies</option></select></label>
 <label><input id="spawn-enabled" type="checkbox"> Enabled</label>
 <div class="btn-row"><label>X <input id="spawn-x" type="number" step=".1" value="3"></label><label>Z <input id="spawn-z" type="number" step=".1" value="0"></label><label>Spread <input id="spawn-spread" type="number" min=".1" max="1.5" step=".1" value=".35"></label></div>
-<div class="btn-row"><button id="spawn-apply">Apply spawn point</button><button id="spawn-aim" aria-pressed="false">Place spawn on terrain</button></div>
+<label><input id="spawn-emit" type="checkbox"> Emit new reference founders</label><div class="btn-row"><label>Interval (ticks) <input id="spawn-period" type="number" min="30" max="216000" step="30" value="120"></label><label>Target living count <input id="spawn-limit" type="number" min="1" max="512" value="12"></label><label>Energy per founder <input id="spawn-energy" type="number" min="100" max="5000" step="50" value="1150"></label></div><output id="spawn-ledger">Waiting for first population-source measurement</output><div class="btn-row"><button id="spawn-apply">Apply spawn point</button><button id="spawn-aim" aria-pressed="false">Place spawn on terrain</button></div>
 <div class="section-title">Laser designator</div><p>Steer a selected population. Thermal exposure affects the whole footprint, regardless of steering scope. Thermal power requires explicit arming.</p>
 <label>Target scope <select id="laser-scope"><option value="off">Off</option><option value="all">All creatures</option><option value="species">One species</option><option value="individual">One creature</option></select></label>
 <label>Species <select id="laser-species"><option value="0">Swarm Worms</option><option value="1">Bramble Urchins</option><option value="2">Wall Centipedes</option><option value="3">Slime Amoebas</option><option value="4">Mimic Anglers</option><option value="5">Lantern-Jellies</option></select></label>
@@ -352,7 +352,7 @@ const launchQuery = new URLSearchParams(location.search);
 const mode = launchQuery.get('mode') === 'play' ? 'play' : 'observe';
 const initialSeed = launchQuery.get('seed');
 const validSeed = initialSeed !== null && /^\d{1,10}$/.test(initialSeed) && Number(initialSeed) <= 0xffffffff;
-const experience = { id: 'alife', version: '0.1.0-rdte.12', upstream: 'gemini-v7', mode, phase: 'initializing', error: null };
+const experience = { id: 'alife', version: '0.1.0-rdte.16', upstream: 'gemini-v7', mode, phase: 'initializing', error: null };
 let paused = false, stopped = false, resetEpoch = 0, viewDirty = true;
 let gpuStage='startup', gpuEntryPoint=null, gpuLimits=null, failureReport=null;
 const failureDialog=document.getElementById('arena-message');
@@ -559,7 +559,7 @@ const worldControlModel=(()=>{
   return true;
  }
  function create(){
-  return {revision:0,spawns:Array.from({length:6},(_,i)=>({species:i,enabled:false,x:Math.cos(i*Math.PI/3)*3,z:Math.sin(i*Math.PI/3)*3,spread:.35})),
+  return {revision:0,spawns:Array.from({length:6},(_,i)=>({species:i,enabled:false,x:Math.cos(i*Math.PI/3)*3,z:Math.sin(i*Math.PI/3)*3,spread:.35,emit:false,periodTicks:120,maxAlive:12,energy:1150})),
    laser:{scope:'legacy',species:0,slot:0,birthTick:0,x:0,z:0,strength:.55,power:0,armed:false},
    cycle:{enabled:false,frozen:false,periodTicks:1800,phase:.5,anchorTick:0,amplitude:4.5}};
  }
@@ -574,10 +574,15 @@ const worldControlModel=(()=>{
   if(patch.expectedRevision!==undefined&&patch.expectedRevision!==previous.revision)throw Error('Stale world-control revision');
   const next=structuredClone(previous);
   if(patch.spawn){
-   const q=patch.spawn;keys(q,['species','enabled','x','z','spread']);const id=integer(q.species,0,5,'species'),sp=next.spawns[id];
+   const q=patch.spawn;keys(q,['species','enabled','x','z','spread','emit','periodTicks','maxAlive','energy']);const id=integer(q.species,0,5,'species'),sp=next.spawns[id];
    if(q.enabled!==undefined)sp.enabled=bool(q.enabled,'spawn enabled');
    for(const k of ['x','z'])if(q[k]!==undefined)sp[k]=finite(q[k],-20,20,k);
    if(q.spread!==undefined)sp.spread=finite(q.spread,.1,1.5,'spawn spread');
+   if(q.emit!==undefined)sp.emit=bool(q.emit,'emit');
+   if(q.periodTicks!==undefined)sp.periodTicks=integer(q.periodTicks,30,216000,'spawn interval');
+   if(q.maxAlive!==undefined)sp.maxAlive=integer(q.maxAlive,1,512,'target living count');
+   if(q.energy!==undefined)sp.energy=integer(q.energy,100,5000,'founder energy');
+   if(!sp.enabled){if(q.emit===true)throw Error('Enable the spawn anchor before emission');sp.emit=false;}
    if(sp.enabled&&!spawnFits(env,sp))throw RangeError('Spawn footprint must clear boundaries, lava and pillars');
   }
   if(patch.laser){
@@ -623,12 +628,21 @@ const worldControlModel=(()=>{
 let worldControls=worldControlModel.create(),creatureRoster=[];
 function controlEnv(){return {...state,tick:state.simTick,paused,roster:creatureRoster};}
 function controlSnapshot(){return {schema:1,settings:structuredClone(worldControls),effective:worldControlModel.effective(worldControls,controlEnv()),roster:structuredClone(creatureRoster)};}
-function packWorldControls(f,u){worldControlModel.pack(worldControls,controlEnv(),f,u);}
+function packWorldControls(f,u,eco){
+ worldControlModel.pack(worldControls,controlEnv(),f,u);
+ const settings=worldControlModel.effective(worldControls,controlEnv()).spawns;
+ const genes=new Float32Array(eco.genomeBuf),brains=new Uint32Array(eco.brainBuf);
+ for(let sp=0;sp<6;sp++){
+  const a=settings[sp],founder=eco.founding[sp];
+  u.set([a.active&&a.emit&&founder>=0?1:0,a.periodTicks,a.maxAlive,a.energy],180+sp*4);
+  if(founder>=0){f.set(genes.subarray(founder*16,founder*16+16),204+sp*16);u.set(brains.subarray(founder*16,founder*16+16),300+sp*16);}
+ }
+}
 function currentLight(){return worldControlModel.light(worldControls.cycle,state.simTick);}
 function stopThermal(){if(worldControls.laser.armed){worldControls={...worldControls,revision:worldControls.revision+1,laser:{...worldControls.laser,armed:false}};viewDirty=true;syncWorldTools();}}
 function setWorldControls(patch){assertPlay();if(stopped||!['running','paused'].includes(experience.phase))throw Error('Arena not ready');worldControls=worldControlModel.apply(worldControls,patch,controlEnv());viewDirty=true;syncWorldTools();return controlSnapshot();}
 function publishRoster(arr,count,nodeData=null){
- const rows=[];for(let i=0;i<count;i++){const o=i*8;if(arr[o]>0){const first=arr[o+4]*12,position=nodeData&&first+2<nodeData.length?Array.from(nodeData.subarray(first,first+3)):null;rows.push({slot:i,species:arr[o+1],generation:arr[o+2],lineage:arr[o+3],birthTick:arr[o+6],energy:arr[o],position});}}
+ const rows=[];for(let i=0;i<count;i++){const o=i*8;if(arr[o]>0){const first=arr[o+4]*12,position=nodeData&&first+2<nodeData.length?Array.from(nodeData.subarray(first,first+3)):null;rows.push({slot:i,species:arr[o+1],generation:arr[o+2],lineage:arr[o+3],birthTick:arr[o+6],origin:arr[o+7]===1?'emitted':arr[o+6]===0?'founder':'offspring',energy:arr[o],position});}}
  const identity=r=>r.map(x=>x.slot+':'+x.birthTick).join(',');
  if(identity(rows)!==identity(creatureRoster)){
   const select=document.getElementById('laser-individual'),old=select.value;
@@ -733,6 +747,7 @@ const telemetry = {
 };
 
 // Planned founders live in state.popCounts. Telemetry represents actual GPU samples.
+telemetry.latest.emissions={bySpecies:null,externalEnergy:null,total:null};
 const initialTelemetry = structuredClone(telemetry.latest);
 function clearTelemetryPresentation() {
   for (let i = 0; i < 6; i++) {
@@ -743,6 +758,7 @@ function clearTelemetryPresentation() {
   for (const id of ['bar-creatures', 'bar-flora', 'bar-carcass']) document.getElementById(id).style.width = '0%';
   document.getElementById('tick-label').textContent = 'Waiting for first measurement';
   document.getElementById('aftermath-status').textContent = 'Ecological effects pending';
+  document.getElementById('spawn-ledger').textContent='Waiting for first population-source measurement';
   document.getElementById('event-log').textContent = '';
   document.getElementById('director-advice').textContent = 'Waiting for first measurement';
   const sparkline = document.getElementById('sparkline');
@@ -961,10 +977,10 @@ function paintInterventions(matrix,width,height){
  }
 }
 const worldEl=id=>document.getElementById(id);
-const worldFields=['spawn-species','spawn-enabled','spawn-x','spawn-z','spawn-spread','spawn-apply','spawn-aim','laser-scope','laser-species','laser-individual','laser-x','laser-z','laser-strength','laser-power','laser-armed','laser-apply','laser-aim','laser-stop','day-enabled','day-frozen','day-phase','day-period','day-amplitude','day-apply'];
+const worldFields=['spawn-species','spawn-enabled','spawn-x','spawn-z','spawn-spread','spawn-emit','spawn-period','spawn-limit','spawn-energy','spawn-apply','spawn-aim','laser-scope','laser-species','laser-individual','laser-x','laser-z','laser-strength','laser-power','laser-armed','laser-apply','laser-aim','laser-stop','day-enabled','day-frozen','day-phase','day-period','day-amplitude','day-apply'];
 function syncSpawnTools(){
  const id=Number(worldEl('spawn-species').value)||0,a=worldControls.spawns[id];
- if(!a)return;worldEl('spawn-enabled').checked=a.enabled;worldEl('spawn-x').value=a.x.toFixed(2);worldEl('spawn-z').value=a.z.toFixed(2);worldEl('spawn-spread').value=String(a.spread);
+ if(!a)return;worldEl('spawn-enabled').checked=a.enabled;worldEl('spawn-x').value=a.x.toFixed(2);worldEl('spawn-z').value=a.z.toFixed(2);worldEl('spawn-spread').value=String(a.spread);worldEl('spawn-emit').checked=a.emit;worldEl('spawn-period').value=String(a.periodTicks);worldEl('spawn-limit').value=String(a.maxAlive);worldEl('spawn-energy').value=String(a.energy);
 }
 function updateClockLabel(){const d=currentLight();worldEl('day-clock').textContent=d.enabled?('Time '+String(Math.floor(d.phase*24)).padStart(2,'0')+':'+String(Math.floor(d.phase*1440)%60).padStart(2,'0')+' · sunlight '+Math.round(d.irradiance*100)+'%'):'Legacy environment';}
 function syncWorldTools(){
@@ -975,7 +991,7 @@ function syncWorldTools(){
  const e=worldControlModel.effective(worldControls,controlEnv());worldEl('world-control-status').textContent=e.spawns.filter(s=>s.active).length+' active spawn anchors · '+(l.scope==='legacy'?'Legacy beacon':l.scope)+' · '+(e.laser.heating>0?'THERMAL ACTIVE':'Thermal safe')+'.';
 }
 function worldAction(fn){try{return fn()}catch(e){worldEl('world-control-status').textContent=String(e.message||e);return null;}}
-function spawnPatch(x=Number(worldEl('spawn-x').value),z=Number(worldEl('spawn-z').value)){return {spawn:{species:Number(worldEl('spawn-species').value),enabled:worldEl('spawn-enabled').checked,x,z,spread:Number(worldEl('spawn-spread').value)}};}
+function spawnPatch(x=Number(worldEl('spawn-x').value),z=Number(worldEl('spawn-z').value)){return {spawn:{species:Number(worldEl('spawn-species').value),enabled:worldEl('spawn-enabled').checked,x,z,spread:Number(worldEl('spawn-spread').value),emit:worldEl('spawn-emit').checked,periodTicks:Number(worldEl('spawn-period').value),maxAlive:Number(worldEl('spawn-limit').value),energy:Number(worldEl('spawn-energy').value)}};}
 function laserPatch(x=Number(worldEl('laser-x').value),z=Number(worldEl('laser-z').value)){
  const scope=worldEl('laser-scope').value,patch={scope,x,z,species:Number(worldEl('laser-species').value),strength:Number(worldEl('laser-strength').value),power:Number(worldEl('laser-power').value),armed:worldEl('laser-armed').checked};
  if(scope==='individual'){const id=worldEl('laser-individual').value;if(!/^\d+:\d+$/.test(id))throw Error('Choose a living creature');[patch.slot,patch.birthTick]=id.split(':').map(Number);}
@@ -1083,6 +1099,9 @@ struct SimParams {
   designator: vec4<f32>,
   designatorScope: vec4<u32>,
   dayCycle: vec4<f32>,
+  spawnEmission: array<vec4<u32>,6>,
+  spawnGenes: array<vec4<f32>,24>,
+  spawnBrains: array<vec4<u32>,24>,
 };
 
 struct Node {
@@ -1452,6 +1471,7 @@ fn reproduce() {
       creatures[c].generation=creatures[i].generation+1u;
       creatures[c].lineageId=creatures[i].lineageId & 0xffffu;
       creatures[c].birthTick=params.simTick;
+      creatures[c].pad=0u;
             let mutR = params.eco.mutationRate;
             let salt = params.simTick ^ (c * 7919u) ^ params.seed;
             let pG = genomes[i];
@@ -1508,7 +1528,70 @@ fn reproduce() {
       break;
     }
   }
+
+  // Optional exogenous population sources run after natural reproduction.
+  // No slot is overwritten while it contains living tissue or remains.
+  for(var sp=0u;sp<6u;sp++){
+    let cfg=params.spawnEmission[sp];
+    let anchor=params.spawnAnchors[sp];
+    if(cfg.x==0u||cfg.y==0u||anchor.w<0.5||params.simTick%cfg.y!=0u){continue;}
+    var alive=0u;
+    for(var i=0u;i<params.totalCreatures;i++){if(creatures[i].species==sp&&atomicLoad(&creatures[i].energy)>0u){alive++;}}
+    if(alive>=cfg.z){continue;}
+    var emitted=0u;
+    for(var k=0u;k<6u;k++){emitted+=atomicLoad(&stats[41u+k]);}
+    // Keep new lineages disjoint from the initial founder IDs and never wrap.
+    if(emitted>=64512u){continue;}
+    for(var c=0u;c<params.totalCreatures;c++){
+      if(creatures[c].species!=sp||atomicLoad(&creatures[c].energy)!=0u){continue;}
+      let first=creatures[c].firstNode;
+      let count=creatures[c].nodeCount;
+      var available=count>0u;
+      for(var n=first;n<first+count;n++){let ns=u32(nodes[n].prev.w);if(nodes[n].pos.w>0.01||ns==6u||ns==8u){available=false;}}
+      if(!available){continue;}
+      let a=f32(c)*2.39996+f32(params.simTick)*0.016;
+      let spread=anchor.z*sqrt(randFloat(params.seed^params.simTick,c));
+      let centerXZ=anchor.xy+vec2<f32>(cos(a),sin(a))*spread;
+      var centerY=terrainHeight(centerXZ)+0.85;
+      for(var n=first;n<first+count;n++){
+        let body=nodes[2u*params.totalNodes+n];
+        centerY=max(centerY,terrainHeight(centerXZ+body.pos.xz)+0.40-body.pos.y);
+      }
+      let center=vec3<f32>(centerXZ.x,centerY,centerXZ.y);
+      // Reject occupied or obstructed placement rather than intersecting bodies.
+      for(var n=first;n<first+count;n++){
+        let position=center+nodes[2u*params.totalNodes+n].pos.xyz;
+        if(sceneSDF(position)<params.nodeRadius){available=false;break;}
+        for(var j=0u;j<params.totalNodes;j++){
+          if(nodes[j].pos.w>0.01&&length(position-nodes[j].pos.xyz)<2.0*params.nodeRadius){available=false;break;}
+        }
+        if(!available){break;}
+      }
+      if(!available){continue;}
+      genomes[c].affinity=params.spawnGenes[sp*4u];
+      genomes[c].diet=params.spawnGenes[sp*4u+1u];
+      genomes[c].traits=params.spawnGenes[sp*4u+2u];
+      genomes[c].physio=params.spawnGenes[sp*4u+3u];
+      for(var k=0u;k<16u;k++){genomes[c].brain[k]=params.spawnBrains[sp*4u+k/4u][k%4u];}
+      creatures[c].generation=1u;
+      creatures[c].lineageId=1024u+emitted;
+      creatures[c].birthTick=params.simTick;
+      creatures[c].pad=1u;
+      for(var n=first;n<first+count;n++){
+        var body=nodes[2u*params.totalNodes+n];
+        let position=center+body.pos.xyz;
+        body.pos=vec4<f32>(position,1.0);
+        body.prev=vec4<f32>(position,f32(sp));
+        nodes[n]=body;
+      }
+      atomicStore(&creatures[c].energy,cfg.w);
+      atomicAdd(&stats[41u+sp],1u);
+      atomicAdd(&stats[47u],cfg.w);
+      break;
+    }
+  }
 }
+
 
 @compute @workgroup_size(64)
 fn integrateVerlet(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -2486,7 +2569,7 @@ function buildEcosystem() {
   }
   const initialFlora = new Uint32Array(GRID_DIM * GRID_DIM);
   initialFlora.fill(650);
-  return { nodeBuf, templateBuf, genomeBuf, creatureBuf, brainBuf, initialFlora, activeNodes: nCursor, totalCreatures: cCursor };
+  return { nodeBuf, templateBuf, genomeBuf, creatureBuf, brainBuf, initialFlora, founding, activeNodes: nCursor, totalCreatures: cCursor };
 }
 
 function perspective(fovy, aspect, near, far) {
@@ -2757,11 +2840,11 @@ async function init() {
   const creatureBuffer = device.createBuffer({ size: MAX_CREATURES * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   const floraBuffer = device.createBuffer({ size: GRID_DIM * GRID_DIM * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const scentBuffer = device.createBuffer({ size: GRID_DIM * GRID_DIM * 4 * 5, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-  const statsBuffer = device.createBuffer({ size: 164, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-  const statsReadBuffer = device.createBuffer({ size: 164, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const statsBuffer = device.createBuffer({ size: 192, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+  const statsReadBuffer = device.createBuffer({ size: 192, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   const creatureReadBuffer=device.createBuffer({size:MAX_CREATURES*32,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
   const nodeReadBuffer=device.createBuffer({size:MAX_NODES*48,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
-  const simParamBuffer = device.createBuffer({ size: 720, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const simParamBuffer = device.createBuffer({ size: 1584, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const camParamBuffer = device.createBuffer({ size: 432, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   floraBufferRef = floraBuffer;
 
@@ -2850,7 +2933,7 @@ async function init() {
     telemetry.history = []; telemetry.latest = structuredClone(initialTelemetry); clearTelemetryPresentation();
     device.queue.writeBuffer(nodeBuffer, 0, eco.nodeBuf, 0, eco.activeNodes*48);
     device.queue.writeBuffer(nodeBuffer, eco.activeNodes*48*2, eco.templateBuf);
-    device.queue.writeBuffer(statsBuffer,0,new Uint32Array(41));
+    device.queue.writeBuffer(statsBuffer,0,new Uint32Array(48));
     const packed = new Uint8Array(MAX_CREATURES * 128);
     const genomes = new Uint8Array(eco.genomeBuf), brains = new Uint8Array(eco.brainBuf);
     for (let i=0;i<MAX_CREATURES;i++){
@@ -2912,7 +2995,7 @@ async function init() {
     document.getElementById('perf-line').textContent = `${eco.activeNodes.toLocaleString()} Nodes | ${Math.round(1000 / smoothDt)} FPS · ${state.deviceProfile} / ${state.targetHz} Hz`;
     document.getElementById('env-telemetry').textContent = `T_amb: ${state.ambientTemp.toFixed(0)}°C | g: ${state.gravityScale.toFixed(2)}G`;
 
-    const simBuf = new ArrayBuffer(720);
+    const simBuf = new ArrayBuffer(1584);
     const u32 = new Uint32Array(simBuf), f32 = new Float32Array(simBuf);
     u32[0] = eco.activeNodes; u32[1] = eco.totalCreatures; u32[2] = state.renderMode; u32[3] = state.seed;
     u32[4] = state.simTick; f32[5] = state.kinBias; f32[6] = CELL_SIZE; f32[7] = NODE_RADIUS; f32[8] = state.blastPower;
@@ -2930,7 +3013,7 @@ async function init() {
       f32[40 + s*4 + 2] = speciesConfig[s].sense;
       f32[40 + s*4 + 3] = speciesConfig[s].split;
     }
-    f32[11]=state.simTick<=fireUntil?1:0;packCraters(f32,64);packImpacts(f32,128);packWorldControls(f32,u32);
+    f32[11]=state.simTick<=fireUntil?1:0;packCraters(f32,64);packImpacts(f32,128);packWorldControls(f32,u32,eco);
     device.queue.writeBuffer(simParamBuffer, 0, simBuf);
     } else { lastTime=now; nextStepAt=now+period; }
 
@@ -2972,7 +3055,7 @@ async function init() {
     cpass.setPipeline(collectPipe);cpass.dispatchWorkgroups(256);
     cpass.end();
 
-    if (!readingStats && state.simTick % 15 === 0){encoder.copyBufferToBuffer(statsBuffer, 0, statsReadBuffer, 0, 164);encoder.copyBufferToBuffer(creatureBuffer,0,creatureReadBuffer,0,eco.totalCreatures*32);encoder.copyBufferToBuffer(nodeBuffer,0,nodeReadBuffer,0,eco.activeNodes*48);}
+    if (!readingStats && state.simTick % 15 === 0){encoder.copyBufferToBuffer(statsBuffer, 0, statsReadBuffer, 0, 192);encoder.copyBufferToBuffer(creatureBuffer,0,creatureReadBuffer,0,eco.totalCreatures*32);encoder.copyBufferToBuffer(nodeBuffer,0,nodeReadBuffer,0,eco.activeNodes*48);}
     }
 
     const rpass = encoder.beginRenderPass({
@@ -3032,6 +3115,8 @@ async function init() {
         telemetry.latest.energy = { fauna: eFauna, flora: eFlora, carcass: eCarcass, total: totalE };
         telemetry.latest.aftermath={impactFloraDebited:arr[29],fireCells:arr[30],fireFloraDebited:arr[31],fireFaunaDebited:arr[32],soilMinerals:arr[33],structuralRemains:arr[34],remainsMineralsReturned:arr[35],olderCreatures:arr[36],scavengedSoftTissue:arr[37],structuralUnits:arr[38],softMineralsReturned:arr[39],scorchedCells:arr[40]};
         document.getElementById('aftermath-status').textContent='Fire '+arr[30]+' cells · soil minerals '+arr[33]+' · impact losses (flora/fauna) '+arr[29]+'/'+arr[27]+' · fire flora lost '+arr[31]+' · remains '+arr[34]+' · older '+arr[36];
+        const emitted=Array.from(arr.slice(41,47));telemetry.latest.emissions={bySpecies:emitted,total:emitted.reduce((a,b)=>a+b,0),externalEnergy:arr[47]};
+        document.getElementById('spawn-ledger').textContent='External founders: '+telemetry.latest.emissions.total+' · introduced energy: '+arr[47];
         telemetry.latest.guilds = { herbivore: arr[15], carnivore: arr[16], scavenger: arr[17], omnivore: arr[18] };
 
         document.getElementById('tick-label').textContent = `Measured T=${sampleTick} | Bonds: ${telemetry.latest.dynamicBonds} | Drops: ${telemetry.latest.autotomyDrops} | Dense: ${telemetry.latest.neighborTruncations}`;
