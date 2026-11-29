@@ -4,6 +4,7 @@ export const EXPERIENCES = [
     "title": "Mosaic Atelier",
     "description": "Evolve mosaics through artistic motifs, construction techniques, materials, heraldic composition and favorite ancestry.",
     "status": "Browser-based CPU rendering · versioned recipes",
+    "backends": ["cpu-canvas2d"],
     "actions": [
       {
         "label": "Craft Lab 3.0",
@@ -32,6 +33,8 @@ export const EXPERIENCES = [
     "title": "ALife Creature Arena",
     "description": "Watch and influence evolving artificial creatures across seven configurable environments.",
     "status": "Experimental · WebGPU required · not bit-exact replay",
+    "backends": ["webgpu"],
+    "plannedBackends": ["cpu-wasm-webgl2"],
     "actions": [
       {
         "label": "Observe",

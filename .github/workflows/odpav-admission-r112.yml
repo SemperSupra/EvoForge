@@ -1,0 +1,49 @@
+name: ODPAV lazy backend admission R112
+on:
+  push:
+    branches: [rdte/odpav-lazy-admission-r112]
+  pull_request:
+    branches: [rdte/graphics-capability-r111]
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.ref_name == 'rdte/odpav-lazy-admission-r112' || github.head_ref == 'rdte/odpav-lazy-admission-r112'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run build
+      - run: npm run verify:dist
+      - run: node experiments/odpav-admission-r112/browser.mjs ${{ matrix.browser }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: odpav-admission-${{ matrix.browser }}
+          path: odpav-admission-${{ matrix.browser }}/
+          retention-days: 7
+  container:
+    if: github.ref_name == 'rdte/odpav-lazy-admission-r112' || github.head_ref == 'rdte/odpav-lazy-admission-r112'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - run: ./scripts/container-npm.sh ci
+      - run: ./scripts/container-npm.sh test
+      - run: ./scripts/container-npm.sh run build
+      - run: ./scripts/container-npm.sh run verify:dist

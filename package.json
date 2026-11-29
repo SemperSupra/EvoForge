@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run tests && node --test scripts/wait-for-server.test.mjs",
     "test:watch": "vitest",
     "golden:test": "node scripts/golden-test.mjs",
     "golden:update": "node scripts/golden-update.mjs",
