@@ -1,4 +1,5 @@
 import { EXPERIENCES } from "../experiences";
+import { admission, observeBaseRuntime, observeGraphics, projectActions, type BackendId } from "../runtime/admission";
 import { RESEARCH_ARTICLES, RESEARCH_SOURCES } from "./research-encyclopedia";
 import { DEMO_LIMITATIONS } from "./research-limitations";
 import { mountTeachingModel } from "./research-visuals";
@@ -39,13 +40,26 @@ export function mountLauncher(root:HTMLElement){
  const categoryButtons=new Map<Category,HTMLButtonElement>();
  for(const [id,name] of CATEGORIES){const b=node("button",undefined,name);b.type="button";b.setAttribute("aria-pressed",String(id===category));b.onclick=()=>{category=id;refresh();};nav.append(b);categoryButtons.set(id,b);}
  const cardButtons=new Map<string,HTMLButtonElement>();
+ let runtime=observeBaseRuntime(),checking=false;
+ const backend=(d:Demo):BackendId=>d.id==="arena"?EXPERIENCES[1].backends[0]:EXPERIENCES[0].backends[0];
+ const liveActions=(d:Demo)=>projectActions(backend(d),d.actions,runtime);
+ const compatibility=node("p","launcher-compatibility");compatibility.setAttribute("role","status");
+ const check=node("button","launcher-graphics-check","Check graphics support");check.type="button";
+ toolbar.append(check,compatibility);
+ function updateRuntimeStatus(){check.disabled=checking;compatibility.textContent="CPU: "+runtime.cpu.state+" · WebGPU: "+(checking?"checking":runtime.webgpu.state)+" · WebGL2: "+runtime.webgl2.state+". "+(checking?"Checking graphics support…":runtime.webgpu.reason)+(runtime.webgl2.state==="eligible"?" WebGL2 ALife backend not implemented.":"");}
+ function fillActions(group:HTMLElement,d:Demo){group.replaceChildren();for(const a of liveActions(d))group.append(actionLink(a));if(!liveActions(d).length){const reason=checking&&d.id==="arena"?"Checking graphics support…":admission(backend(d),runtime).reason;group.append(node("p","launcher-compatibility",reason));}}
+ function actionGroup(d:Demo){const group=node("div","launcher-actions");group.dataset.runtimeDemo=d.id;fillActions(group,d);return group;}
+ function reconcileActions(){for(const group of root.querySelectorAll<HTMLElement>("[data-runtime-demo]")){const d=DEMOS.find(x=>x.id===group.dataset.runtimeDemo);if(d)fillActions(group,d);}updateRuntimeStatus();updateDetail(filterDemos(category,search.value));}
+ async function checkGraphics(){if(checking)return structuredClone(runtime);checking=true;reconcileActions();try{runtime=await observeGraphics(runtime);}finally{checking=false;reconcileActions();}return structuredClone(runtime);}
+ check.onclick=()=>{void checkGraphics();};
+ Object.assign(window,{__EVOFORGE_RUNTIME__:Object.freeze({getCapabilities:()=>structuredClone(runtime),checkGraphics,getDemos:()=>DEMOS.map(d=>({id:d.id,backend:backend(d),admission:admission(backend(d),runtime),actions:structuredClone(liveActions(d))}))})});
  const research=node("section","launcher-research");research.hidden=true;research.setAttribute("aria-label","Research encyclopedia");
  let previousFocus:HTMLElement|null=null;
  let stopTeaching:(()=>void)|undefined;
  function showResearch(d:Demo,trigger:HTMLElement){
    stopTeaching?.();previousFocus=trigger;const article=RESEARCH_ARTICLES[d.id];research.replaceChildren();research.hidden=false;workspace.hidden=true;
    const top=node("div","research-top"),back=node("button",undefined,"Back to demos");back.onclick=()=>{stopTeaching?.();research.hidden=true;workspace.hidden=false;previousFocus?.focus();};top.append(back);
-   const h=node("h2",undefined,article.title);h.tabIndex=-1;const lead=node("p","research-lead",article.lead);const links=node("div","launcher-actions");for(const a of d.actions)links.append(actionLink(a));research.append(top,h,lead,links);
+   const h=node("h2",undefined,article.title);h.tabIndex=-1;const lead=node("p","research-lead",article.lead);const links=actionGroup(d);research.append(top,h,lead,links);
    const concept=node("p","research-terms","Explore concepts: "+article.terms.join(" · "));research.append(concept);
    const ids=[...new Set(article.sections.flatMap(s=>s.refs))],numbers=new Map(ids.map((id,i)=>[id,i+1]));
    for(const s of article.sections){const section=node("details","research-section"),title=node("summary",undefined,s.heading),body=node("p",undefined,s.body);section.append(title,body);if(s.refs.length){const line=node("p","research-citations","Original and related research: ");for(const id of s.refs){const source=RESEARCH_SOURCES[id],link=node("a",undefined,"["+numbers.get(id)+"] "+source.author.split(",")[0]+" ("+source.year+")");link.href=source.url;line.append(link,document.createTextNode(" "));}section.append(line);}research.append(section);}
@@ -58,12 +72,16 @@ export function mountLauncher(root:HTMLElement){
    h.focus();window.scrollTo(0,0);
  }
  function actionLink(action:Action){const a=node("a","launcher-launch",action.label);a.href=action.href;return a;}
- function updateDetail(list:readonly Demo[]){detail.replaceChildren();const d=list.find(x=>x.id===selected);if(!d){detail.hidden=true;return;}detail.hidden=false;const title=node("h2",undefined,d.title),description=node("p",undefined,d.description),requirement=node("p","launcher-requirement",d.requirement),tags=node("div","launcher-tags");for(const f of d.features)tags.append(node("span",undefined,f));detail.append(title,description,tags,requirement);if(d.id==="arena"&&!(navigator as Navigator & {gpu?:unknown}).gpu)detail.append(node("p","launcher-compatibility","WebGPU is not exposed by this browser. The arena may be unavailable; CPU demos remain available."));const note=node("p","launcher-detail-note",d.id==="arena"?"Choose Observe for read-only exploration or Play to modify the world.":"Launch the demo from its card above.");detail.append(note);for(const [id,b] of cardButtons)b.setAttribute("aria-pressed",String(id===selected));}
+ function updateDetail(list:readonly Demo[]){detail.replaceChildren();const d=list.find(x=>x.id===selected);if(!d){detail.hidden=true;return;}detail.hidden=false;const title=node("h2",undefined,d.title),description=node("p",undefined,d.description),requirement=node("p","launcher-requirement",d.requirement),tags=node("div","launcher-tags");for(const f of d.features)tags.append(node("span",undefined,f));detail.append(title,description,tags,requirement);detail.append(node("p","launcher-compatibility",admission(backend(d),runtime).reason));const note=node("p","launcher-detail-note",d.id==="arena"?"Choose Observe for read-only exploration or Play to modify the world.":"Launch the demo from its card above.");detail.append(note);for(const [id,b] of cardButtons)b.setAttribute("aria-pressed",String(id===selected));}
  function refresh(){const list=filterDemos(category,search.value);for(const [id,b] of categoryButtons)b.setAttribute("aria-pressed",String(id===category));if(!list.some(d=>d.id===selected))selected=list[0]?.id??"";count.textContent=list.length+" "+(list.length===1?"demo":"demos");grid.replaceChildren();cardButtons.clear();if(!list.length){grid.append(node("p","launcher-empty","No demos match. Try a different search or category."));updateDetail(list);return;}
- for(const d of list){const card=node("article","launcher-card");card.dataset.demo=d.id;const preview=node("div","launcher-cover");preview.innerHTML=cover(d);const select=node("button","launcher-select",d.title);select.type="button";select.setAttribute("aria-pressed",String(d.id===selected));select.onclick=()=>{selected=d.id;updateDetail(list);};cardButtons.set(d.id,select);const summary=node("p","launcher-summary",d.description);const req=node("p","launcher-requirement",d.requirement);const actions=node("div","launcher-actions");for(const a of d.actions)actions.append(actionLink(a));const science=node("button","launcher-research-link","Explore the science");science.type="button";science.onclick=()=>showResearch(d,science);card.append(preview,select,summary,req,actions,science);grid.append(card);}
+ for(const d of list){const card=node("article","launcher-card");card.dataset.demo=d.id;const preview=node("div","launcher-cover");preview.innerHTML=cover(d);const select=node("button","launcher-select",d.title);select.type="button";select.setAttribute("aria-pressed",String(d.id===selected));select.onclick=()=>{selected=d.id;updateDetail(list);};cardButtons.set(d.id,select);const summary=node("p","launcher-summary",d.description);const req=node("p","launcher-requirement",d.requirement);const actions=actionGroup(d);const science=node("button","launcher-research-link","Explore the science");science.type="button";science.onclick=()=>showResearch(d,science);card.append(preview,select,summary,req,actions,science);grid.append(card);}
  updateDetail(list);}
  search.addEventListener("input",refresh);
  body.append(toolbar,grid,detail);workspace.append(nav,body);
  const footer=node("footer","launcher-footer"),api=node("a",undefined,"Machine-readable experience catalog");api.href="./experiences.json";footer.append(node("span",undefined,"Illustrative demo covers · no simulation starts until launched"),api);
- shell.append(header,workspace,research,footer);root.append(shell);refresh();
+ shell.append(header,workspace,research,footer);root.append(shell);refresh();updateRuntimeStatus();
+ // Do not request a graphics adapter on touch devices without explicit consent.
+ // CPU routes are independent of graphics admission; never pre-load the Arena.
+ const touch=(window.matchMedia?.("(pointer: coarse)")?.matches??false)||/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.maxTouchPoints>0;
+ if(!touch)void checkGraphics();
 }
