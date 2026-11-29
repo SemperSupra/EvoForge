@@ -203,7 +203,7 @@
 <label><input id="spawn-enabled" type="checkbox"> Enabled</label>
 <div class="btn-row"><label>X <input id="spawn-x" type="number" step=".1" value="3"></label><label>Z <input id="spawn-z" type="number" step=".1" value="0"></label><label>Spread <input id="spawn-spread" type="number" min=".1" max="1.5" step=".1" value=".35"></label></div>
 <div class="btn-row"><button id="spawn-apply">Apply spawn point</button><button id="spawn-aim" aria-pressed="false">Place spawn on terrain</button></div>
-<div class="section-title">Laser designator</div><p>Steer a selected population. Thermal exposure affects the whole footprint, regardless of steering scope. Thermal power requires explicit arming.</p>
+<div class="section-title">Laser designator</div><p>Steer a selected population. Thermal exposure affects the whole footprint, regardless of steering scope. Thermal power requires explicit arming. When aiming on the terrain, hold and drag to steer; releasing the pointer turns off heat but retains attraction. Numeric Apply supports a stationary thermal exposure until stopped.</p>
 <label>Target scope <select id="laser-scope"><option value="off">Off</option><option value="all">All creatures</option><option value="species">One species</option><option value="individual">One creature</option></select></label>
 <label>Species <select id="laser-species"><option value="0">Swarm Worms</option><option value="1">Bramble Urchins</option><option value="2">Wall Centipedes</option><option value="3">Slime Amoebas</option><option value="4">Mimic Anglers</option><option value="5">Lantern-Jellies</option></select></label>
 <label>Living individual <select id="laser-individual"><option value="">Choose a living creature</option></select></label>
@@ -211,7 +211,7 @@
 <label>Attraction <input id="laser-strength" type="range" min="0" max="1" step=".05" value=".55"></label>
 <label>Thermal power <input id="laser-power" type="range" min="0" max="1" step=".05" value="0"></label>
 <label><input type="checkbox" id="laser-armed"> Arm thermal exposure</label>
-<div class="btn-row"><button id="laser-apply">Apply designator</button><button id="laser-aim" aria-pressed="false">Aim on terrain</button><button id="laser-stop">Stop designator</button></div>
+<div class="btn-row"><button id="laser-apply">Apply designator</button><button id="laser-aim" aria-pressed="false">Aim / drag beam</button><button id="laser-pick" aria-pressed="false">Pick creature</button><button id="laser-stop">Stop designator</button></div>
 <div class="section-title">Day and night</div>
 <label><input type="checkbox" id="day-enabled"> Enable cycle</label><label><input type="checkbox" id="day-frozen"> Freeze clock</label>
 <label>Time of day <input id="day-phase" type="range" min="0" max="1" step=".01" value=".5"></label>
@@ -431,7 +431,7 @@ document.getElementById('btn-pause').onclick = () => setPaused(!paused);
 function assertPlay() { if (mode !== 'play') throw new Error('Observation mode: interventions are disabled'); }
 function failArena(message,kind='runtime-error') {
   if (stopped) return;
-  stopped = true; experience.phase = 'error'; graphics.activeBackend=null;graphics.webgpu.arenaStatus='failed';if(gpuStage==='device')graphics.webgpu.deviceStatus='failed';updateGraphics();const raw=String(message), truncated=raw.length>65536;
+  stopThermal();stopped = true; experience.phase = 'error'; graphics.activeBackend=null;graphics.webgpu.arenaStatus='failed';if(gpuStage==='device')graphics.webgpu.deviceStatus='failed';updateGraphics();const raw=String(message), truncated=raw.length>65536;
   experience.error=truncated?raw.slice(0,49152)+'\n[diagnostic truncated]\n'+raw.slice(-16384):raw;
   failureReport={schema:1,revision:'r111-graphics-capability',version:experience.version,mode,stage:gpuStage,entryPoint:gpuEntryPoint,kind,message:experience.error,truncated,limits:gpuLimits,graphics:structuredClone(graphics),browser:navigator.userAgent,path:location.pathname,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio}};
   experience.diagnostic={stage:gpuStage,entryPoint:gpuEntryPoint,kind,truncated};
@@ -620,14 +620,15 @@ const worldControlModel=(()=>{
  }
  return {create,apply,effective,light,pack,spawnFits,fits};
 })();
-let worldControls=worldControlModel.create(),creatureRoster=[];
+let worldControls=worldControlModel.create(),creatureRoster=[],creatureRosterTick=null,pointerAim=null;
 function controlEnv(){return {...state,tick:state.simTick,paused,roster:creatureRoster};}
-function controlSnapshot(){return {schema:1,settings:structuredClone(worldControls),effective:worldControlModel.effective(worldControls,controlEnv()),roster:structuredClone(creatureRoster)};}
+function controlSnapshot(){return {schema:1,settings:structuredClone(worldControls),effective:worldControlModel.effective(worldControls,controlEnv()),roster:structuredClone(creatureRoster),rosterTick:creatureRosterTick};}
 function packWorldControls(f,u){worldControlModel.pack(worldControls,controlEnv(),f,u);}
 function currentLight(){return worldControlModel.light(worldControls.cycle,state.simTick);}
-function stopThermal(){if(worldControls.laser.armed){worldControls={...worldControls,revision:worldControls.revision+1,laser:{...worldControls.laser,armed:false}};viewDirty=true;syncWorldTools();}}
+function stopThermal(){pointerAim=null;if(worldControls.laser.armed){worldControls={...worldControls,revision:worldControls.revision+1,laser:{...worldControls.laser,armed:false}};viewDirty=true;syncWorldTools();}}
 function setWorldControls(patch){assertPlay();if(stopped||!['running','paused'].includes(experience.phase))throw Error('Arena not ready');worldControls=worldControlModel.apply(worldControls,patch,controlEnv());viewDirty=true;syncWorldTools();return controlSnapshot();}
-function publishRoster(arr,count,nodeData=null){
+function publishRoster(arr,count,nodeData=null,sampleTick=state.simTick){
+ creatureRosterTick=sampleTick;
  const rows=[];for(let i=0;i<count;i++){const o=i*8;if(arr[o]>0){const first=arr[o+4]*12,position=nodeData&&first+2<nodeData.length?Array.from(nodeData.subarray(first,first+3)):null;rows.push({slot:i,species:arr[o+1],generation:arr[o+2],lineage:arr[o+3],birthTick:arr[o+6],energy:arr[o],position});}}
  const identity=r=>r.map(x=>x.slot+':'+x.birthTick).join(',');
  if(identity(rows)!==identity(creatureRoster)){
@@ -644,7 +645,7 @@ function publishRoster(arr,count,nodeData=null){
   worldControls={...worldControls,revision:worldControls.revision+1,laser:{...worldControls.laser,scope:'off',armed:false}};syncWorldTools();viewDirty=true;
  }
 }
-function resetWorldControls(){creatureRoster=[];const l=worldControls.laser;worldControls={...worldControls,revision:worldControls.revision+1,laser:{...l,scope:l.scope==='individual'?'off':l.scope,armed:false},cycle:{...worldControls.cycle,anchorTick:0}};syncWorldTools();}
+function resetWorldControls(){pointerAim=null;creatureRoster=[];creatureRosterTick=null;const l=worldControls.laser;worldControls={...worldControls,revision:worldControls.revision+1,laser:{...l,scope:l.scope==='individual'?'off':l.scope,armed:false},cycle:{...worldControls.cycle,anchorTick:0}};syncWorldTools();}
 // WORLD_CONTROLS_END
 
 document.getElementById('seed-label').textContent = 'SEED #' + state.seed;
@@ -833,8 +834,8 @@ function strikeStatus(){
  strikeEl('strike-cancel').disabled=mode!=='play'||p?.phase!=='countdown';
 }
 function showWorldTools(open){if(mode!=='play')return;strikeEl('strike-panel').hidden=!open;strikeEl('cam-interact').setAttribute('aria-expanded',String(open));viewDirty=true;}
-function disarmTool(){state.worldTool=null;strikeHover=null;canvasEl.style.cursor='grab';for(const id of ['spawn-aim','laser-aim'])document.getElementById(id).setAttribute('aria-pressed','false');for(const t of ['meteor','lightning'])strikeEl('strike-'+t).setAttribute('aria-pressed','false');strikeEl('tool-navigate').setAttribute('aria-pressed','true');strikeEl('tool-status').textContent='Navigation · no armed tool';viewDirty=true;}
-function chooseStrike(tool){assertPlay();if(state.camPitch<0){strikeMessage="Return to the surface view to arm a world tool.";strikeStatus();return;}if(!Object.hasOwn(strikeProfiles,tool))throw Error('Unknown strike');strikeTool=tool;state.worldTool=tool;for(const id of ['spawn-aim','laser-aim'])document.getElementById(id).setAttribute('aria-pressed','false');showWorldTools(true);canvasEl.style.cursor='crosshair';for(const t of ['meteor','lightning'])strikeEl('strike-'+t).setAttribute('aria-pressed',String(t===tool));strikeEl('tool-navigate').setAttribute('aria-pressed','false');strikeEl('tool-status').textContent=(tool==='meteor'?'Meteor':'Lightning')+' armed · tap terrain once';viewDirty=true;strikeStatus();}
+function disarmTool(){stopThermal();state.worldTool=null;strikeHover=null;canvasEl.style.cursor='grab';for(const id of ['spawn-aim','laser-aim','laser-pick'])document.getElementById(id).setAttribute('aria-pressed','false');for(const t of ['meteor','lightning'])strikeEl('strike-'+t).setAttribute('aria-pressed','false');strikeEl('tool-navigate').setAttribute('aria-pressed','true');strikeEl('tool-status').textContent='Navigation · no armed tool';viewDirty=true;}
+function chooseStrike(tool){assertPlay();if(state.camPitch<0){strikeMessage="Return to the surface view to arm a world tool.";strikeStatus();return;}if(!Object.hasOwn(strikeProfiles,tool))throw Error('Unknown strike');stopThermal();strikeTool=tool;state.worldTool=tool;for(const id of ['spawn-aim','laser-aim','laser-pick'])document.getElementById(id).setAttribute('aria-pressed','false');showWorldTools(true);canvasEl.style.cursor='crosshair';for(const t of ['meteor','lightning'])strikeEl('strike-'+t).setAttribute('aria-pressed',String(t===tool));strikeEl('tool-navigate').setAttribute('aria-pressed','false');strikeEl('tool-status').textContent=(tool==='meteor'?'Meteor':'Lightning')+' armed · tap terrain once';viewDirty=true;strikeStatus();}
 function admitStrike(tool,x,z,nutrients=true){
  assertPlay();if(stopped||experience.phase!=='running'||paused)throw Error('Resume a running arena first');
  const p=strikeProfiles[tool];if(!p||!Number.isFinite(x)||!Number.isFinite(z))throw Error('Invalid target');
@@ -918,9 +919,10 @@ function paintInterventions(matrix,width,height){
  const pending=strikeWorld.pending;
  if(pending){strikeVisualFrame.pendingId=pending.id;strikeVisualFrame.phase=pending.phase;}
  const controls=worldControlModel.effective(worldControls,controlEnv());
+ if(controls.laser.scope==='individual'){const row=creatureRoster.find(r=>r.slot===controls.laser.slot&&r.birthTick===controls.laser.birthTick);if(row?.position){const pos=proj(...row.position);if(pos){dot(pos,6,'#f4ff80');textAt('Target #'+row.slot,pos,'#f4ff80');}}}
  for(let i=0;i<6;i++){const a=controls.spawns[i];if(!a.active)continue;const colors=['#ff9374','#f5dc70','#8fdf78','#65c5ff','#f8a85d','#65e8d3'];ring(a.x,a.z,a.spread,colors[i],2);textAt('Spawn '+SPECIES_NAMES[i],proj(a.x,surface(a.x,a.z)+.1,a.z),colors[i]);}
  const l=controls.laser;if(l.active&&l.scope!=='legacy'){const p=proj(l.x,surface(l.x,l.z)+.08,l.z);ring(l.x,l.z,.65,l.heating>0?'#ff7733':'#f4ff80',2);line([proj(l.x,surface(l.x,l.z)+4,l.z),p],l.heating>0?'#ff7733':'#f4ff80',2);dot(p,4,l.heating>0?'#fff0b0':'#f4ff80');}
- if(strikeHover&&!pending&&mode==='play'&&state.worldTool)ring(strikeHover.x,strikeHover.z,state.worldTool==='spawn'?.45:state.worldTool==='laser'?.65:strikeProfiles[strikeTool].radius,'rgba(255,220,150,.55)',1);
+ if(strikeHover&&!pending&&mode==='play'&&state.worldTool&&state.worldTool!=='pick')ring(strikeHover.x,strikeHover.z,state.worldTool==='spawn'?.45:state.worldTool==='laser'?.65:strikeProfiles[strikeTool].radius,'rgba(255,220,150,.55)',1);
  if(pending){
   const e=pending,h=surface(e.x,e.z),p=proj(e.x,h+.05,e.z),variant=Math.floor(strikeVisual(e.id)*4),az=strikeVisual(e.id,1)*Math.PI*2,dx=Math.cos(az),dz=Math.sin(az);
   const tones=['#ef9b51','#ffcc76','#d58355','#91bfff'],glows=['255,120,54','255,185,75','230,89,45','126,181,255'];
@@ -961,7 +963,7 @@ function paintInterventions(matrix,width,height){
  }
 }
 const worldEl=id=>document.getElementById(id);
-const worldFields=['spawn-species','spawn-enabled','spawn-x','spawn-z','spawn-spread','spawn-apply','spawn-aim','laser-scope','laser-species','laser-individual','laser-x','laser-z','laser-strength','laser-power','laser-armed','laser-apply','laser-aim','laser-stop','day-enabled','day-frozen','day-phase','day-period','day-amplitude','day-apply'];
+const worldFields=['spawn-species','spawn-enabled','spawn-x','spawn-z','spawn-spread','spawn-apply','spawn-aim','laser-scope','laser-species','laser-individual','laser-x','laser-z','laser-strength','laser-power','laser-armed','laser-apply','laser-aim','laser-pick','laser-stop','day-enabled','day-frozen','day-phase','day-period','day-amplitude','day-apply'];
 function syncSpawnTools(){
  const id=Number(worldEl('spawn-species').value)||0,a=worldControls.spawns[id];
  if(!a)return;worldEl('spawn-enabled').checked=a.enabled;worldEl('spawn-x').value=a.x.toFixed(2);worldEl('spawn-z').value=a.z.toFixed(2);worldEl('spawn-spread').value=String(a.spread);
@@ -981,14 +983,15 @@ function laserPatch(x=Number(worldEl('laser-x').value),z=Number(worldEl('laser-z
  if(scope==='individual'){const id=worldEl('laser-individual').value;if(!/^\d+:\d+$/.test(id))throw Error('Choose a living creature');[patch.slot,patch.birthTick]=id.split(':').map(Number);}
  return {laser:patch};
 }
-function chooseWorldControl(tool){assertPlay();if(state.camPitch<0)throw Error('Return to the surface');disarmTool();state.worldTool=tool;showWorldTools(true);canvasEl.style.cursor='crosshair';worldEl(tool==='spawn'?'spawn-aim':'laser-aim').setAttribute('aria-pressed','true');strikeEl('tool-navigate').setAttribute('aria-pressed','false');strikeEl('tool-status').textContent=(tool==='spawn'?'Spawn placement':'Laser aiming')+' · tap terrain';viewDirty=true;}
+function chooseWorldControl(tool){assertPlay();if(state.camPitch<0)throw Error('Return to the surface');disarmTool();state.worldTool=tool;showWorldTools(true);canvasEl.style.cursor='crosshair';worldEl(tool==='spawn'?'spawn-aim':tool==='pick'?'laser-pick':'laser-aim').setAttribute('aria-pressed','true');strikeEl('tool-navigate').setAttribute('aria-pressed','false');strikeEl('tool-status').textContent=tool==='spawn'?'Spawn placement · tap terrain':tool==='pick'?'Creature selection · tap a living creature':'Laser aiming · press and drag; release stops heat';viewDirty=true;}
 function applyWorldTarget(tool,x,z){if(state.camPitch<0)return null;if(tool==='spawn')return worldAction(()=>{worldEl('spawn-enabled').checked=true;return setWorldControls(spawnPatch(x,z));});if(tool==='laser')return worldAction(()=>setWorldControls(laserPatch(x,z)));return attemptSurfaceStrike(tool,x,z,strikeEl('strike-mineral').checked);}
 worldEl('spawn-species').onchange=syncSpawnTools;
 worldEl('spawn-apply').onclick=()=>worldAction(()=>setWorldControls(spawnPatch()));
 worldEl('spawn-aim').onclick=()=>worldAction(()=>chooseWorldControl('spawn'));
 worldEl('laser-apply').onclick=()=>worldAction(()=>setWorldControls(laserPatch()));
 worldEl('laser-aim').onclick=()=>worldAction(()=>chooseWorldControl('laser'));
-worldEl('laser-stop').onclick=()=>worldAction(()=>setWorldControls({laser:{scope:'off',armed:false}}));
+worldEl('laser-pick').onclick=()=>worldAction(()=>chooseWorldControl('pick'));
+worldEl('laser-stop').onclick=()=>worldAction(()=>{stopThermal();return setWorldControls({laser:{scope:'off',armed:false}});});
 worldEl('day-apply').onclick=()=>worldAction(()=>setWorldControls({cycle:{enabled:worldEl('day-enabled').checked,frozen:worldEl('day-frozen').checked,phase:Number(worldEl('day-phase').value),periodTicks:Number(worldEl('day-period').value),amplitude:Number(worldEl('day-amplitude').value)}}));
 if(mode==='observe')for(const id of worldFields)worldEl(id).disabled=true;
 syncWorldTools();
@@ -996,7 +999,7 @@ syncWorldTools();
 strikeEl('strike-meteor').onclick=()=>chooseStrike('meteor');
 strikeEl('strike-lightning').onclick=()=>chooseStrike('lightning');
 strikeEl('strike-cancel').onclick=()=>cancelStrike();
-strikeEl('strike-place').onclick=()=>{if(!state.worldTool){strikeMessage='Select a world tool first.';strikeStatus();return;}if(applyWorldTarget(state.worldTool,Number(strikeEl('strike-x').value),Number(strikeEl('strike-z').value)))disarmTool();};
+strikeEl('strike-place').onclick=()=>{if(!state.worldTool||state.worldTool==='pick'){strikeMessage='Select a terrain placement tool first.';strikeStatus();return;}if(applyWorldTarget(state.worldTool,Number(strikeEl('strike-x').value),Number(strikeEl('strike-z').value)))disarmTool();};
 strikeEl('tool-navigate').onclick=()=>disarmTool();
 document.addEventListener?.('keydown',e=>{if(e.key==='Escape'&&mode==='play'){stopThermal();disarmTool();if(strikeWorld.pending?.phase==='countdown')cancelStrike();}});
 if(mode==='observe')for(const id of ['cam-interact','strike-meteor','strike-lightning','strike-place','strike-mineral','strike-x','strike-z','strike-cancel'])strikeEl(id).disabled=true;
@@ -2720,6 +2723,7 @@ if (mode === 'observe') {
   document.querySelectorAll('input[type="range"], [id^="surp-"], [id^="fam-"], #btn-apply-rec, #btn-auto-director, #btn-auto-chaos, #btn-respawn').forEach(el => { el.disabled = true; });
 }
 document.addEventListener?.('visibilitychange',()=>{if(document.hidden)stopThermal();});
+window.addEventListener('blur',()=>stopThermal());
 window.addEventListener('pagehide', e => { stopThermal();if (e.persisted) setPaused(true); else { stopped = true; gpuDevice?.destroy(); audioCtx?.close().catch(()=>{}); } });
 
 async function init() {
@@ -3008,7 +3012,7 @@ async function init() {
       Promise.all([statsReadBuffer.mapAsync(GPUMapMode.READ),creatureReadBuffer.mapAsync(GPUMapMode.READ),nodeReadBuffer.mapAsync(GPUMapMode.READ)]).then(() => {
         if (sampleEpoch !== resetEpoch || stopped) { statsReadBuffer.unmap();creatureReadBuffer.unmap();nodeReadBuffer.unmap(); readingStats=false; return; }
         const arr = new Uint32Array(statsReadBuffer.getMappedRange());
-        publishRoster(new Uint32Array(creatureReadBuffer.getMappedRange()),eco.totalCreatures,new Float32Array(nodeReadBuffer.getMappedRange()));creatureReadBuffer.unmap();nodeReadBuffer.unmap();
+        publishRoster(new Uint32Array(creatureReadBuffer.getMappedRange()),eco.totalCreatures,new Float32Array(nodeReadBuffer.getMappedRange()),sampleTick);creatureReadBuffer.unmap();nodeReadBuffer.unmap();
         const keys = ['worms', 'urchins', 'centipedes', 'amoebas', 'anglers', 'jellies'];
         for (let s = 0; s < 6; s++) {
           const alive = arr[s];
@@ -3135,6 +3139,44 @@ for(const [id,fn] of Object.entries({
    under:()=>{state.camPitch=-.80;state.camCenterX=0;state.camCenterZ=0;state.camDist=Math.max(state.camDist,state.arenaRadius*2.6);},
   home:()=>{state.camYaw=0.65;state.camPitch=0.72;state.camDist=homeCameraDistance(state.arenaRadius,viewportAspect(),arenaProfile.name==='smoke');state.camCenterX=0;state.camCenterZ=0;}
 }))document.getElementById('cam-'+id).onclick=()=>{fn();updateCamera();};
+// Screen-space selection uses the same camera/ray convention as the submitted
+// image. Only measured living incarnations are selectable; no invented hit IDs.
+function pickCreatureAt(e){
+ const view=lastSubmittedCamera,rect=canvasEl.getBoundingClientRect();
+ if(!view||view.pitch<0||view.width!==canvasEl.width||view.height!==canvasEl.height||Math.abs(rect.width-view.cssWidth)>1||Math.abs(rect.height-view.cssHeight)>1||creatureRosterTick===null)return null;
+ const sy=Math.sin(view.yaw),cy=Math.cos(view.yaw),sp=Math.sin(view.pitch),cp=Math.cos(view.pitch),f=arenaViewLens(view.aspect).verticalHalfTan;
+ const right=[sy,0,-cy],up=[-cy*sp,cp,-sy*sp],forward=[-cy*cp,-sp,-sy*cp];
+ const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
+ let best=null;
+ for(const r of creatureRoster){
+  if(!r.position||!r.position.every(Number.isFinite))continue;
+  const rel=r.position.map((x,i)=>x-view.eye[i]),depth=dot(rel,forward);if(depth<.1)continue;
+  const x=rect.left+rect.width*(.5+.5*dot(rel,right)/(depth*f*view.aspect)),y=rect.top+rect.height*(.5-.5*dot(rel,up)/(depth*f));
+  const distance=Math.hypot(x-e.clientX,y-e.clientY);
+  if(distance<=24&&(!best||distance<best.distance-1||(Math.abs(distance-best.distance)<=1&&depth<best.depth)))best={row:r,distance,depth};
+ }
+ return best?.row??null;
+}
+function chooseCreature(e){
+ const row=pickCreatureAt(e);if(!row){worldEl('world-control-status').textContent='No measured living creature near that point. Try zooming in or use the list.';return false;}
+ // Selection alone does not arm or start the designator.
+ worldEl('laser-scope').value='individual';worldEl('laser-individual').value=row.slot+':'+row.birthTick;worldEl('laser-armed').checked=false;
+ worldEl('world-control-status').textContent='Selected '+SPECIES_NAMES[row.species]+' #'+row.slot+' (sample tick '+creatureRosterTick+'). Aim or Apply to guide it.';return true;
+}
+function aimAt(e,initial=false){
+ if(!pointerAim||pointerAim.id!==e.pointerId)return false;
+ if(stopped||state.worldTool!=='laser'||worldControls.revision!==pointerAim.revision||!worldPointer(e)){stopThermal();return false;}
+ const x=strikeHover.x,z=strikeHover.z;
+ if(!worldControlModel.fits(state,x,z,.75)){stopThermal();worldEl('world-control-status').textContent='Beam outside playable terrain; thermal exposure stopped.';return false;}
+ // Bound pointer traffic, but do not skip the initial aim.
+ const now=performance.now();if(!initial&&now-pointerAim.last<20)return true;
+ const old=pointerAim,patch={...old.settings,x,z,armed:old.settings.armed&&!paused};
+ try{
+  const next=setWorldControls({expectedRevision:old.revision,laser:patch});
+  pointerAim={...old,revision:next.settings.revision,last:now};return true;
+ }catch(error){stopThermal();worldEl('world-control-status').textContent=String(error.message||error);return false;}
+}
+
 const pointers=new Map();let moved=false,gesture=null;
 const multi=()=>{const [a,b]=pointers.values();return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(b.x-a.x,b.y-a.y),angle:Math.atan2(b.y-a.y,b.x-a.x)};};
 const orbit=(dx,dy)=>{state.camYaw-=dx*.006;state.camPitch+=dy*.006;updateCamera();};
@@ -3144,7 +3186,11 @@ canvasEl.addEventListener('pointerdown',e=>{
  if(pointers.size===0)moved=false;
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,button:e.button});
  canvasEl.setPointerCapture(e.pointerId);
- if(pointers.size===2){gesture=multi();moved=true;}
+ if(pointers.size===2){stopThermal();gesture=multi();moved=true;return;}
+ if(mode==='play'&&state.worldTool==='laser'&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){
+  const settings=worldAction(()=>laserPatch().laser);if(!settings||settings.scope==='off'){stopThermal();return;}
+  pointerAim={id:e.pointerId,revision:worldControls.revision,settings,last:-Infinity};aimAt(e,true);
+ }
 });
 canvasEl.addEventListener('pointermove',e=>{
  const old=pointers.get(e.pointerId);
@@ -3159,13 +3205,16 @@ canvasEl.addEventListener('pointermove',e=>{
    if(Math.abs(Math.log(ratio))<.018&&Math.abs(angle)<.018&&Math.abs(next.y-gesture.y)>Math.abs(next.x-gesture.x)*1.8){state.camPitch+=(next.y-gesture.y)*.004;updateCamera();}
    else panView(next.x-gesture.x,next.y-gesture.y);
  }gesture=next;updateCamera();return;}
+ if(pointers.size===1&&old.button===0&&mode==='play'&&state.worldTool==='laser'){if(pointerAim)aimAt(e);return;}
  if(pointers.size!==1||!moved)return;
  if(old.button===1){state.camDist*=Math.exp(dy*.012);updateCamera();}
  else if(old.button===2||e.ctrlKey||e.metaKey||e.altKey||(!e.shiftKey&&state.camMode==='orbit'))orbit(dx,dy);
  else panView(dx,dy);
 });
 function endPointer(e,allowAction){
- const old=pointers.get(e.pointerId);pointers.delete(e.pointerId);gesture=null;
+ const old=pointers.get(e.pointerId),wasAim=pointerAim?.id===e.pointerId;pointers.delete(e.pointerId);gesture=null;
+ if(wasAim||old&&state.worldTool==='laser'){stopThermal();return;}
+ if(old&&allowAction&&!moved&&old.button===0&&pointers.size===0&&mode==='play'&&state.worldTool==='pick'&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){const picked=chooseCreature(e);if(picked)disarmTool();return;}
  if(old&&allowAction&&!moved&&old.button===0&&pointers.size===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&mode==='play'&&state.worldTool&&worldPointer(e)){
    if(applyWorldTarget(state.worldTool,strikeHover.x,strikeHover.z))disarmTool();
  }
@@ -3175,7 +3224,7 @@ canvasEl.addEventListener('pointercancel',e=>endPointer(e,false));
 canvasEl.addEventListener('lostpointercapture',e=>endPointer(e,false));
 canvasEl.addEventListener('wheel',e=>{e.preventDefault();state.camDist*=Math.exp(clamp(e.deltaY,-300,300)*.0018);updateCamera();},{passive:false});
 canvasEl.addEventListener('dblclick',e=>{if(!state.worldTool){state.camDist*=.82;updateCamera();}});
-canvasEl.addEventListener('keydown',e=>{const k=e.key;if(k==='Escape'){disarmTool();return;}if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','Home'].includes(k)){e.preventDefault();if(k==='+'||k==='=')state.camDist*=.82;else if(k==='-')state.camDist/=.82;else if(k==='Home'){document.getElementById('cam-home').onclick();return;}else{const dx=k==='ArrowLeft'?-36:k==='ArrowRight'?36:0,dy=k==='ArrowUp'?-36:k==='ArrowDown'?36:0;if(e.shiftKey)orbit(dx,dy);else panView(dx,dy);}updateCamera();}});
+canvasEl.addEventListener('keydown',e=>{const k=e.key;if(k==='Escape'){stopThermal();disarmTool();return;}if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','Home'].includes(k)){e.preventDefault();if(k==='+'||k==='=')state.camDist*=.82;else if(k==='-')state.camDist/=.82;else if(k==='Home'){document.getElementById('cam-home').onclick();return;}else{const dx=k==='ArrowLeft'?-36:k==='ArrowRight'?36:0,dy=k==='ArrowUp'?-36:k==='ArrowDown'?36:0;if(e.shiftKey)orbit(dx,dy);else panView(dx,dy);}updateCamera();}});
 updateCamera();
 
 ['mode-species', 'mode-guild', 'mode-temp'].forEach((id, idx) => {
