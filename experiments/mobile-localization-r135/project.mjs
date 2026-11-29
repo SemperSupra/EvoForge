@@ -32,10 +32,10 @@ const dictionary={
   errorTitle:'Arena stopped',retry:'Retry Arena',report:'Download technical report',returnEvo:'Return to EvoForge'
  },
  de:{
-  title:'EvoForge — Welt beobachten',exit:'Zurück',worlds:'Welten',pause:'Pause',resume:'Weiter',controls:'Steuern',hide:'Schließen',
+  title:'EvoForge — Welt beobachten',exit:'Zurück',worlds:'Welt',pause:'Pause',resume:'Weiter',controls:'Menü',hide:'Schließen',
   showCamera:'Kamerasteuerung einblenden',hideCamera:'Kamerasteuerung ausblenden',
   observeControls:'Steuerung der Beobachtung',dayClock:'Simulierter Tag-Nacht-Zyklus',dayProgress:'Fortschritt des simulierten Tages',
-  day:'Tageslicht',dawn:'Morgendämmerung',dusk:'Abenddämmerung',night:'Nacht',steady:'Dauerhaftes Tageslicht',cycleOff:'Tag-Nacht-Zyklus deaktiviert',
+  day:'Tag',dawn:'Morgen',dusk:'Abend',night:'Nacht',steady:'Immer Tag',cycleOff:'Tag-Nacht-Zyklus deaktiviert',
   simTime:'simulierte Uhrzeit',clockInfo:'Simulierte Tageszeit; Sonnenenergie und Temperatur folgen dem Modell',
   observe:'Beobachten',stopped:'Angehalten',alive:'lebendig',tick:'Schritt',
   chooseWorld:'Welt auswählen',testedWorld:'Getestete Welt',ready:'Bereit zur Beobachtung · getestete Startbedingungen',
