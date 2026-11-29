@@ -43,7 +43,7 @@ try{
    await page.goto(base+'experiences/alife/index.html?sceneLab=1&mode=observe&profile=observe-lite&backend='+(native?'webgpu':'webgl2')+'&lang=en');
    await page.locator('#mobile-start').waitFor({state:'visible'});
    assert.equal(await page.locator('#scene-starter option').count(),5);
-   assert.deepEqual(await page.locator('#scene-starter option').evaluateAll(es=>es.map(e=>e.value)),scenes.map(x=>x.id));
+   assert.deepEqual(await page.locator('#scene-starter option').evaluateAll(es=>es.map(e=>e.value)),['coastal/aquatic/lean','tropical/balanced/rich','cold/land/rich','temperate/balanced/rich','desert/land/rich']);
    const preHeavy=requests.filter(heavy);
    assert.deepEqual(preHeavy.map(x=>x.url()),[],'Simulation/organism/backend eagerly loaded before Watch');
    await page.locator('#scene-starter').selectOption(scene.id);
