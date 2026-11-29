@@ -1,6 +1,6 @@
 // Only this experience's immutable app shell is cached. Do not intercept other experiences.
 const PREFIX = /\/preview\//.test(new URL(self.location.href).pathname) ? 'evoforge-preview-alife-' : 'evoforge-alife-';
-const CACHE = PREFIX + '0.1.0-rdte.12';
+const CACHE = PREFIX + '0.1.0-rdte.14';
 const shell = new URL('./index.html', self.registration.scope);
 const manifest = new URL('./manifest.webmanifest', self.registration.scope);
 const backend = new URL('./webgpu-backend.js', self.registration.scope);
