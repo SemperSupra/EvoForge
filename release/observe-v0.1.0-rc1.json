@@ -1,0 +1,96 @@
+{
+  "schema": "evoforge.release-candidate.v1",
+  "id": "observe-v0.1.0-rc1",
+  "channel": "candidate-not-stable",
+  "pinnedPublicSource": "ef1dd9bd6164d446df413ff709d4748e83b45387",
+  "frozenSourceBranch": "rdte/guardian-r140-frozen-review-source",
+  "candidateBranch": "release/observe-v0.1.0-rc1",
+  "productArtifact": {
+    "run": 46266634015,
+    "id": 15312239005,
+    "name": "r140-climate-guardian-site",
+    "digest": "sha256:524cb380639a0d480ab0c7f96b496cda87213892b5b6a89c45d48052c838a5e4",
+    "fileCount": 32
+  },
+  "verified": {
+    "sourceAndBrowser": {
+      "run": 46266634015,
+      "jobs": 4
+    },
+    "pairedBrowserPerformance": {
+      "run": 46266821706,
+      "jobs": 3
+    },
+    "exactArtifact": {
+      "run": 46267440992,
+      "jobs": 3
+    },
+    "liveReview": {
+      "run": 46267996045,
+      "jobs": 3,
+      "verifiedHashes": 186
+    }
+  },
+  "publicReview": "https://sempersupra.github.io/EvoForge/preview/r140/experiences/alife/index.html?profile=observe-lite&mode=observe&backend=webgl2&lang=en",
+  "shippedJourney": [
+    "Open EvoForge review",
+    "Select one of five screened worlds",
+    "Observe evolving animals and plant-food resources",
+    "Orbit, zoom, pause and resume",
+    "See localized compact English/German/Thai controls",
+    "Read source/provenance and simulation limitations"
+  ],
+  "supportedCurrently": [
+    "review-only browser/WebGL2-WASM and WebGPU qualified on desktop cloud",
+    "common WGSL source and lazy backend selection",
+    "32x32 mobile terrain/64x64 desktop terrain",
+    "reduced-budget mobile Observe 12Hz/0.75 DPR"
+  ],
+  "explicitExclusions": [
+    "animal evolver UI",
+    "real heritable plant evolver",
+    "human-selective breeding Arena roundtrip",
+    "sexual reproduction",
+    "juvenile/adolescent/adult reproductive stages",
+    "parental care",
+    "pheromone/sound signaling physiology",
+    "optional neural/WASM models",
+    "World Editor",
+    "water tilt ecological slosh",
+    "observe-mode lightning",
+    "real rain or falling snow",
+    "advanced high-poly guardian",
+    "offline/PWA supported",
+    "stable-root replacement"
+  ],
+  "releaseP0": [
+    {
+      "id": "IOS-REAL",
+      "state": "open",
+      "acceptance": "Physical iPhone12 Safari portrait/landscape, touch/pinch, pause/background, recovery, 10min memory/thermal/battery; current user reported appears to work but no signed receipt"
+    },
+    {
+      "id": "IOS-SIM-1285",
+      "state": "open-driver-differential",
+      "acceptance": "Hosted iPhone12 Simulator WebGL2 error1285 tick0 repeatedly; whether simulator-specific requires real device comparison, no silent waiver"
+    },
+    {
+      "id": "A11Y-I18N",
+      "state": "open",
+      "acceptance": "VoiceOver/accessibility + human review of EN-DE-TH and semantic terminology or documented supported-language downgrade"
+    },
+    {
+      "id": "RELEASE-SAFETY",
+      "state": "open",
+      "acceptance": "Frozen artifact/package, official version/help/errors, exact release attestation, reproducible bytes, supported browser/device matrix and rollback"
+    },
+    {
+      "id": "OWNER-PROMOTION",
+      "state": "open",
+      "acceptance": "Explicit authorization for root/stable deployment, do not infer from request to get release ready"
+    }
+  ],
+  "stableRootSource": "02d587a0d684fb59af5d097ca6b81dfd5c87bf0a",
+  "stableRootHold": true,
+  "note": "This manifest does not certify physical hardware or publish any new root; it freezes candidate scope, identifies exact immutable existing R140 review product bytes and required acceptance evidence."
+}
