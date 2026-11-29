@@ -78,8 +78,10 @@ try{
       await page.locator('#lite-hand').selectOption('left');
       assert.equal(await page.locator('#lite-pad-solo').isVisible(),true);
       assert.equal(await page.locator('#lite-pad-left').isVisible(),false);
+      const soloGrid=await page.locator('#lite-pad-solo').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+      assert.equal(soloGrid,3,'Solo control pad must use three columns; two-column inheritance is a real viewport overflow');
       const singleLeft=await page.locator('#lite-pad-solo').boundingBox();
-      assert.ok(singleLeft.x<viewport.width/2&&singleLeft.y>=0&&singleLeft.y+singleLeft.height<=viewport.height+1);
+      assert.ok(singleLeft.x<viewport.width/2&&singleLeft.y>=0&&singleLeft.y+singleLeft.height<=viewport.height+1,'Single left pad must fit the viewport '+JSON.stringify(singleLeft));
       const beforeZoom=(await snapshot()).camDist;
       await page.locator('#lite-pad-solo [data-cam="in"]').click();
       const zoomed=(await snapshot()).camDist;
