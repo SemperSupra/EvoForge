@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { chromium,webkit } from '@playwright/test';
+import { mkdir,readFile,writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { resolve,extname,sep } from 'node:path';
+const name=process.argv[2],out='cpu-reference-evidence',root=resolve(out,'site');
+assert.ok(['chromium','webkit'].includes(name));
+const server=createServer(async(req,res)=>{try{
+ const u=new URL(req.url,'http://localhost');if(u.pathname==='/favicon.ico'){res.writeHead(204).end();return;}const path=resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));
+ assert.ok(path.startsWith(root+sep));const body=await readFile(path);
+ res.writeHead(200,{'Content-Type':extname(path)==='.js'?'text/javascript; charset=utf-8':extname(path)==='.html'?'text/html; charset=utf-8':'application/octet-stream'}).end(body);
+}catch{res.writeHead(404).end();}});
+await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+let browser;const evidence={engine:name,scope:'actual browser CPU worker and WebGL2 diagnostic renderer; not product parity',requests:[],errors:[],stages:[]};
+try{
+ browser=await ({chromium,webkit}[name]).launch(name==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:undefined);
+ const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'});
+ await ctx.addInitScript(()=>{
+  window.gpuRequests=0;
+  Object.defineProperty(navigator,'gpu',{configurable:true,value:{async requestAdapter(){window.gpuRequests++;throw Error('Experiment must not request WebGPU');}}});
+ });
+ const page=await ctx.newPage();
+ page.on('request',r=>evidence.requests.push(new URL(r.url()).pathname));
+ page.on('pageerror',e=>evidence.errors.push(e.message));
+ page.on('console',m=>{if(m.type()==='error')evidence.errors.push(m.text().slice(0,2000));});
+ await page.goto('http://127.0.0.1:'+server.address().port+'/');
+ await page.waitForFunction(()=>!!window.__CPU_REFERENCE__);
+ assert.equal(evidence.requests.some(p=>p.endsWith('/worker.js')||p.includes('/vendor/')||p.endsWith('/webgl.js')),false);
+ assert.equal(await page.evaluate(()=>window.gpuRequests),0);
+ await page.locator('#start').click();
+ await page.waitForFunction(()=>['ready','error'].includes(window.__CPU_REFERENCE__.getState().phase),null,{timeout:130000});
+ evidence.initial=await page.evaluate(()=>window.__CPU_REFERENCE__.getState());
+ await page.screenshot({path:out+'/'+name+'-initial.png',fullPage:true});
+ assert.equal(evidence.initial.phase,'ready',evidence.initial.error);
+ assert.equal(evidence.initial.sampled,false);
+ assert.equal(evidence.initial.receipt.render.backend,'webgl2');
+ assert.ok(evidence.initial.receipt.render.nonBackground>100);
+ const start=Date.now();
+ await page.locator('#impact').click();
+ await page.waitForFunction(()=>['ready','error'].includes(window.__CPU_REFERENCE__.getState().phase),null,{timeout:130000});
+ evidence.elapsedMs=Date.now()-start;
+ evidence.final=await page.evaluate(()=>window.__CPU_REFERENCE__.getState());
+ await page.screenshot({path:out+'/'+name+'-tick.png',fullPage:true});
+ assert.equal(evidence.final.phase,'ready',evidence.final.error);
+ assert.equal(evidence.final.sampled,true);
+ assert.equal(evidence.final.tick,1);
+ const {passes,stats,render}=evidence.final.receipt;
+ assert.equal(new Set(passes.map(x=>x.entry)).size,12,'all actual compute entry points, with strike');
+ assert.equal(passes.length,25);
+ assert.ok(stats.slice(0,6).some(n=>n>0));
+ assert.notEqual(render.hash,evidence.initial.receipt.render.hash,'actual frame must change');
+ assert.equal(await page.evaluate(()=>window.gpuRequests),0);
+ assert.deepEqual(evidence.errors,[]);
+ evidence.msPerTick=passes.reduce((s,p)=>s+p.ms,0);
+ evidence.interactive24Hz=evidence.msPerTick<=1000/24;
+ evidence.status='PASS_BOUNDED_REFERENCE_STEP';
+ await page.locator('#stop').click();
+ assert.equal(await page.evaluate(()=>window.__CPU_REFERENCE__.getState().activeBackend),null);
+ await ctx.close();
+}catch(error){evidence.status='FAIL_REFERENCE_PROBE';evidence.error=String(error);throw error;}
+finally{await writeFile(out+'/'+name+'-receipt.json',JSON.stringify(evidence,null,2));console.log('CPU_REFERENCE_RECEIPT '+JSON.stringify(evidence));await browser?.close();await new Promise(ok=>server.close(ok));}
