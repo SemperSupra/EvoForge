@@ -1,0 +1,60 @@
+name: R146 modular evolution interchange and curated-world preregistration
+on:
+  push:
+    branches: [rdte/modular-evolution-r146]
+  pull_request:
+    branches: [rdte/guardian-r140-frozen-review-source]
+permissions:
+  contents: read
+jobs:
+  contract:
+    if: github.repository == 'SemperSupra/EvoForge' && (github.ref_name == 'rdte/modular-evolution-r146' || github.head_ref == 'rdte/modular-evolution-r146')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Explicit public research-only path allowlist
+        run: |
+          set -euo pipefail
+          git diff --name-only ef1dd9bd6164d446df413ff709d4748e83b45387 HEAD | LC_ALL=C sort > actual.txt
+          printf '%s\n' \
+            '.github/workflows/modular-evolution-r146.yml' \
+            'experiments/modular-evolution-r146/contract.mjs' \
+            'experiments/modular-evolution-r146/ea.mjs' \
+            'experiments/modular-evolution-r146/slices.mjs' \
+            'experiments/modular-evolution-r146/world-experiments.mjs' \
+            'experiments/modular-evolution-r146/contract.test.mjs' | LC_ALL=C sort > expected.txt
+          cmp actual.txt expected.txt
+          for f in experiments/modular-evolution-r146/*.mjs; do node --check "$f"; done
+      - name: Extract reviewed R140 fauna+flora resource definitions without extra product imports
+        run: |
+          set -euo pipefail
+          node experiments/ecosystem-meta-r124/generate-organisms.mjs
+          test "$(find meta-build/organisms -maxdepth 1 -name '*.mjs' | wc -l | tr -d ' ')" = 9
+      - name: Actual contract, world design, lazy slice, security and seeded EA tests
+        run: |
+          set -euo pipefail
+          mkdir -p r146-evidence
+          node --test experiments/modular-evolution-r146/contract.test.mjs | tee r146-evidence/node-test.txt
+          grep -q '^# pass 5' r146-evidence/node-test.txt
+          grep -q '^# fail 0' r146-evidence/node-test.txt
+          grep -q 'R146_COMPAT' r146-evidence/node-test.txt
+          printf '%s\n' '{"status":"REFERENCE_VALIDATED_ONLY","biologyImport":"NOT_IMPLEMENTED","floristicGenomes":"NOT_IMPLEMENTED","curatedEmergence":"NOT_MEASURED","stableRelease":"UNCHANGED"}' >r146-evidence/limits.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r146-modular-contract-${{ matrix.os }}
+          path: r146-evidence/
+          if-no-files-found: error
+          retention-days: 30
