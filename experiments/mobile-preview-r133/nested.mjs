@@ -42,7 +42,11 @@ try{
  assert.equal(result.state.phase,'running',result.state.error);assert.equal(result.state.mode,'observe');assert.equal(await page.locator('#lite-toolbar').isVisible(),true);assert.equal(await page.locator('#lite-controls-toggle').getAttribute('aria-expanded'),'false');assert.ok((await page.locator('#lite-day-phase').textContent()).startsWith('Daylight'));assert.equal(result.graphics.activeBackend,'cpu-wasm-webgl2');assert.equal(result.scene.starter,'coastal/aquatic/lean');
  for(const [name,value] of Object.entries(result.cache))assert.equal(value,'preserve '+name);
  assert.equal(result.serviceWorker,false);assert.deepEqual(errors,[]);assert.ok(requests.every(x=>x.startsWith(prefix)||['/EvoForge/','/favicon.ico'].includes(x)),JSON.stringify(requests));
- await page.locator('#lite-controls-toggle').click();await page.locator('#lite-hand').selectOption('left');\n assert.equal(await page.locator('#lite-pad-solo').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);\n const box=await page.locator('#lite-pad-solo').boundingBox();assert.ok(box.x>=0&&box.y>=0&&box.y+box.height<=844);\n await page.locator('#lite-controls-toggle').click();assert.equal(await page.locator('#lite-docks').isVisible(),false);\n await page.screenshot({path:out+'/nested-preview.png'});
+ await page.locator('#lite-controls-toggle').click();await page.locator('#lite-hand').selectOption('left');
+ assert.equal(await page.locator('#lite-pad-solo').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),3);
+ const box=await page.locator('#lite-pad-solo').boundingBox();assert.ok(box.x>=0&&box.y>=0&&box.y+box.height<=844);
+ await page.locator('#lite-controls-toggle').click();assert.equal(await page.locator('#lite-docks').isVisible(),false);
+ await page.screenshot({path:out+'/nested-preview.png'});
  const receipt={scope:'actual nested online-only preview, real browser simulation and Mosaic, stable and old preview storage sentinels preserved; not physical iOS or offline support',pass:true,tick:result.state.telemetry.tick,scene:result.scene,backend:result.graphics.activeBackend,cache:result.cache,requests};
  await writeFile(out+'/receipt.json',JSON.stringify(receipt,null,2));console.log('PREVIEW_NESTED_RECEIPT '+JSON.stringify(receipt));
  await ctx.close();
