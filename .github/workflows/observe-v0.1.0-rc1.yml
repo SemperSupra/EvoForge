@@ -1,0 +1,62 @@
+name: EvoForge Observe 0.1 RC1 frozen existing review exact-source gate
+on:
+  push:
+    branches: [release/observe-v0.1.0-rc1]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  frozen-preflight:
+    if: github.repository == 'SemperSupra/EvoForge'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Strict three-file release metadata-only delta from frozen source
+        run: |
+          set -euo pipefail
+          git diff --name-only ef1dd9bd6164d446df413ff709d4748e83b45387 HEAD | LC_ALL=C sort >/tmp/actual.txt
+          printf '%s\n' \
+            '.github/workflows/observe-v0.1.0-rc1.yml' \
+            'release/observe-v0.1.0-rc1.json' \
+            'release/verify-observe-v0.1.0-rc1.mjs' | LC_ALL=C sort >/tmp/expected.txt
+          cmp /tmp/actual.txt /tmp/expected.txt
+          node --check release/verify-observe-v0.1.0-rc1.mjs
+          node -e "const x=require('./release/observe-v0.1.0-rc1.json');if(x.stableRootHold!==true||x.channel!=='candidate-not-stable'||x.productArtifact.run!==46266634015||x.releaseP0.filter(g=>g.state==='open').length<3)process.exit(1)"
+      - name: Verify reviewed R140 source tests and immutable live publication receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for id in 46266634015 46266821706 46267440992 46267996045; do
+            test "$(gh api repos/SemperSupra/EvoForge/actions/runs/$id --jq .conclusion)" = success
+          done
+          test "$(gh api repos/SemperSupra/EvoForge/actions/runs/46266634015 --jq .head_sha)" = ef1dd9bd6164d446df413ff709d4748e83b45387
+          test "$(gh api repos/SemperSupra/EvoForge/actions/artifacts/15312239005 --jq .digest)" = sha256:524cb380639a0d480ab0c7f96b496cda87213892b5b6a89c45d48052c838a5e4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r140-climate-guardian-site
+          run-id: '46266634015'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: frozen-r140-site/
+      - name: Independently check each of 32 frozen bytes against live public review
+        run: node release/verify-observe-v0.1.0-rc1.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: evoforge-observe-rc1-preflight-${{ matrix.os }}
+          path: rc1-evidence/
+          if-no-files-found: error
+          retention-days: 30
