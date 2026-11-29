@@ -365,7 +365,7 @@ const launchQuery = new URLSearchParams(location.search);
 const mode = launchQuery.get('mode') === 'play' ? 'play' : 'observe';
 const initialSeed = launchQuery.get('seed');
 const validSeed = initialSeed !== null && /^\d{1,10}$/.test(initialSeed) && Number(initialSeed) <= 0xffffffff;
-const experience = { id: 'alife', version: '0.1.0-rdte.12', upstream: 'gemini-v7', mode, phase: 'initializing', error: null };
+const experience = { id: 'alife', version: '0.1.0-rdte.16', upstream: 'gemini-v7', mode, phase: 'initializing', error: null };
 let paused = false, stopped = false, resetEpoch = 0, viewDirty = true;
 let gpuStage='startup', gpuEntryPoint=null, gpuLimits=null, failureReport=null;
 const failureDialog=document.getElementById('arena-message');
@@ -664,7 +664,7 @@ function currentLight(){const d=worldControlModel.light(worldControls.cycle,stat
 function stopThermal(){if(worldControls.laser.armed){worldControls={...worldControls,revision:worldControls.revision+1,laser:{...worldControls.laser,armed:false}};viewDirty=true;syncWorldTools();}}
 function setWorldControls(patch){assertPlay();if(stopped||!['running','paused'].includes(experience.phase))throw Error('Arena not ready');worldControls=worldControlModel.apply(worldControls,patch,controlEnv());viewDirty=true;syncWorldTools();return controlSnapshot();}
 function publishRoster(arr,count,nodeData=null){
- const rows=[];for(let i=0;i<count;i++){const o=i*8;if(arr[o]>0){const first=arr[o+4]*12,position=nodeData&&first+2<nodeData.length?Array.from(nodeData.subarray(first,first+3)):null;rows.push({slot:i,species:arr[o+1],generation:arr[o+2],lineage:arr[o+3],birthTick:arr[o+6],energy:arr[o],position});}}
+ const rows=[];for(let i=0;i<count;i++){const o=i*8;if(arr[o]>0){const first=arr[o+4]*12,position=nodeData&&first+2<nodeData.length?Array.from(nodeData.subarray(first,first+3)):null;rows.push({slot:i,species:arr[o+1],generation:arr[o+2],lineage:arr[o+3],birthTick:arr[o+6],energy:arr[o],fallState:arr[o+7],position});}}
  const identity=r=>r.map(x=>x.slot+':'+x.birthTick).join(',');
  if(identity(rows)!==identity(creatureRoster)){
   const select=document.getElementById('laser-individual'),old=select.value;
@@ -1128,6 +1128,8 @@ struct SimParams {
   designator: vec4<f32>,
   designatorScope: vec4<u32>,
   dayCycle: vec4<f32>,
+  boundaryClimate: vec4<f32>,
+  weatherForce: vec4<f32>,
 };
 
 struct Node {
@@ -1309,7 +1311,7 @@ fn localTemperature(p: vec3<f32>) -> f32 {
   let diurnal = select(4.5 * sin(simT * 0.25),params.dayCycle.y,params.dayCycle.z>0.5);
   let altitudeLapse = -1.8 * max(0.0, p.y);
   let ventHeat = select(0.0, 26.0 * exp(-dot(p.xz, p.xz) / max(0.5, params.arena.lavaRadius * 2.2)), params.arena.lavaRadius > 0.05);
-  return params.multi.ambientTemp + diurnal + altitudeLapse + ventHeat;
+  return params.multi.ambientTemp + diurnal + altitudeLapse + ventHeat*(1.0+3.0*params.boundaryClimate.y);
 }
 
 fn sdCapsule(p: vec3<f32>, a: vec3<f32>, b: vec3<f32>, r: f32) -> f32 {
@@ -1321,8 +1323,9 @@ fn sdCapsule(p: vec3<f32>, a: vec3<f32>, b: vec3<f32>, r: f32) -> f32 {
 
 fn sceneSDF(p: vec3<f32>) -> f32 {
   let floorH = terrainHeight(p.xz);
+  if(params.boundaryClimate.x>0.5&&length(p.xz)>params.arena.radius+0.2){return 100.0;}
   var d = p.y - floorH;
-  d = min(d, params.arena.radius - length(p.xz));
+  if(params.boundaryClimate.x<0.5){d = min(d, params.arena.radius - length(p.xz));}
 
   // Ringworld inner hub exclusion
   if (params.multi.arenaFamily == 6u) {
@@ -1412,10 +1415,11 @@ fn spreadFire(@builtin(global_invocation_id) gid:vec3<u32>){
  var ignition=0.0;
  for(var j=0u;j<4u;j++){let ev=params.impacts[j];if(ev.z>0.0){let d=length(xz-ev.xy)/ev.z;if(d<1.0){ignition=max(ignition,(1.0-d)*select(1.0,0.8,ev.w<0.5));}}}
  if(params.designator.w>0.0){let exposure=max(0.0,1.0-length(xz-params.designator.xy)/0.65);ignition=max(ignition,exposure*params.designator.w);}
+ if(params.boundaryClimate.y>0.0){let vent=abs(length(xz)-params.arena.lavaRadius);ignition=max(ignition,params.boundaryClimate.y*max(0.0,1.0-vent/1.3));}
  let fuel=atomicLoad(&floraGrid[i]);var fireTicks=0u;
  if((previous>1u||neighbor>12u||ignition>0.0)&&fuel>80u){
   let h=terrainHeight(xz);let r=length(xz);let w=currentWaterLevel();
-  let dry=clamp((h-w-0.12)*0.65+(params.multi.ambientTemp+params.dayCycle.y-20.0)*0.018,0.0,1.0);
+  let dry=clamp((h-w-0.12)*0.65+(params.multi.ambientTemp+params.dayCycle.y-20.0)*0.018-params.boundaryClimate.z*.8,0.0,1.0);
   if(r<params.arena.radius-0.3&&r>params.arena.lavaRadius+0.2&&!(params.multi.arenaFamily==6u&&r<params.arena.radius*0.26)&&h>w+0.08&&dry>0.12){
    if(previous>1u){fireTicks=previous-1u;}
    else if(neighbor>12u&&fuel>240u&&randFloat(params.seed^params.simTick,i)<dry*(0.12+params.multi.airWind*0.26)){fireTicks=neighbor-12u;}
@@ -1438,9 +1442,12 @@ fn updateEcology(@builtin(global_invocation_id) gid: vec3<u32>) {
     let fireTicks=select(0u,atomicLoad(&scentGrid[FIRE_NEXT+i]),params.pad3>0.5);
     atomicStore(&scentGrid[FIRE_NOW+i],fireTicks);
     var soil=atomicLoad(&scentGrid[SOIL+i]);var scar=atomicLoad(&scentGrid[SCORCH+i]);
+    if(params.boundaryClimate.y>0.0&&r<params.arena.radius-.3&&!(params.multi.arenaFamily==6u&&r<params.arena.radius*.26)){let deposit=min(4000u-soil,u32(80.0*params.boundaryClimate.y*max(0.0,1.0-r/max(.1,params.arena.lavaRadius*2.5))));soil+=deposit;atomicAdd(&stats[45u],deposit);}
+    let mineralStress=clamp((f32(soil)/4000.0-.60)/.40,0.0,1.0)*params.boundaryClimate.w;
     if(scar>0u&&params.simTick%3u==0u){scar--;}
     if(r<params.arena.radius-0.3&&r>params.arena.lavaRadius+0.2&&!(params.multi.arenaFamily==6u&&r<params.arena.radius*0.26)){
       var remaining=flora;var loss=0u;var heatMark=0u;
+      let toxicityLoss=min(remaining,u32(12.0*mineralStress));remaining-=toxicityLoss;atomicAdd(&stats[44u],toxicityLoss);
       if(params.pad3>0.5){for(var j=0u;j<4u;j++){
         let ev=params.impacts[j];if(ev.z<=0.0){continue;}let d=length(xz-ev.xy)/ev.z;
         if(d<1.0){let f=1.0-d;let debit=min(remaining,u32(f32(remaining)*f*select(0.98,0.85,ev.w<0.5)));remaining-=debit;loss+=debit;heatMark=max(heatMark,u32(750.0*f));}
@@ -1452,7 +1459,7 @@ fn updateEcology(@builtin(global_invocation_id) gid: vec3<u32>) {
         let fertilityPatch=0.5+0.5*sin(xz.x*0.45+f32(params.seed)*0.17)*cos(xz.y*0.45-f32(params.seed)*0.17);
         let h=terrainHeight(xz);let shoreBonus=select(1.0,1.35,abs(h-wLevel)<0.45);
         let cap=u32(min(1000.0,mix(1000.0,1000.0*fertilityPatch,params.eco.floraPatchiness)*shoreBonus));
-        if(remaining<cap){let solar=u32(params.eco.floraRegrow*8.0*params.dayCycle.x*(1.0+mineralPotential(xz,params.craters)*0.8));let base=min(cap-remaining,solar);let extra=select(0u,min(min(cap-remaining-base,soil),4u),params.dayCycle.z<0.5||params.dayCycle.x>0.0);remaining+=base+extra;soil-=extra;}
+        if(remaining<cap){let solar=u32(params.eco.floraRegrow*8.0*params.dayCycle.x*(1.0-mineralStress)*(1.0+mineralPotential(xz,params.craters)*0.8));let base=min(cap-remaining,solar);let extra=select(0u,min(min(cap-remaining-base,soil),4u),params.dayCycle.z<0.5||params.dayCycle.x>0.0);remaining+=base+extra;soil-=extra;}
       }
       scar=max(scar,heatMark);atomicStore(&floraGrid[i],remaining);
     }else{atomicStore(&floraGrid[i],0u);}
@@ -1467,7 +1474,9 @@ fn updateEcology(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (i < params.totalCreatures) {
     let e = atomicLoad(&creatures[i].energy);
     if (e == 0u) { return; }
-
+    let head=nodes[creatures[i].firstNode].pos.xyz;let radial=length(head.xz);
+    if(params.boundaryClimate.x>0.5&&radial>params.arena.radius+.2){creatures[i].pad=1u;}
+    if(creatures[i].pad==1u){let rim=head.xz*params.arena.radius/max(.01,radial);if(head.y<terrainHeight(rim)-3.0){creatures[i].pad=2u;atomicStore(&creatures[i].energy,0u);atomicAdd(&stats[41u],1u);atomicAdd(&stats[42u],e);}return;}
     let sp = creatures[i].species;
     let burn = max(1u,u32(params.spTuning[sp].burn * 4.0));
     let remaining=e-min(e,burn);
@@ -1484,7 +1493,7 @@ fn reproduce() {
   for (var i=0u; i<params.totalCreatures; i++) {
     let newE=atomicLoad(&creatures[i].energy);
     let sp=creatures[i].species;
-    if (newE <= u32(params.spTuning[sp].splitThreshold*1000.0) || creatures[i].birthTick==params.simTick) { continue; }
+    if (creatures[i].pad!=0u||newE <= u32(params.spTuning[sp].splitThreshold*1000.0) || creatures[i].birthTick==params.simTick) { continue; }
     for (var c=0u; c<params.totalCreatures; c++) {
       if (creatures[c].species!=sp || atomicLoad(&creatures[c].energy)!=0u) {continue;}
       let first=creatures[c].firstNode;
@@ -1496,7 +1505,7 @@ fn reproduce() {
       atomicStore(&creatures[i].energy,newE-childEnergy);
       creatures[c].generation=creatures[i].generation+1u;
       creatures[c].lineageId=creatures[i].lineageId & 0xffffu;
-      creatures[c].birthTick=params.simTick;
+      creatures[c].birthTick=params.simTick;creatures[c].pad=0u;
             let mutR = params.eco.mutationRate;
             let salt = params.simTick ^ (c * 7919u) ^ params.seed;
             let pG = genomes[i];
@@ -1568,6 +1577,9 @@ fn integrateVerlet(@builtin(global_invocation_id) gid: vec3<u32>) {
   let cEnergy = atomicLoad(&creatures[cid].energy);
   let wLevel = currentWaterLevel();
 
+  // Falling bodies cannot feed, interact or reproduce. Retire the entire slot only after its head falls below the rim.
+  if(creatures[cid].pad==2u){nodes[idx].pos.w=0.0;nodes[idx].prev.w=7.0;nodes[idx].nodeMeta.z=0xffffffffu;nodes[idx].nodeMeta.w=0xffffffffu;return;}
+  if(creatures[cid].pad==1u&&sp<6u){let q=nodes[idx].pos.xyz;var fall=(q-nodes[idx].prev.xyz)*0.98;fall.y=max(-.08,fall.y-.0035*params.multi.gravityScale);nodes[idx].prev=vec4<f32>(q,f32(sp));nodes[idx].pos=vec4<f32>(q+fall,nodes[idx].pos.w);return;}
   // Dormant reserved slots are not biomass. A detached tail remains a decoy until this pass.
   if(sp==8u){var units=u32(round(max(0.0,nodes[idx].pos.w)*650.0));if(units>0u&&(params.simTick+idx)%24u==0u){units--;let accepted=depositSoil(worldToGridIdx(nodes[idx].pos.xz),1u);atomicAdd(&stats[35u],accepted);}nodes[idx].pos.w=f32(units)/650.0;if(units==0u){nodes[idx].prev.w=7.0;}return;}
   if(sp>=7u){return;}
@@ -1606,6 +1618,7 @@ fn integrateVerlet(@builtin(global_invocation_id) gid: vec3<u32>) {
   let genome = genomes[cid];
   let tuning = params.spTuning[sp];
   let gIdx = worldToGridIdx(p.xz);
+  if(lid==0u&&params.boundaryClimate.w>0.0){let concentration=f32(atomicLoad(&scentGrid[SOIL+gIdx]))/4000.0;let poison=takeEnergy(cid,u32(18.0*params.boundaryClimate.w*clamp((concentration-.60)/.40,0.0,1.0)));atomicAdd(&stats[43u],poison);}
 
   if (sp == 5u && lid == 0u) {
     let fCur = atomicLoad(&floraGrid[gIdx]);
@@ -1653,7 +1666,9 @@ fn integrateVerlet(@builtin(global_invocation_id) gid: vec3<u32>) {
     let airDens = exp(-max(0.0, p.y) * 0.18);
     let wind = vec3<f32>(cos(p.z * 0.4 + simT * 0.6), 0.0, -sin(p.x * 0.4 + simT * 0.6)) * (params.multi.airWind * 0.0035 * airDens);
     let thermalLift = max(0.0, locTemp - params.multi.ambientTemp) * params.multi.airWind * 0.00025;
-    vel += wind + vec3<f32>(0.0, thermalLift, 0.0);
+    let gust=vec3<f32>(params.weatherForce.x,0.0,params.weatherForce.y)*.012;
+    let swirl=vec3<f32>(-p.z,0.0,p.x)*(.015*params.weatherForce.z/max(1.0,length(p.xz)));
+    vel += wind + gust + swirl + vec3<f32>(0.0, thermalLift, 0.0);
     if (sp == 5u) {
       let targetH = max(wLevel, terrainHeight(p.xz)) + 1.15 + 0.25 * sin(simT * 3.2 + f32(cid));
       vel.y += (targetH - p.y) * 0.04;
@@ -1743,7 +1758,7 @@ fn integrateVerlet(@builtin(global_invocation_id) gid: vec3<u32>) {
   }
 
   if (params.arena.lavaRadius > 0.05 && length(p.xz) < params.arena.lavaRadius && p.y < terrainHeight(p.xz) + 0.35) {
-    _ = takeEnergy(cid,25u);
+    _ = takeEnergy(cid,u32(25.0+120.0*params.boundaryClimate.y));
     vel.y += 0.025;
   }
 
@@ -1823,7 +1838,7 @@ fn buildSpatialHash(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (idx >= params.totalNodes || nodes[idx].pos.w <= 0.01) { return; }
   let sp = u32(nodes[idx].prev.w);
   let cid = nodes[idx].nodeMeta.x;
-  if (sp>=7u || (sp < 6u && atomicLoad(&creatures[cid].energy) == 0u)) { return; }
+  if (creatures[cid].pad!=0u||sp>=7u || (sp < 6u && atomicLoad(&creatures[cid].energy) == 0u)) { return; }
   let h = hashCell(cellCoord(nodes[idx].pos.xyz));
   atomicStore(&nextPtrs[idx],atomicExchange(&headPtrs[h], idx));
 }
@@ -1836,7 +1851,7 @@ fn relaxConstraints(@builtin(global_invocation_id) gid: vec3<u32>) {
   if (sp >= 6u) { return; }
 
   let cid = nodes[idx].nodeMeta.x;
-  if (atomicLoad(&creatures[cid].energy) == 0u) { return; }
+  if (creatures[cid].pad!=0u||atomicLoad(&creatures[cid].energy) == 0u) { return; }
 
   let linkA = nodes[idx].nodeMeta.z;
   let linkB = nodes[idx].nodeMeta.w;
@@ -2338,7 +2353,7 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4<f32> {
   // Temperature heatmap mode
   if (cam.renderMode == 2u) {
     let ventHeat = select(0.0, 26.0 * exp(-dot(xz, xz) / max(0.5, cam.arena.lavaRadius * 2.2)), cam.arena.lavaRadius > 0.05);
-    let tNorm = clamp((cam.multi.ambientTemp + cam.camPos.w - 1.8 * max(0.0, in.worldPos.y) + ventHeat) / 45.0, 0.0, 1.0);
+    let tNorm = clamp((cam.multi.ambientTemp + cam.camPos.w - 1.8 * max(0.0, in.worldPos.y) + ventHeat*(1.0+3.0*cam.targetPos.x)) / 45.0, 0.0, 1.0);
     col = mix(vec3<f32>(0.1, 0.4, 0.95), vec3<f32>(0.98, 0.25, 0.12), tNorm);
   }
 
@@ -2802,11 +2817,11 @@ async function init() {
   const creatureBuffer = device.createBuffer({ size: MAX_CREATURES * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   const floraBuffer = device.createBuffer({ size: GRID_DIM * GRID_DIM * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const scentBuffer = device.createBuffer({ size: GRID_DIM * GRID_DIM * 4 * 5, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-  const statsBuffer = device.createBuffer({ size: 164, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
-  const statsReadBuffer = device.createBuffer({ size: 164, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const statsBuffer = device.createBuffer({ size: 184, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
+  const statsReadBuffer = device.createBuffer({ size: 184, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   const creatureReadBuffer=device.createBuffer({size:MAX_CREATURES*32,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
   const nodeReadBuffer=device.createBuffer({size:MAX_NODES*48,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
-  const simParamBuffer = device.createBuffer({ size: 720, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const simParamBuffer = device.createBuffer({ size: 752, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const camParamBuffer = device.createBuffer({ size: 432, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   floraBufferRef = floraBuffer;
 
@@ -2895,7 +2910,7 @@ async function init() {
     telemetry.history = []; telemetry.latest = structuredClone(initialTelemetry); clearTelemetryPresentation();
     device.queue.writeBuffer(nodeBuffer, 0, eco.nodeBuf, 0, eco.activeNodes*48);
     device.queue.writeBuffer(nodeBuffer, eco.activeNodes*48*2, eco.templateBuf);
-    device.queue.writeBuffer(statsBuffer,0,new Uint32Array(41));
+    device.queue.writeBuffer(statsBuffer,0,new Uint32Array(46));
     const packed = new Uint8Array(MAX_CREATURES * 128);
     const genomes = new Uint8Array(eco.genomeBuf), brains = new Uint8Array(eco.brainBuf);
     for (let i=0;i<MAX_CREATURES;i++){
@@ -2957,7 +2972,7 @@ async function init() {
     document.getElementById('perf-line').textContent = `${eco.activeNodes.toLocaleString()} Nodes | ${Math.round(1000 / smoothDt)} FPS · ${state.deviceProfile} / ${state.targetHz} Hz`;
     document.getElementById('env-telemetry').textContent = `T_amb: ${state.ambientTemp.toFixed(0)}°C | g: ${state.gravityScale.toFixed(2)}G`;
 
-    const simBuf = new ArrayBuffer(720);
+    const simBuf = new ArrayBuffer(752);
     const u32 = new Uint32Array(simBuf), f32 = new Float32Array(simBuf);
     u32[0] = eco.activeNodes; u32[1] = eco.totalCreatures; u32[2] = state.renderMode; u32[3] = state.seed;
     u32[4] = state.simTick; f32[5] = state.kinBias; f32[6] = CELL_SIZE; f32[7] = NODE_RADIUS; f32[8] = state.blastPower;
@@ -2982,16 +2997,16 @@ async function init() {
     const eye = cameraEye();
     const lens=arenaViewLens(canvas.width/canvas.height);
     const viewProj = multiplyMat4(perspective(lens.fovy, lens.aspect, 0.1, 120.0), lookAt(eye, [state.camCenterX, cameraTargetY(), state.camCenterZ], [0, 1, 0]));
-    const camBuf = new ArrayBuffer(432);
+    const camBuf = new ArrayBuffer(432);const envNow=currentEnvironment();
     const cf32 = new Float32Array(camBuf), cu32 = new Uint32Array(camBuf);
     cf32.set(viewProj, 0);
     cf32[16] = eye[0]; cf32[17] = eye[1]; cf32[18] = eye[2]; cf32[19] = currentLight().delta;
-    cf32[20] = state.targetX; cf32[21] = currentLight().light; cf32[22] = state.targetZ; cf32[23] = state.inspectKind;
+    cf32[20] = envNow.eruption; cf32[21] = currentLight().light; cf32[22] = state.targetZ; cf32[23] = state.inspectKind;
     cu32[24] = state.renderMode; cu32[25] = eco.activeNodes; cu32[26] = state.simTick; cu32[27] = state.seed;
     cf32[28] = state.arenaRadius; cf32[29] = state.pillarCount; cf32[30] = state.pillarRadius; cf32[31] = state.smoothMinK;
-    cf32[32] = state.bowlSlope; cf32[33] = state.lavaRadius; cf32[34] = state.crusherSpeed; cf32[35] = state.surfaceGrip;
-    cf32[36] = state.waterLevel; cf32[37] = state.tidalAmp; cf32[38] = state.waterVisc; cf32[39] = state.airWind;
-    cf32[40] = state.ambientTemp; cf32[41] = state.gravityScale; cf32[42] = state.bendStiff; cu32[43] = state.arenaFamily;
+    cf32[32] = state.bowlSlope; cf32[33] = Math.max(state.lavaRadius,envNow.eruption*state.arenaRadius*.40); cf32[34] = state.crusherSpeed; cf32[35] = state.surfaceGrip;
+    cf32[36] = Math.min(3,Math.max(-1.8,state.waterLevel+envNow.water)); cf32[37] = state.tidalAmp; cf32[38] = state.waterVisc; cf32[39] = state.airWind;
+    cf32[40] = Math.min(65,Math.max(-25,state.ambientTemp+envNow.temperature)); cf32[41] = state.gravityScale; cf32[42] = state.bendStiff; cu32[43] = state.arenaFamily;
     packCraters(cf32,44);
     device.queue.writeBuffer(camParamBuffer, 0, camBuf);
 
@@ -3017,7 +3032,7 @@ async function init() {
     cpass.setPipeline(collectPipe);cpass.dispatchWorkgroups(256);
     cpass.end();
 
-    if (!readingStats && state.simTick % 15 === 0){encoder.copyBufferToBuffer(statsBuffer, 0, statsReadBuffer, 0, 164);encoder.copyBufferToBuffer(creatureBuffer,0,creatureReadBuffer,0,eco.totalCreatures*32);encoder.copyBufferToBuffer(nodeBuffer,0,nodeReadBuffer,0,eco.activeNodes*48);}
+    if (!readingStats && state.simTick % 15 === 0){encoder.copyBufferToBuffer(statsBuffer, 0, statsReadBuffer, 0, 184);encoder.copyBufferToBuffer(creatureBuffer,0,creatureReadBuffer,0,eco.totalCreatures*32);encoder.copyBufferToBuffer(nodeBuffer,0,nodeReadBuffer,0,eco.activeNodes*48);}
     }
 
     const rpass = encoder.beginRenderPass({
@@ -3075,6 +3090,7 @@ async function init() {
         telemetry.latest.fastMovingNodes = arr[23];
         const probe=new Float32Array(arr.buffer,arr.byteOffset,arr.length);telemetry.latest.terrainProbe={base:probe[24],surface:probe[25],minerals:probe[26],impactEnergyDebited:arr[27],craters:arr[28]};
         telemetry.latest.energy = { fauna: eFauna, flora: eFlora, carcass: eCarcass, total: totalE };
+        telemetry.latest.environmentalEffects={fallenCreatures:arr[41],exportedCreatureEnergy:arr[42],mineralFaunaDebited:arr[43],mineralFloraDebited:arr[44],eruptionMineralInput:arr[45]};
         telemetry.latest.aftermath={impactFloraDebited:arr[29],fireCells:arr[30],fireFloraDebited:arr[31],fireFaunaDebited:arr[32],soilMinerals:arr[33],structuralRemains:arr[34],remainsMineralsReturned:arr[35],olderCreatures:arr[36],scavengedSoftTissue:arr[37],structuralUnits:arr[38],softMineralsReturned:arr[39],scorchedCells:arr[40]};
         document.getElementById('aftermath-status').textContent='Fire '+arr[30]+' cells · soil minerals '+arr[33]+' · impact losses (flora/fauna) '+arr[29]+'/'+arr[27]+' · fire flora lost '+arr[31]+' · remains '+arr[34]+' · older '+arr[36];
         telemetry.latest.guilds = { herbivore: arr[15], carnivore: arr[16], scavenger: arr[17], omnivore: arr[18] };
