@@ -32,7 +32,8 @@ const css = [
   'body.observe-lite #lite-docks .lite-pad button{pointer-events:auto;display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:8px;background:rgba(35,61,77,.93);border:1px solid #87aabd;color:white;font:700 21px system-ui;touch-action:manipulation}',
   'body.observe-lite #lite-docks .lite-pad button:active{background:#52738a}',
   'body.observe-lite #lite-docks .lite-pad button:focus-visible,body.observe-lite #lite-hand:focus-visible{outline:3px solid #f3cf83;outline-offset:1px}',
-  'body.observe-lite #lite-side-label{position:absolute;bottom:calc(4px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);pointer-events:auto;display:flex;align-items:center;gap:5px;padding:4px 6px;background:rgba(15,30,43,.92);color:white;border-radius:8px;font:12px system-ui;white-space:nowrap}',
+  'body.observe-lite #lite-side-label{position:absolute;bottom:calc(4px + env(safe-area-inset-bottom));left:calc(5px + env(safe-area-inset-left));pointer-events:auto;display:flex;align-items:center;gap:5px;padding:4px 6px;background:rgba(15,30,43,.92);color:white;border-radius:8px;font:12px system-ui;white-space:nowrap}',
+  'body.observe-lite #lite-docks[data-hand="left"] #lite-side-label{left:auto;right:calc(5px + env(safe-area-inset-right))}',
   'body.observe-lite #lite-hand{min-height:44px;padding:0 4px;max-width:130px;color:white;background:#253f50;border:1px solid #87aabd;border-radius:6px;font:13px system-ui}',
   '@media(orientation:portrait){body.observe-lite #lite-docks .lite-pad{top:calc(66px + env(safe-area-inset-top));transform:none}}',
   '@media(max-width:375px){body.observe-lite #lite-day-phase{font-size:11px}body.observe-lite #lite-toolbar button,body.observe-lite #lite-toolbar a{padding:4px 5px;font-size:12px}}',
@@ -102,7 +103,7 @@ const behavior = [
   " let remembered='both';try{remembered=localStorage.getItem(storageKey)||'both';}catch{}",
   " const choose=v=>{const side=['both','left','right'].includes(v)?v:'both';panel.dataset.hand=side;hand.value=side;try{localStorage.setItem(storageKey,side);}catch{}};",
   ' choose(remembered);hand.addEventListener("change",()=>choose(hand.value));',
-  " toggle.addEventListener('click',()=>{const open=panel.hidden;panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'Close controls':'Controls';});",
+  " toggle.addEventListener('click',()=>{const open=panel.hidden;panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));toggle.textContent=open?'Hide':'Controls';toggle.setAttribute('aria-label',open?'Hide camera controls':'Show camera controls');});",
   " for(const btn of panel.querySelectorAll('[data-cam]'))btn.addEventListener('click',()=>document.getElementById('cam-'+btn.dataset.cam).click());",
   " const delta={left:[-36,0],right:[36,0],up:[0,-36],down:[0,36]};",
   " for(const btn of panel.querySelectorAll('[data-pan]'))btn.addEventListener('click',()=>{const d=delta[btn.dataset.pan];panView(d[0],d[1]);});",
@@ -124,7 +125,7 @@ await writeFile(path,shell);
 // Display-only illumination is packed in the shared camera uniform for BOTH
 // real backends. Solar irradiance, the thermal cycle, and WASM kernels are untouched.
 const lightingOld = 'cf32[21] = currentLight().light;';
-const lightingNew = "cf32[21] = Math.max(state.deviceProfile === 'observe-lite' ? 0.44 : 0, currentLight().light);";
+const lightingNew = "cf32[21] = Math.max(state.deviceProfile === 'observe-lite' ? 0.58 : 0, currentLight().light);";
 for(const filename of ['arena-host-contract.js','webgpu-backend.js']){
   const file=site+'/'+filename;
   const original=await readFile(file,'utf8');
@@ -138,7 +139,7 @@ const manifestFile='dist/release.json',manifest=JSON.parse(await readFile(manife
 assert.equal(manifest.arenaVersion,'0.1.0-rdte.19');
 Object.assign(manifest,{version:'0.2.0-rc.11',arenaVersion:'0.1.0-rdte.20',channel:'research-only',
   qualification:'mobile-daylight-navigation-evaluation-not-release',
-  notes:'R132 visible day/dusk/night/dawn simulated clock; camera-only minimum night light .44 in Observe-lite; collapsed responsive left/right and single-thumb controls. Same R122 model/WASM, unmodified biological time/irradiance, physical iPhone acceptance pending.'});
+  notes:'R132 visible day/dusk/night/dawn simulated clock; camera-only minimum night light .58 in Observe-lite; collapsed responsive left/right and single-thumb controls. Same R122 model/WASM, unmodified biological time/irradiance, physical iPhone acceptance pending.'});
 await writeFile(manifestFile,JSON.stringify(manifest,null,2)+'\n');
 const wasm=await readFile(site+'/compiled.wasm');
 assert.equal(createHash('sha256').update(wasm).digest('hex'),'6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4');
