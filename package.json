@@ -22,7 +22,8 @@
     "container:dev": "./scripts/container-npm.sh run dev",
     "verify:dist": "node scripts/verify-dist.mjs",
     "arena:smoke": "node scripts/arena-smoke.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:dual": "node scripts/build-arena-dual.mjs"
   },
   "dependencies": {
     "idb": "^8.0.0"
