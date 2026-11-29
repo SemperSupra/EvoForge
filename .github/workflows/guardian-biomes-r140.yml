@@ -26,6 +26,7 @@ jobs:
             '.github/workflows/guardian-biomes-r140.yml' \
             'experiments/guardian-biomes-r140/browser.mjs' \
             'experiments/guardian-biomes-r140/finalize.mjs' \
+            'experiments/guardian-biomes-r140/verify.mjs' \
             'experiments/arena-webgl-render-r117/renderer.js' \
             'experiments/ecosystem-meta-r124/generate-organisms.mjs' \
             'experiments/mobile-observe-r130/project.mjs' \
@@ -33,6 +34,7 @@ jobs:
             'src/runtime/arena-cpu-backend.js' | LC_ALL=C sort > /tmp/expected.txt
           cmp /tmp/actual.txt /tmp/expected.txt
           node --check experiments/guardian-biomes-r140/finalize.mjs
+          node --check experiments/guardian-biomes-r140/verify.mjs
           node --check experiments/guardian-biomes-r140/browser.mjs
           node --check src/runtime/arena-cpu-backend.js
           node --check experiments/arena-webgl-render-r117/renderer.js
@@ -54,6 +56,7 @@ jobs:
           node experiments/mobile-daylight-r132/project.mjs
           node experiments/mobile-localization-r135/project.mjs
           node experiments/guardian-biomes-r140/finalize.mjs
+          node experiments/guardian-biomes-r140/verify.mjs
           test "$(find dist -type f | wc -l)" -eq 32
           node --check dist/experiences/alife/webgpu-backend.js
           node --check dist/experiences/alife/arena-cpu-backend.js
