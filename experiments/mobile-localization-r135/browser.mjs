@@ -11,7 +11,7 @@ const lane=process.argv[2],native=lane==='metal',out='mobile-locale-r135-'+lane;
 assert.ok(['chromium','webkit','metal'].includes(lane));
 const locales=[
  {tag:'en',browser:'en-US',start:'Watch an ecosystem',watch:'Watch world',controls:'Controls',pause:'Pause',resume:'Resume',day:'Daylight',night:'Night',sim:'simulated time',ready:'Ready to watch',layout:'Control layout',both:'Two thumbs',left:'Left thumb',right:'Right thumb',stop:'Arena stopped'},
- {tag:'de',browser:'de-DE',start:'Ökosystem beobachten',watch:'Welt ansehen',controls:'Steuern',pause:'Pause',resume:'Weiter',day:'Tageslicht',night:'Nacht',sim:'simulierte Uhrzeit',ready:'Bereit zur Beobachtung',layout:'Anordnung',both:'Beide',left:'Links',right:'Rechts',stop:'Arena angehalten'},
+ {tag:'de',browser:'de-DE',start:'Ökosystem beobachten',watch:'Welt ansehen',controls:'Menü',pause:'Pause',resume:'Weiter',day:'Tag',night:'Nacht',sim:'simulierte Uhrzeit',ready:'Bereit zur Beobachtung',layout:'Anordnung',both:'Beide',left:'Links',right:'Rechts',stop:'Arena angehalten'},
  {tag:'th',browser:'th-TH',start:'ชมระบบนิเวศ',watch:'ชมโลก',controls:'ควบคุม',pause:'หยุด',resume:'ต่อ',day:'กลางวัน',night:'กลางคืน',sim:'เวลาในโลกจำลอง',ready:'พร้อมรับชม',layout:'รูปแบบ',both:'สองมือ',left:'มือซ้าย',right:'มือขวา',stop:'อารีนาหยุดทำงาน'}
 ];
 const contexts=[{width:390,height:844},{width:730,height:245}];
@@ -61,6 +61,8 @@ try{
     assert.equal(await page.locator('#lite-pause').textContent(),locale.pause);
     const daylight=await page.locator('#lite-day-phase').textContent();
     assert.ok(daylight.startsWith(locale.day),JSON.stringify({locale:locale.tag,daylight,status}));
+    const phaseWidth=await page.locator('#lite-day-phase').evaluate(e=>({client:e.clientWidth,scroll:e.scrollWidth,content:e.textContent}));
+    assert.ok(phaseWidth.scroll<=phaseWidth.client+1,'Daylight phase/time visibly clipped: '+JSON.stringify({locale:locale.tag,viewport,phaseWidth}));
     const accessibleClock=await page.locator('#lite-day-progress').getAttribute('aria-valuetext');
     assert.ok(accessibleClock.includes(locale.sim),accessibleClock);
     assert.equal(await page.locator('html').getAttribute('lang'),locale.tag);
@@ -94,6 +96,8 @@ try{
      await page.waitForFunction(n=>document.querySelector('#lite-day-phase')?.textContent?.startsWith(n),locale.night,{timeout:120000});
      const nocturnal=await page.evaluate(()=>({phase:window.__ARENA_RPC__.getWorldControls().effective.cycle.phase,solar:window.__ARENA_RPC__.getWorldControls().effective.cycle.irradiance}));
      assert.equal(nocturnal.solar,0,'Real solar input must remain zero at night');
+     const nightWidth=await page.locator('#lite-day-phase').evaluate(e=>({client:e.clientWidth,scroll:e.scrollWidth,content:e.textContent}));
+     assert.ok(nightWidth.scroll<=nightWidth.client+1,'Night phase/time visibly clipped: '+JSON.stringify({locale:locale.tag,viewport,nightWidth}));
      await page.screenshot({path:out+'/night-'+locale.tag+'.png'});
     }
     assert.deepEqual(row.errors,[]);
