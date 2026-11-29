@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EvoForge world-registry research pilot</title><style>body{font:16px system-ui;margin:16px;max-width:760px}button{min-height:44px;margin:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere}section{margin-block:16px}</style></head><body><h1>Composable world research pilot</h1><p>Prepare a compatible legacy-model configuration. No organisms are launched by this pilot. Scientific extensions are discoverable but cannot execute.</p><button id="check">Check local graphics prerequisites</button><p id="status" role="status">Not checked</p><section aria-label="Compatible worlds" id="choices"></section><section aria-label="Research worlds" id="research"></section><pre id="receipt"></pre><script type="module">
+import {createRegistry,projectWorlds} from './registry.mjs';
+let registry=null,capabilities={backend:null,verified:false,models:[],maxFields:0},prepared=null;
+const el=id=>document.getElementById(id);
+const common=['arena.v1','terrain.surface','medium.water-air','biology.legacy'];
+function project(){
+ el('choices').replaceChildren();el('research').replaceChildren();
+ for(const w of projectWorlds(capabilities,{research:true})){
+  if(w.admission.state==='eligible'){
+   const button=document.createElement('button');button.textContent='Prepare '+w.title;button.dataset.world=w.id;
+   button.onclick=async()=>{try{prepared=await registry.prepare(w.id);el('receipt').textContent=JSON.stringify(prepared,null,2);el('status').textContent='Prepared configuration only; no Arena launch.';}catch(e){el('status').textContent=e.message;}};el('choices').append(button);
+  }else{const p=document.createElement('p');p.textContent=w.title+' — '+w.admission.reason+' — '+w.notes;el('research').append(p);}
+ }
+}
+async function check(){
+ let gl=null;
+ try{
+  const canvas=document.createElement('canvas');canvas.width=1;canvas.height=1;gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true});
+  if(!gl||typeof Worker!=='function'||!WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0])))throw Error('Compatibility prerequisites unavailable');
+  gl.clearColor(1,0,1,1);gl.clear(gl.COLOR_BUFFER_BIT);const p=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,p);
+  if(gl.getError()!==gl.NO_ERROR||gl.isContextLost()||p.join(',')!=='255,0,255,255')throw Error('WebGL2 readback failed');
+  capabilities={backend:'cpu-wasm-webgl2',verified:true,models:common.slice(),maxFields:5};registry=createRegistry(capabilities);el('status').textContent='Compatibility prerequisites verified for configuration pilot.';
+ }catch(e){capabilities={backend:null,verified:false,models:[],maxFields:0};registry=null;el('status').textContent=e.message;}
+ finally{try{gl?.getExtension('WEBGL_lose_context')?.loseContext();}catch{}project();}
+}
+el('check').onclick=check;window.__WORLD_PILOT__=Object.freeze({getCatalog:opts=>projectWorlds(capabilities,opts),getPrepared:()=>structuredClone(prepared),prepare:id=>{if(!registry)throw Error('No admitted registry');return registry.prepare(id);}});project();
+</script></body></html>
