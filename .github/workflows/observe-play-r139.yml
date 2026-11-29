@@ -1,0 +1,49 @@
+name: R139 bounded Observe play CPU physics and lightning admission bakeoff
+on:
+  push:
+    branches: [rdte/observe-play-r139]
+  pull_request:
+    branches: [rdte/mobile-localization-r135]
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: github.repository == 'SemperSupra/EvoForge' && (github.ref_name == 'rdte/observe-play-r139' || github.head_ref == 'rdte/observe-play-r139')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Exact research-only public code allowlist; never alter published scene or kernel
+        run: |
+          set -euo pipefail
+          git diff --name-only bd32c15bbe6ef600384e391ccde418b5976ee89c HEAD | LC_ALL=C sort > /tmp/observed.txt
+          printf '%s\n' '.github/workflows/observe-play-r139.yml' 'experiments/observe-play-r139/water.mjs' 'experiments/observe-play-r139/policy.mjs' 'experiments/observe-play-r139/bakeoff.mjs' | LC_ALL=C sort > /tmp/expected.txt
+          cmp /tmp/observed.txt /tmp/expected.txt
+          node --check experiments/observe-play-r139/water.mjs
+          node --check experiments/observe-play-r139/policy.mjs
+          node --check experiments/observe-play-r139/bakeoff.mjs
+      - name: Real CPU reference run, replay/volume/shoreline/admission invariants
+        run: |
+          set -euo pipefail
+          mkdir -p r139-evidence
+          node experiments/observe-play-r139/bakeoff.mjs | tee r139-evidence/receipt.jsonl
+          test "$(grep -c '^R139_BAKEOFF ' r139-evidence/receipt.jsonl)" -eq 1
+          node -e "const fs=require('fs');const line=fs.readFileSync('r139-evidence/receipt.jsonl','utf8').split('R139_BAKEOFF ')[1];const obj=JSON.parse(line);if(!obj.pass||obj.water.scenarios.length!==3||obj.water.scenarios.some(x=>x.wetTransitions<=0||x.dryTransitions<=0))process.exit(1);console.log('ASSERTED_RECEIPT',obj.water.scenarios.length)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r139-cpu-reference-${{ matrix.os }}
+          path: r139-evidence/
+          if-no-files-found: error
+          retention-days: 30
