@@ -1,7 +1,7 @@
 // Serial compiled Arena worker. No WebGPU API or GL context is used here.
 import {entries} from './compiled-contract.js';
 let module=null,activeNodes=0,totalCreatures=0,epoch=-1,tick=0;
-const byteSizes=[720,7200*48*3,16384*4,7200*8,512*128,512*32,16384*4,16384*4*5,164];
+const byteSizes=[752,7200*48*3,16384*4,7200*8,512*128,512*32,16384*4,16384*4*5,184];
 const check=(ok,msg)=>{if(!ok)throw Error(msg);};
 const bytes=v=>v instanceof ArrayBuffer?new Uint8Array(v):new Uint8Array(v.buffer,v.byteOffset,v.byteLength);
 function put(id,data){const src=bytes(data),address=module._arena_buffer(id);check(module._arena_size(id)===byteSizes[id]&&src.length===byteSizes[id],'storage ABI '+id);module.HEAPU8.set(src,address);}
@@ -31,7 +31,7 @@ async function command(m){
  if(m.kind==='bloom'){const f=new Uint32Array(16384);f.fill(950);put(6,f);return snapshot();}
  if(m.kind==='step'){
   const u=new Uint32Array(m.params);
-  check(u.length===180&&u[0]===activeNodes&&u[1]===totalCreatures&&u[4]===tick+1,'invalid tick or uniform');
+  check(u.length===188&&u[0]===activeNodes&&u[1]===totalCreatures&&u[4]===tick+1,'invalid tick or uniform');
   put(0,m.params);
   const start=performance.now();
   for(const [entry,groups] of m.passes){
