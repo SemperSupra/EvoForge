@@ -7,8 +7,8 @@ await mkdir(out,{recursive:true});await mkdir(site,{recursive:true});
 const html=await readFile('public/experiences/alife/index.html','utf8');
 const extract=name=>{const prefix='const WGSL_'+name+' = /* wgsl */'+String.fromCharCode(96);assert.equal(html.split(prefix).length,2);const a=html.indexOf(prefix)+prefix.length;return html.slice(a,html.indexOf(String.fromCharCode(96)+';',a));};
 const original=extract('COMPUTE').replace('$'+'{WGSL_CRATERS}',extract('CRATERS'));
-assert.equal(sha(original),'be42c39d196c4dc3b7f12f974212852399be6c81aeff078cb46051405e3a41ce','review changed compute shader before lowering');
-const metadata={schema:1,uniformBytes:720,model:'canonical ALife compute kernels'};
+assert.equal(sha(original),'f671fb5a3926fc5e12ff993935d02d5ac7cd63e1893aafad1fc3f129147744bb','review changed compute shader before lowering');
+const metadata={schema:1,uniformBytes:752,model:'canonical ALife compute kernels'};
 let s=original.replace(/\/\/[^\n]*/g,'').replace(/\/\*[\s\S]*?\*\//g,'');
 const entries=[...s.matchAll(/@compute\s+@workgroup_size\((\d+)\)\s*fn\s+(\w+)/g)].map(m=>({size:Number(m[1]),entry:m[2]}));
 assert.equal(entries.length,12);assert.ok(entries.every(x=>[1,64].includes(x.size)));
@@ -24,7 +24,7 @@ function type(t){
 }
 const param=t=>{const m=t.match(/^(\w+)\s*:\s*(.+)$/);assert.ok(m,'typed declaration '+t);return type(m[2])+' '+m[1];};
 s=s.replace(/\bstruct\s+(\w+)\s*\{([^}]+)\};/g,(_,name,body)=>'struct '+name+' {\n'+split(body).map(x=>'  '+param(x)+';').join('\n')+'\n};');
-const sizes={nodes:'7200*3',headPtrs:'16384',nextPtrs:'7200*2',genomes:'512',creatures:'512',floraGrid:'16384',scentGrid:'16384*5',stats:'41'};
+const sizes={nodes:'7200*3',headPtrs:'16384',nextPtrs:'7200*2',genomes:'512',creatures:'512',floraGrid:'16384',scentGrid:'16384*5',stats:'46'};
 const bindings=[];
 s=s.replace(/@group\(0\)\s+@binding\((\d+)\)\s+var<(uniform|storage,\s*read_write)>\s+(\w+)\s*:\s*([^;]+);/g,(_,id,access,name,t)=>{
  bindings.push({id:Number(id),name});
@@ -46,7 +46,7 @@ s=s.replace(/(?<![\w.])(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?(?![\w.])|(?<![\w.])\d
 assert.ok(!/\b(?:fn|let|var)\b|@group|@compute|vec[234]<|atomic<|array<[^>]+>\(/.test(s.replace(/std::array/g,'std_array')),'unlowered syntax');
 const shim="#define GLM_FORCE_SWIZZLE\n#include <glm/glm.hpp>\n#include <array>\n#include <cstdint>\n#include <cstddef>\n#include <cmath>\n#include <cstring>\n#include <limits>\nusing u32=uint32_t;using i32=int32_t;using f32=float;\nusing glm::vec2;using glm::vec3;using glm::vec4;using glm::ivec2;using glm::ivec3;using glm::ivec4;using glm::uvec2;using glm::uvec3;using glm::uvec4;\nusing glm::min;using glm::max;using glm::clamp;using glm::mix;using glm::smoothstep;using glm::dot;using glm::length;using glm::normalize;using glm::floor;using glm::round;using glm::sin;using glm::cos;using glm::abs;using glm::exp;using glm::sqrt;using glm::tanh;using std::atan2;\ntemplate<class T>T select(T a,T b,bool choose){return choose?b:a;}\ninline bool all(bool x){return x;}\ntemplate<class T>u32 to_u32(T x){if constexpr(std::numeric_limits<T>::is_integer)return static_cast<u32>(x);else{if(std::isnan(x)||x<=0)return 0;if(static_cast<double>(x)>=4294967295.)return 0xffffffffu;return static_cast<u32>(x);}}\ntemplate<class T>i32 to_i32(T x){if constexpr(std::numeric_limits<T>::is_integer)return static_cast<i32>(x);else{if(std::isnan(x))return 0;if(static_cast<double>(x)>=2147483647.)return 2147483647;if(static_cast<double>(x)<=-2147483648.)return (-2147483647-1);return static_cast<i32>(x);}}\ntemplate<class T,class U>T bitcast(U x){static_assert(sizeof(T)==sizeof(U));T r;std::memcpy(&r,&x,sizeof(T));return r;}\ninline u32 atomicLoad(const u32* p){return *p;}\ninline void atomicStore(u32* p,u32 v){*p=v;}\ninline u32 atomicAdd(u32* p,u32 v){const u32 old=*p;*p+=v;return old;}\ninline u32 atomicExchange(u32* p,u32 v){const u32 old=*p;*p=v;return old;}\nstruct CAS{u32 old_value;bool exchanged;};\ninline CAS atomicCompareExchangeWeak(u32* p,u32 cmp,u32 v){const u32 old=*p;const bool ok=old==cmp;if(ok)*p=v;return {old,ok};}\n";
 const tail=[
- 'static_assert(sizeof(SimParams)==720 && offsetof(SimParams,spTuning)==160 && offsetof(SimParams,craters)==256 && offsetof(SimParams,impacts)==512 && offsetof(SimParams,spawnAnchors)==576 && offsetof(SimParams,designator)==672 && offsetof(SimParams,designatorScope)==688 && offsetof(SimParams,dayCycle)==704);',
+ 'static_assert(sizeof(SimParams)==752 && offsetof(SimParams,spTuning)==160 && offsetof(SimParams,craters)==256 && offsetof(SimParams,impacts)==512 && offsetof(SimParams,spawnAnchors)==576 && offsetof(SimParams,designator)==672 && offsetof(SimParams,designatorScope)==688 && offsetof(SimParams,dayCycle)==704 && offsetof(SimParams,boundaryClimate)==720 && offsetof(SimParams,weatherForce)==736);',
  'static_assert(sizeof(Node)==48 && offsetof(Node,nodeMeta)==32);',
  'static_assert(sizeof(CreatureGenome)==128 && offsetof(CreatureGenome,brain)==64);',
  'static_assert(sizeof(CreatureState)==32 && sizeof(CraterRecord)==32);',
@@ -58,5 +58,5 @@ const tail=[
 const cpp=shim+s+'\n'+tail;
 await writeFile(out+'/arena.generated.cpp',cpp);
 await writeFile(site+'/compiled-contract.js','export const entries='+JSON.stringify(entries)+';\nexport const compiledMetadata='+JSON.stringify({...metadata,sourceShaderSHA256:sha(original),generatedCppSHA256:sha(cpp),semantics:'serial workgroup order, no spurious compare exchange failure; no claim of bit-exact parallel GPU replay'})+';\n');
-await writeFile(out+'/compiler-input.json',JSON.stringify({sourceShaderSHA256:sha(original),generatedCppSHA256:sha(cpp),entries,bindings,uniformLayout:{bytes:720,craters:256,impacts:512,spawnAnchors:576,designator:672,designatorScope:688,dayCycle:704,scope:'R119 extended R116 layout'}},null,2));
+await writeFile(out+'/compiler-input.json',JSON.stringify({sourceShaderSHA256:sha(original),generatedCppSHA256:sha(cpp),entries,bindings,uniformLayout:{bytes:752,craters:256,impacts:512,spawnAnchors:576,designator:672,designatorScope:688,dayCycle:704,boundaryClimate:720,weatherForce:736,scope:'R122 extended R119 layout'}},null,2));
 console.log('COMPILED_LOWERING '+JSON.stringify({sourceShaderSHA256:sha(original),generatedCppSHA256:sha(cpp),entries,bindings}));
