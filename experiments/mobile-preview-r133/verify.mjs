@@ -33,7 +33,12 @@ assert.ok(shell.includes("if (false && 'serviceWorker' in navigator && isSecureC
 assert.ok(shell.includes('ResizeObserver loop completed with undelivered notifications.')&&shell.includes('getRuntimeWarnings')&&shell.includes("const mode = !observeLite")&&shell.includes('id="lite-toolbar"'));
 assert.ok(shell.includes('id="lite-cycle"')&&shell.includes('id="lite-day-progress"')&&shell.includes('id="lite-docks"')&&shell.includes("toggle.textContent=open?'Hide':'Controls'")&&shell.includes('body.observe-lite #lite-docks #lite-pad-solo{grid-template-columns:repeat(3,44px)'))
 assert.ok(!shell.includes('const WGSL_COMPUTE')&&shell.includes("import('./webgpu-backend.js')")&&shell.includes("import('./arena-cpu-backend.js')"));
-const cameraFloor="cf32[21] = Math.max(state.deviceProfile === 'observe-lite' ? 0.58 : 0, currentLight().light);";\nfor(const cameraFile of ['experiences/alife/webgpu-backend.js','experiences/alife/arena-host-contract.js']){\n const camera=await read(cameraFile);assert.ok(camera.includes(cameraFloor),'Camera-only readable night on '+cameraFile);\n assert.ok(!camera.includes('cf32[21] = currentLight().light;'),'Old camera light floor on '+cameraFile);\n}\nconst wasm=await readFile(join(root,'experiences/alife/compiled.wasm'));assert.ok(WebAssembly.validate(wasm));
+const cameraFloor="cf32[21] = Math.max(state.deviceProfile === 'observe-lite' ? 0.58 : 0, currentLight().light);";
+for(const cameraFile of ['experiences/alife/webgpu-backend.js','experiences/alife/arena-host-contract.js']){
+ const camera=await read(cameraFile);assert.ok(camera.includes(cameraFloor),'Camera-only readable night on '+cameraFile);
+ assert.ok(!camera.includes('cf32[21] = currentLight().light;'),'Old camera light floor on '+cameraFile);
+}
+const wasm=await readFile(join(root,'experiences/alife/compiled.wasm'));assert.ok(WebAssembly.validate(wasm));
 assert.equal(sha(wasm),'6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4');
 const registry=await read('experiences/alife/organisms/registry.js');assert.equal((registry.match(/=>import\("\.\//g)||[]).length,8);
 for(const [path,digest] of manifest.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0))console.log(digest+'  ./'+path);
