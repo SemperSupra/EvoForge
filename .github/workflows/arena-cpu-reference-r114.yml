@@ -31,11 +31,11 @@ jobs:
           dir=cpu-reference-evidence/site/vendor
           mkdir -p "$dir"
           tmp=$(mktemp -d)
-          npm view wgsl_reflect@1.5.0 version license dist.integrity --json > cpu-reference-evidence/vendor-metadata.json
-          npm pack wgsl_reflect@1.5.0 --ignore-scripts --pack-destination "$tmp" --json > cpu-reference-evidence/vendor-pack.json
-          tar -xOf "$tmp/wgsl_reflect-1.5.0.tgz" package/wgsl_reflect.module.js > "$dir/wgsl_reflect.module.js"
-          tar -xOf "$tmp/wgsl_reflect-1.5.0.tgz" package/LICENSE.md > "$dir/LICENSE.md"
-          node --input-type=module -e 'import fs from "node:fs";import crypto from "node:crypto";import assert from "node:assert/strict";const m=JSON.parse(fs.readFileSync("cpu-reference-evidence/vendor-metadata.json"));assert.equal(m.version,"1.5.0");assert.equal(m.license,"MIT");assert.equal("sha512-"+crypto.createHash("sha512").update(fs.readFileSync(process.argv[1])).digest("base64"),m["dist.integrity"]??m.dist.integrity);' "$tmp/wgsl_reflect-1.5.0.tgz"
+          npm view wgsl_reflect@1.6.0 version license dist.integrity --json > cpu-reference-evidence/vendor-metadata.json
+          npm pack wgsl_reflect@1.6.0 --ignore-scripts --pack-destination "$tmp" --json > cpu-reference-evidence/vendor-pack.json
+          tar -xOf "$tmp/wgsl_reflect-1.6.0.tgz" package/wgsl_reflect.module.js > "$dir/wgsl_reflect.module.js"
+          tar -xOf "$tmp/wgsl_reflect-1.6.0.tgz" package/LICENSE.md > "$dir/LICENSE.md"
+          node --input-type=module -e 'import fs from "node:fs";import crypto from "node:crypto";import assert from "node:assert/strict";const m=JSON.parse(fs.readFileSync("cpu-reference-evidence/vendor-metadata.json"));assert.equal(m.version,"1.6.0");assert.equal(m.license,"MIT");assert.equal("sha512-"+crypto.createHash("sha512").update(fs.readFileSync(process.argv[1])).digest("base64"),m["dist.integrity"]??m.dist.integrity);' "$tmp/wgsl_reflect-1.6.0.tgz"
           rm -rf "$tmp"
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps ${{ matrix.browser }}
