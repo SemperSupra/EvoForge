@@ -1,6 +1,6 @@
 import "./ui/styles.css";
 import { EXPERIENCES, resolveExperience } from "./experiences";
-import { admission, observeBaseRuntime } from "./runtime/admission";
+import { admission, observeBaseRuntime, selectBackend } from "./runtime/admission";
 import { mountLauncher } from "./ui/launcher";
 import { installChrome } from "./ui/chrome.mjs";
 
@@ -25,8 +25,9 @@ async function main() {
       back.href = "./"; back.textContent = "All EvoForge experiences";
       nav.append(back); root.append(nav); installChrome(nav);
     }
-    const candidate=admission(EXPERIENCES[0].backends[0],observeBaseRuntime());
-    if(candidate.state!=="eligible"){
+    const runtime=observeBaseRuntime(),backend=selectBackend(EXPERIENCES[0].backends,runtime);
+    const candidate=admission(EXPERIENCES[0].backends[0],runtime);
+    if(backend!=="cpu-canvas2d"){
       const message=document.createElement("p");message.setAttribute("role","status");message.textContent="This demo cannot start: "+candidate.reason;root.append(message);return;
     }
     const { App } = await import("./ui/app");
