@@ -43,7 +43,15 @@ export function mountLauncher(root:HTMLElement){
  let runtime=observeBaseRuntime(),checking=false,pending:Promise<RuntimeReceipt>|null=null;
  const backends=(d:Demo):readonly BackendId[]=>d.id==="arena"?EXPERIENCES[1].backends:EXPERIENCES[0].backends;
  const backend=(d:Demo):BackendId=>backends(d)[0];
- const liveActions=(d:Demo)=>projectActions(backends(d),d.actions,runtime);
+ const compactObserve=()=>DUAL_BACKEND_BUILD&&(navigator.maxTouchPoints>0||(window.matchMedia?.("(pointer: coarse)")?.matches??false)||/iPhone|iPad|iPod/.test(navigator.userAgent))&&Math.min(window.innerWidth,window.innerHeight)<640;
+ const liveActions=(d:Demo)=>{
+   if(d.id==="arena"&&compactObserve()){
+     // Opening the small scene picker is not simulation admission. The picker
+     // validates graphics on the user's Watch action before loading any engine.
+     return [{label:"Watch worlds",href:"./experiences/alife/index.html?mode=observe&profile=observe-lite"}];
+   }
+   return projectActions(backends(d),d.actions,runtime);
+ };
  const compatibility=node("p","launcher-compatibility");compatibility.setAttribute("role","status");
  const check=node("button","launcher-graphics-check","Check graphics support");check.type="button";
  toolbar.append(check,compatibility);
