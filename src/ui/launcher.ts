@@ -1,5 +1,5 @@
 import { EXPERIENCES } from "../experiences";
-import { admission, observeBaseRuntime, observeGraphics, projectActions, type BackendId } from "../runtime/admission";
+import { admission, observeBaseRuntime, observeGraphics, projectActions, selectBackend, type BackendId, type RuntimeReceipt } from "../runtime/admission";
 import { RESEARCH_ARTICLES, RESEARCH_SOURCES } from "./research-encyclopedia";
 import { DEMO_LIMITATIONS } from "./research-limitations";
 import { mountTeachingModel } from "./research-visuals";
@@ -40,19 +40,29 @@ export function mountLauncher(root:HTMLElement){
  const categoryButtons=new Map<Category,HTMLButtonElement>();
  for(const [id,name] of CATEGORIES){const b=node("button",undefined,name);b.type="button";b.setAttribute("aria-pressed",String(id===category));b.onclick=()=>{category=id;refresh();};nav.append(b);categoryButtons.set(id,b);}
  const cardButtons=new Map<string,HTMLButtonElement>();
- let runtime=observeBaseRuntime(),checking=false;
- const backend=(d:Demo):BackendId=>d.id==="arena"?EXPERIENCES[1].backends[0]:EXPERIENCES[0].backends[0];
- const liveActions=(d:Demo)=>projectActions(backend(d),d.actions,runtime);
+ let runtime=observeBaseRuntime(),checking=false,pending:Promise<RuntimeReceipt>|null=null;
+ const backends=(d:Demo):readonly BackendId[]=>d.id==="arena"?EXPERIENCES[1].backends:EXPERIENCES[0].backends;
+ const backend=(d:Demo):BackendId=>backends(d)[0];
+ const liveActions=(d:Demo)=>projectActions(backends(d),d.actions,runtime);
  const compatibility=node("p","launcher-compatibility");compatibility.setAttribute("role","status");
  const check=node("button","launcher-graphics-check","Check graphics support");check.type="button";
  toolbar.append(check,compatibility);
  function updateRuntimeStatus(){check.disabled=checking;compatibility.textContent="CPU: "+runtime.cpu.state+" · WebGPU: "+(checking?"checking":runtime.webgpu.state)+" · WebGL2: "+runtime.webgl2.state+". "+(checking?"Checking graphics support…":runtime.webgpu.reason)+(runtime.webgl2.state==="eligible"?" WebGL2 ALife backend not implemented.":"");}
  function fillActions(group:HTMLElement,d:Demo){group.replaceChildren();for(const a of liveActions(d))group.append(actionLink(a));if(!liveActions(d).length){const reason=checking&&d.id==="arena"?"Checking graphics support…":admission(backend(d),runtime).reason;group.append(node("p","launcher-compatibility",reason));}}
  function actionGroup(d:Demo){const group=node("div","launcher-actions");group.dataset.runtimeDemo=d.id;fillActions(group,d);return group;}
- function reconcileActions(){for(const group of root.querySelectorAll<HTMLElement>("[data-runtime-demo]")){const d=DEMOS.find(x=>x.id===group.dataset.runtimeDemo);if(d)fillActions(group,d);}updateRuntimeStatus();updateDetail(filterDemos(category,search.value));}
- async function checkGraphics(){if(checking)return structuredClone(runtime);checking=true;reconcileActions();try{runtime=await observeGraphics(runtime);}finally{checking=false;reconcileActions();}return structuredClone(runtime);}
+ function reconcileActions(){for(const group of root.querySelectorAll<HTMLElement>('[data-runtime-demo="arena"]')){const d=DEMOS.find(x=>x.id===group.dataset.runtimeDemo);if(d)fillActions(group,d);}updateRuntimeStatus();updateDetail(filterDemos(category,search.value));}
+ function checkGraphics():Promise<RuntimeReceipt>{
+  if(pending)return pending.then(r=>structuredClone(r));
+  checking=true;
+  runtime={...runtime,webgpu:{...runtime.webgpu,state:"checking",reason:"Checking graphics support…",attempts:[]},webgl2:{state:"checking",reason:"Checking WebGL2…"}};
+  reconcileActions();
+  pending=observeGraphics(runtime).then(r=>{runtime=r;return r;},error=>{
+   const reason=String(error).slice(0,256);runtime={...runtime,webgpu:{...runtime.webgpu,state:"unavailable",reason},webgl2:{state:"unavailable",reason}};return runtime;
+  }).finally(()=>{pending=null;checking=false;reconcileActions();});
+  return pending.then(r=>structuredClone(r));
+ }
  check.onclick=()=>{void checkGraphics();};
- Object.assign(window,{__EVOFORGE_RUNTIME__:Object.freeze({getCapabilities:()=>structuredClone(runtime),checkGraphics,getDemos:()=>DEMOS.map(d=>({id:d.id,backend:backend(d),admission:admission(backend(d),runtime),actions:structuredClone(liveActions(d))}))})});
+ Object.assign(window,{__EVOFORGE_RUNTIME__:Object.freeze({getCapabilities:()=>structuredClone(runtime),checkGraphics,getDemos:()=>DEMOS.map(d=>({id:d.id,backends:backends(d),selectedBackend:selectBackend(backends(d),runtime),admission:admission(backend(d),runtime),actions:structuredClone(liveActions(d))}))})});
  const research=node("section","launcher-research");research.hidden=true;research.setAttribute("aria-label","Research encyclopedia");
  let previousFocus:HTMLElement|null=null;
  let stopTeaching:(()=>void)|undefined;
