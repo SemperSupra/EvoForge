@@ -8,11 +8,11 @@ const model=new Function('structuredClone',html.slice(begin,end)+'\nreturn world
 const env={arenaRadius:9.5,lavaRadius:1.1,pillarCount:0,pillarRadius:.9,arenaFamily:0,tick:100,paused:false,roster:[{slot:12,birthTick:4}]};
 describe('shared Arena world control model',()=>{
  it('keeps existing ecology as the default and appends the exact uniform ABI',()=>{
-  const c=model.create(),f=new Float32Array(180),u=new Uint32Array(f.buffer);f.fill(123,0,144);
+  const c=model.create(),f=new Float32Array(188),u=new Uint32Array(f.buffer);f.fill(123,0,144);
   model.pack(c,env,f,u);
   expect(Array.from(f.slice(0,144))).toEqual(Array(144).fill(123));
   expect(Array.from(u.slice(172,176))).toEqual([1,0,0,0]);
-  expect(Array.from(f.slice(176))).toEqual([1,0,0,1]);
+  expect(Array.from(f.slice(176,180))).toEqual([1,0,0,1]);
   expect(model.effective(c,env).spawns.every((s:{active:boolean})=>!s.active)).toBe(true);
  });
  it('toggles and relocates each anchor, rejects an invalid footprint atomically',()=>{
@@ -27,7 +27,7 @@ describe('shared Arena world control model',()=>{
  });
  it('supports all, species and individual scopes; separates attraction and heating',()=>{
   let c=model.apply(model.create(),{laser:{scope:'individual',slot:12,birthTick:4,x:3,z:0,strength:.8,power:1,armed:false}},env);
-  const f=new Float32Array(180),u=new Uint32Array(f.buffer);
+  const f=new Float32Array(188),u=new Uint32Array(f.buffer);
   model.pack(c,env,f,u);expect(Array.from(u.slice(172,176))).toEqual([3,12,4,1]);expect(f[171]).toBe(0);
   expect(()=>model.apply(c,{laser:{birthTick:5}},env)).toThrow(/incarnation/);
   expect(()=>model.apply(c,{laser:{armed:true}},{...env,paused:true})).toThrow(/Resume/);
