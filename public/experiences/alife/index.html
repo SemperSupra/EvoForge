@@ -219,6 +219,19 @@
 <label>Temperature amplitude (°C) <input id="day-amplitude" type="number" min="0" max="15" step=".5" value="4.5"></label>
 <button id="day-apply">Apply cycle settings</button><output id="day-clock">Legacy environment</output>
 <p id="world-control-status" role="status">Configure an intervention or clock.</p></details>
+<details id="environment-panel"><summary>Weather, volcano and world boundary</summary>
+<p>Normalized environmental research model. Events ramp in and out on the simulation clock, not a calibrated weather forecast.</p>
+<label><input id="edge-open" type="checkbox"> Open outer cliff (creatures can fall off)</label>
+<label>Mineral excess toxicity <input id="mineral-toxicity" type="range" min="0" max="1" step=".05" value="0"></label>
+<label>Weather <select id="weather-kind"><option value="clear">Clear</option><option value="rain">Rain</option><option value="storm">Thunderstorm</option><option value="flood">Flood</option><option value="drought">Drought</option><option value="heatwave">Heatwave</option><option value="blizzard">Blizzard conditions</option><option value="cyclone">Cyclone</option><option value="tornado">Tornado</option></select></label>
+<label>Intensity <input id="weather-strength" type="range" min="0" max="1" step=".05" value="1"></label>
+<label>Wind heading (degrees) <input id="weather-heading" type="number" min="0" max="360" value="0"></label>
+<label>Duration (ticks) <input id="weather-duration" type="number" min="120" max="216000" value="1200"></label>
+<div class="btn-row"><button id="weather-apply">Apply weather</button><button id="weather-clear">Clear weather</button></div>
+<label>Eruption intensity <input id="eruption-strength" type="range" min="0" max="1" step=".05" value="1"></label>
+<label>Eruption duration (ticks) <input id="eruption-duration" type="number" min="120" max="216000" value="600"></label>
+<div class="btn-row"><button id="eruption-start">Start eruption</button><button id="eruption-stop">End eruption</button></div>
+<output id="environment-status">Closed edge · clear weather</output></details>
       </div>
   </div>
   </div>
@@ -558,8 +571,27 @@ const worldControlModel=(()=>{
   for(let k=0;k<count;k++){const a=2*Math.PI*k/count,R=env.arenaRadius*.52;if(Math.hypot(s.x-Math.cos(a)*R,s.z-Math.sin(a)*R)<footprint+env.pillarRadius)return false;}
   return true;
  }
+// Normalized forcing reference, not a calibrated atmospheric or magma solver.
+ const weatherPresets=Object.freeze({
+  clear:[0,0,0,0,0,0],rain:[.7,.2,.65,-2,.35,0],storm:[1,1,.85,-4,.65,.15],
+  flood:[1,.45,.75,-2,1.3,0],drought:[0,.35,0,5,-.8,0],heatwave:[0,.2,.05,12,-.35,0],
+  blizzard:[.6,.85,.8,-18,.1,.2],cyclone:[1,1,.85,-3,1,.6],tornado:[.3,1,.6,-3,.15,1]
+ });
+ function createEnvironment(){return {edge:'closed',toxicity:0,weather:{kind:'clear',strength:0,heading:0,startTick:0,durationTicks:1200},eruption:{strength:0,startTick:0,durationTicks:600}};}
+ function envelope(event,tick){const age=tick-event.startTick;if(age<0||age>=event.durationTicks||event.strength===0)return 0;const ramp=Math.min(60,event.durationTicks/4);return event.strength*Math.min(1,(age+1)/ramp,(event.durationTicks-age)/ramp);}
+ function environmentAt(e,tick){
+  const w=e.weather,p=weatherPresets[w.kind],g=envelope(w,tick),v=envelope(e.eruption,tick);
+  return {edge:e.edge,toxicity:e.toxicity,kind:g>0?w.kind:'clear',rain:p[0]*g,cloud:Math.min(.95,p[2]*g+.35*v),windX:Math.cos(w.heading*Math.PI/180)*p[1]*g,windZ:Math.sin(w.heading*Math.PI/180)*p[1]*g,vortex:p[5]*g,temperature:p[3]*g,water:p[4]*g,eruption:v};
+ }
+ function environmentPatch(e,q,env){
+  keys(q,['edge','toxicity','weather','eruption']);
+  if(q.edge!==undefined){if(!['closed','open'].includes(q.edge))throw RangeError('Invalid edge topology');e.edge=q.edge;}
+  if(q.toxicity!==undefined)e.toxicity=finite(q.toxicity,0,1,'mineral toxicity');
+  if(q.weather){const v=q.weather;keys(v,['kind','strength','heading','durationTicks']);if(v.kind!==undefined){if(!Object.hasOwn(weatherPresets,v.kind))throw RangeError('Unknown weather');e.weather.kind=v.kind;}if(v.strength!==undefined)e.weather.strength=finite(v.strength,0,1,'weather strength');if(v.heading!==undefined)e.weather.heading=finite(v.heading,0,360,'heading');if(v.durationTicks!==undefined)e.weather.durationTicks=integer(v.durationTicks,120,216000,'weather duration');e.weather.startTick=env.tick;}
+  if(q.eruption){const v=q.eruption;keys(v,['strength','durationTicks']);if(v.strength!==undefined)e.eruption.strength=finite(v.strength,0,1,'eruption strength');if(v.durationTicks!==undefined)e.eruption.durationTicks=integer(v.durationTicks,120,216000,'eruption duration');e.eruption.startTick=env.tick;}
+ }
  function create(){
-  return {revision:0,spawns:Array.from({length:6},(_,i)=>({species:i,enabled:false,x:Math.cos(i*Math.PI/3)*3,z:Math.sin(i*Math.PI/3)*3,spread:.35})),
+  return {revision:0,environment:createEnvironment(),spawns:Array.from({length:6},(_,i)=>({species:i,enabled:false,x:Math.cos(i*Math.PI/3)*3,z:Math.sin(i*Math.PI/3)*3,spread:.35})),
    laser:{scope:'legacy',species:0,slot:0,birthTick:0,x:0,z:0,strength:.55,power:0,armed:false},
    cycle:{enabled:false,frozen:false,periodTicks:1800,phase:.5,anchorTick:0,amplitude:4.5}};
  }
@@ -570,7 +602,7 @@ const worldControlModel=(()=>{
   return {enabled:true,phase,irradiance:Math.max(0,elevation),light:.19+.81*clamp((elevation+.12)/1.12,0,1),delta:c.amplitude*Math.cos(2*Math.PI*(phase-.60))};
  }
  function apply(previous,patch,env){
-  keys(patch,['expectedRevision','spawn','laser','cycle']);
+  keys(patch,['expectedRevision','spawn','laser','cycle','environment']);
   if(patch.expectedRevision!==undefined&&patch.expectedRevision!==previous.revision)throw Error('Stale world-control revision');
   const next=structuredClone(previous);
   if(patch.spawn){
@@ -604,27 +636,31 @@ const worldControlModel=(()=>{
    if(q.periodTicks!==undefined)c.periodTicks=integer(q.periodTicks,120,216000,'day length');
    if(q.amplitude!==undefined)c.amplitude=finite(q.amplitude,0,15,'thermal amplitude');
   }
+  if(patch.environment)environmentPatch(next.environment,patch.environment,env);
   if(JSON.stringify(next)!==JSON.stringify(previous))next.revision=previous.revision+1;
   return next;
  }
  function effective(c,env){
   const l=c.laser,valid=l.scope==='legacy'||(l.scope!=='off'&&fits(env,l.x,l.z,.75));
-  return {spawns:c.spawns.map(s=>({...s,active:s.enabled&&spawnFits(env,s)})),laser:{...l,active:valid,heating:valid&&l.scope!=='legacy'&&l.armed&&!env.paused?l.power:0},cycle:light(c.cycle,env.tick)};
+  return {spawns:c.spawns.map(s=>({...s,active:s.enabled&&spawnFits(env,s)})),laser:{...l,active:valid,heating:valid&&l.scope!=='legacy'&&l.armed&&!env.paused?l.power:0},cycle:light(c.cycle,env.tick),environment:environmentAt(c.environment,env.tick)};
  }
  function pack(c,env,out,u){
   const e=effective(c,env);
   for(let i=0;i<6;i++){const s=e.spawns[i];out.set([s.x,s.z,s.spread,s.active?1:0],144+i*4);}
   const l=e.laser;out.set([l.x,l.z,l.strength,l.heating],168);
   u.set([l.active?({legacy:1,all:1,species:2,individual:3}[l.scope]||0):0,l.scope==='species'?l.species:l.slot,l.birthTick,l.scope==='legacy'?0:1],172);
-  const d=e.cycle;out.set([d.irradiance,d.delta,d.enabled?1:0,d.light],176);
+  const d=e.cycle,v=e.environment;out.set([d.irradiance*(1-v.cloud),d.delta,d.enabled?1:0,d.light*(1-.55*v.cloud)],176);
+  out.set([v.edge==='open'?1:0,v.eruption,v.rain,v.toxicity],180);out.set([v.windX,v.windZ,v.vortex,0],184);
+  if(v.water!==0)out[28]=clamp(out[28]+v.water,-1.8,3);if(v.temperature!==0)out[32]=clamp(out[32]+v.temperature,-25,65);if(v.eruption>0)out[25]=Math.max(out[25],v.eruption*env.arenaRadius*.40);
  }
- return {create,apply,effective,light,pack,spawnFits,fits};
+ return {create,apply,effective,light,pack,spawnFits,fits,environmentAt};
 })();
 let worldControls=worldControlModel.create(),creatureRoster=[];
 function controlEnv(){return {...state,tick:state.simTick,paused,roster:creatureRoster};}
 function controlSnapshot(){return {schema:1,settings:structuredClone(worldControls),effective:worldControlModel.effective(worldControls,controlEnv()),roster:structuredClone(creatureRoster)};}
 function packWorldControls(f,u){worldControlModel.pack(worldControls,controlEnv(),f,u);}
-function currentLight(){return worldControlModel.light(worldControls.cycle,state.simTick);}
+function currentEnvironment(){return worldControlModel.environmentAt(worldControls.environment,state.simTick);}
+function currentLight(){const d=worldControlModel.light(worldControls.cycle,state.simTick),e=currentEnvironment();return {...d,irradiance:d.irradiance*(1-e.cloud),light:d.light*(1-.55*e.cloud)};}
 function stopThermal(){if(worldControls.laser.armed){worldControls={...worldControls,revision:worldControls.revision+1,laser:{...worldControls.laser,armed:false}};viewDirty=true;syncWorldTools();}}
 function setWorldControls(patch){assertPlay();if(stopped||!['running','paused'].includes(experience.phase))throw Error('Arena not ready');worldControls=worldControlModel.apply(worldControls,patch,controlEnv());viewDirty=true;syncWorldTools();return controlSnapshot();}
 function publishRoster(arr,count,nodeData=null){
@@ -644,7 +680,7 @@ function publishRoster(arr,count,nodeData=null){
   worldControls={...worldControls,revision:worldControls.revision+1,laser:{...worldControls.laser,scope:'off',armed:false}};syncWorldTools();viewDirty=true;
  }
 }
-function resetWorldControls(){creatureRoster=[];const l=worldControls.laser;worldControls={...worldControls,revision:worldControls.revision+1,laser:{...l,scope:l.scope==='individual'?'off':l.scope,armed:false},cycle:{...worldControls.cycle,anchorTick:0}};syncWorldTools();}
+function resetWorldControls(){creatureRoster=[];const l=worldControls.laser;worldControls={...worldControls,revision:worldControls.revision+1,laser:{...l,scope:l.scope==='individual'?'off':l.scope,armed:false},cycle:{...worldControls.cycle,anchorTick:0},environment:{...worldControls.environment,weather:{...worldControls.environment.weather,startTick:0,strength:0},eruption:{...worldControls.environment.eruption,startTick:0,strength:0}}};syncWorldTools();}
 // WORLD_CONTROLS_END
 
 document.getElementById('seed-label').textContent = 'SEED #' + state.seed;
@@ -860,7 +896,7 @@ function stepInterventions(){
  impactTickEvents=strikeWorld.effects.filter(e=>e.type==='meteor'?e.tick===strikeWorld.tick:e.tick===strikeWorld.tick-1);
  for(const e of impactTickEvents)logEvent(e.type==='meteor'?'METEOR: persistent crater':'LIGHTNING: localized impact');
  if(impactTickEvents.length){fireUntil=Math.max(fireUntil,state.simTick+122);strikeMessage='Impact applied; ecological effects recorded.';}
- if(worldControlModel.effective(worldControls,controlEnv()).laser.heating>0)fireUntil=Math.max(fireUntil,state.simTick+122);
+ if(worldControlModel.effective(worldControls,controlEnv()).laser.heating>0||currentEnvironment().eruption>0)fireUntil=Math.max(fireUntil,state.simTick+122);
  if(state.simTick%15===0)updateClockLabel();
  strikeStatus();
 }
@@ -966,9 +1002,11 @@ function syncSpawnTools(){
  const id=Number(worldEl('spawn-species').value)||0,a=worldControls.spawns[id];
  if(!a)return;worldEl('spawn-enabled').checked=a.enabled;worldEl('spawn-x').value=a.x.toFixed(2);worldEl('spawn-z').value=a.z.toFixed(2);worldEl('spawn-spread').value=String(a.spread);
 }
-function updateClockLabel(){const d=currentLight();worldEl('day-clock').textContent=d.enabled?('Time '+String(Math.floor(d.phase*24)).padStart(2,'0')+':'+String(Math.floor(d.phase*1440)%60).padStart(2,'0')+' · sunlight '+Math.round(d.irradiance*100)+'%'):'Legacy environment';}
+function updateEnvironmentLabel(){const e=currentEnvironment();worldEl('environment-status').textContent=e.edge+' edge · '+e.kind+' · rain '+Math.round(e.rain*100)+'% · eruption '+Math.round(e.eruption*100)+'%';}
+function updateClockLabel(){updateEnvironmentLabel();const d=currentLight();worldEl('day-clock').textContent=d.enabled?('Time '+String(Math.floor(d.phase*24)).padStart(2,'0')+':'+String(Math.floor(d.phase*1440)%60).padStart(2,'0')+' · sunlight '+Math.round(d.irradiance*100)+'%'):'Legacy environment';}
 function syncWorldTools(){
- syncSpawnTools();const l=worldControls.laser,c=worldControls.cycle;
+ syncSpawnTools();const l=worldControls.laser,c=worldControls.cycle,e0=worldControls.environment;
+ worldEl('edge-open').checked=e0.edge==='open';worldEl('mineral-toxicity').value=String(e0.toxicity);worldEl('weather-kind').value=e0.weather.kind;worldEl('weather-strength').value=String(e0.weather.strength||1);worldEl('weather-heading').value=String(e0.weather.heading);worldEl('weather-duration').value=String(e0.weather.durationTicks);worldEl('eruption-strength').value=String(e0.eruption.strength||1);worldEl('eruption-duration').value=String(e0.eruption.durationTicks);
  worldEl('laser-scope').value=l.scope==='legacy'?'all':l.scope;worldEl('laser-species').value=String(l.species);worldEl('laser-x').value=l.x.toFixed(2);worldEl('laser-z').value=l.z.toFixed(2);worldEl('laser-strength').value=String(l.strength);worldEl('laser-power').value=String(l.power);worldEl('laser-armed').checked=l.armed;
  if(l.scope==='individual')worldEl('laser-individual').value=l.slot+':'+l.birthTick;
  worldEl('day-enabled').checked=c.enabled;worldEl('day-frozen').checked=c.frozen;worldEl('day-phase').value=String(currentLight().phase??c.phase);worldEl('day-period').value=String(c.periodTicks);worldEl('day-amplitude').value=String(c.amplitude);updateClockLabel();
@@ -990,7 +1028,14 @@ worldEl('laser-apply').onclick=()=>worldAction(()=>setWorldControls(laserPatch()
 worldEl('laser-aim').onclick=()=>worldAction(()=>chooseWorldControl('laser'));
 worldEl('laser-stop').onclick=()=>worldAction(()=>setWorldControls({laser:{scope:'off',armed:false}}));
 worldEl('day-apply').onclick=()=>worldAction(()=>setWorldControls({cycle:{enabled:worldEl('day-enabled').checked,frozen:worldEl('day-frozen').checked,phase:Number(worldEl('day-phase').value),periodTicks:Number(worldEl('day-period').value),amplitude:Number(worldEl('day-amplitude').value)}}));
-if(mode==='observe')for(const id of worldFields)worldEl(id).disabled=true;
+const environmentFields=['edge-open','mineral-toxicity','weather-kind','weather-strength','weather-heading','weather-duration','weather-apply','weather-clear','eruption-strength','eruption-duration','eruption-start','eruption-stop'];
+worldEl('edge-open').onchange=()=>worldAction(()=>setWorldControls({environment:{edge:worldEl('edge-open').checked?'open':'closed'}}));
+worldEl('mineral-toxicity').onchange=()=>worldAction(()=>setWorldControls({environment:{toxicity:Number(worldEl('mineral-toxicity').value)}}));
+worldEl('weather-apply').onclick=()=>worldAction(()=>setWorldControls({environment:{weather:{kind:worldEl('weather-kind').value,strength:Number(worldEl('weather-strength').value),heading:Number(worldEl('weather-heading').value),durationTicks:Number(worldEl('weather-duration').value)}}}));
+worldEl('weather-clear').onclick=()=>worldAction(()=>setWorldControls({environment:{weather:{kind:'clear',strength:0}}}));
+worldEl('eruption-start').onclick=()=>worldAction(()=>setWorldControls({environment:{eruption:{strength:Number(worldEl('eruption-strength').value),durationTicks:Number(worldEl('eruption-duration').value)}}}));
+worldEl('eruption-stop').onclick=()=>worldAction(()=>setWorldControls({environment:{eruption:{strength:0}}}));
+if(mode==='observe')for(const id of [...worldFields,...environmentFields])worldEl(id).disabled=true;
 syncWorldTools();
 
 strikeEl('strike-meteor').onclick=()=>chooseStrike('meteor');
