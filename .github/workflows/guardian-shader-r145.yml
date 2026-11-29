@@ -1,0 +1,76 @@
+name: R145 actual iOS Safari shader-stage comparative diagnostic only
+on:
+  push:
+    branches: [rdte/guardian-shader-isolation-r145]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostic:
+    if: github.repository == 'SemperSupra/EvoForge'
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [full, flat, noScent, noFloraScent]
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      R145_VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Test-only positive path allowlist and syntax
+        run: |
+          set -euo pipefail
+          git diff --name-only d1e45a3c4ebd289ddb055aa03116814d7c63b99f HEAD | LC_ALL=C sort >/tmp/actual.txt
+          printf '%s\n' '.github/workflows/guardian-shader-r145.yml' 'experiments/guardian-shader-r145/instrument.mjs' 'experiments/guardian-shader-r145/safari_smoke.py' | LC_ALL=C sort >/tmp/expected.txt
+          cmp /tmp/actual.txt /tmp/expected.txt
+          python3 -m py_compile experiments/guardian-shader-r145/safari_smoke.py
+          node --check experiments/guardian-shader-r145/instrument.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r140-climate-guardian-site
+          run-id: '46267727421'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: dist/
+      - name: Verify immutable original then instrument only disposable renderer
+        run: |
+          set -euo pipefail
+          test "$(find dist -type f | wc -l | tr -d ' ')" = 32
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  dist/experiences/alife/compiled.wasm' | shasum -a 256 -c -
+          echo '49810f2ae1d8868ee2e571dcb5bec004e937294f064ec9728c7d8f3cefacf620  dist/experiences/alife/index.html' | shasum -a 256 -c -
+          echo '247487e547f79d93f24f1ad89727a5b94531e7ea18e82e8a4be73e8fa804b1dc  dist/experiences/alife/render-shaders.js' | shasum -a 256 -c -
+          node experiments/guardian-shader-r145/instrument.mjs
+          mkdir -p ios-shader-r145-evidence
+          cp r145-variant-provenance.json ios-shader-r145-evidence/
+      - name: Actual iPhone Simulator Safari diagnostic
+        run: |
+          set +e
+          python3 experiments/guardian-shader-r145/safari_smoke.py
+          code=$?
+          set -e
+          echo "$code" > ios-shader-r145-evidence/probe-exit-code.txt
+          python3 - <<'PY'
+          import json,os
+          d=json.load(open('ios-shader-r145-evidence/receipt.json'))
+          variant=os.environ['R145_VARIANT']
+          assert d['diagnosticVariant']==variant and d['htmlSha256']=='49810f2ae1d8868ee2e571dcb5bec004e937294f064ec9728c7d8f3cefacf620'
+          assert d['wasmSha256']=='6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4'
+          summary={'variant':variant,'observed':d['status'],'htmlFrozen':True,'wasmFrozen':True,'functionalArenaPass':d['status'].startswith('PASS_EXACT_'),'simulatorOnly':True}
+          open('ios-shader-r145-evidence/assessment.json','w').write(json.dumps(summary,indent=2))
+          print('R145_DIAGNOSTIC_OUTCOME',json.dumps(summary))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r145-shader-${{ matrix.variant }}
+          path: ios-shader-r145-evidence/
+          if-no-files-found: error
+          retention-days: 30
