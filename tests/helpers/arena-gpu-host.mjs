@@ -46,7 +46,7 @@ export async function testGpuHost(html,Params,clone){
  assert('compute pass sequence',cmd.calls.map(x=>x[0]).join(',')===['clearGrid','updateEcology','reproduce','snapshotNodes','integrateVerlet','initCarrionClaims',...Array.from({length:4},()=>['clearHash','snapshotNodes','buildSpatialHash','relaxConstraints']).flat(),'finalizeCarrion','collectStats'].join(','),cmd.calls);
  assert('node coverage',cmd.calls.filter(x=>['integrateVerlet','initCarrionClaims','snapshotNodes','buildSpatialHash','relaxConstraints','finalizeCarrion'].includes(x[0])).every(x=>x[1]===Math.ceil(e.activeNodes/64)));
  assert('one render, one scheduled successor',cmd.renders===1&&h.frames.length===1&&h.state.simTick===1);
- const sim=h.buffers.find(b=>b.size===608&&b.usage===18),cam=h.buffers.find(b=>b.size===432&&b.usage===18);
+ const sim=h.buffers.find(b=>b.size===576&&b.usage===18),cam=h.buffers.find(b=>b.size===432&&b.usage===18);
  const su=new Uint32Array(sim.bytes.buffer),cu=new Uint32Array(cam.bytes.buffer);
  assert('uniform offsets',su[0]===e.activeNodes&&su[1]===e.totalCreatures&&su[3]===42&&su[4]===1&&cu[25]===e.activeNodes&&cu[26]===1&&cu[27]===42);
  h.api.setPaused(true);let c=h.submissions.length;await h.frame();
