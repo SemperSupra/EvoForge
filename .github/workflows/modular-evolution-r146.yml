@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p r146-evidence
-          node --test experiments/modular-evolution-r146/contract.test.mjs | tee r146-evidence/node-test.txt
+          node --test --test-reporter=tap experiments/modular-evolution-r146/contract.test.mjs | tee r146-evidence/node-test.txt
           grep -q '^# pass 5' r146-evidence/node-test.txt
           grep -q '^# fail 0' r146-evidence/node-test.txt
           grep -q 'R146_COMPAT' r146-evidence/node-test.txt
