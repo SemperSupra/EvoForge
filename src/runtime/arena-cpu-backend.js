@@ -59,8 +59,8 @@ export async function initCPUWebGL(host){
  worker.onmessage=({data:m})=>{if(!pending||m.id!==pending.id){error(new Error('Unexpected worker response'));return;}const p=pending;pending=null;clearTimeout(p.timer);if(m.error)p.reject(Error(m.error));else p.resolve(m.result);};
  worker.onerror=e=>error(new Error(e.message||'WASM worker error'));
  requestReset();
- if(!await reset()||disposed||host.stopped)return;
- render();host.gpuStage='runtime';
+ if(await reset())render();if(disposed||host.stopped)return;
+ host.gpuStage='runtime';
  async function frame(now){
   if(disposed||host.stopped)return;
   try{
