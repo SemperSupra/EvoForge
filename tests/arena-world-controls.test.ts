@@ -48,3 +48,23 @@ describe('shared Arena world control model',()=>{
   c=model.apply(c,{cycle:{frozen:true}},{...env,tick:130});expect(model.light(c.cycle,999).phase).toBeCloseTo(d.phase);
  });
 });
+describe('R122 environmental forcing contract',()=>{
+ it('preserves default fields, bounds and times weather and eruption independently',()=>{
+  const c=model.create(),f=new Float32Array(188),u=new Uint32Array(f.buffer);
+  f[25]=1.1;f[28]=.2;f[32]=22;model.pack(c,env,f,u);
+  expect(Array.from(f.slice(180))).toEqual(Array(8).fill(0));
+  expect(f[25]).toBeCloseTo(1.1);expect(f[28]).toBeCloseTo(.2);expect(f[32]).toBe(22);
+  const next=model.apply(c,{environment:{edge:'open',toxicity:1,weather:{kind:'flood',strength:.8,heading:90,durationTicks:240},eruption:{strength:.6,durationTicks:600}}},env);
+  expect(model.effective(next,{...env,tick:160}).environment).toMatchObject({edge:'open',kind:'flood',toxicity:1});
+  const e=model.effective(next,{...env,tick:160}).environment;
+  expect(e.water).toBeCloseTo(1.04);expect(e.windX).toBeCloseTo(0);expect(e.windZ).toBeCloseTo(.36);expect(e.eruption).toBeCloseTo(.6);
+  f[25]=1.1;f[28]=.2;f[32]=22;model.pack(next,{...env,tick:160},f,u);
+  expect(f[180]).toBe(1);expect(f[181]).toBeCloseTo(.6);expect(f[183]).toBe(1);
+  expect(f[28]).toBeCloseTo(1.24);expect(f[32]).toBeCloseTo(20.4);expect(f[25]).toBeCloseTo(2.28);
+  expect(model.effective(next,{...env,tick:340}).environment.kind).toBe('clear');
+  expect(model.effective(next,{...env,tick:700}).environment.eruption).toBe(0);
+  expect(c.environment.edge).toBe('closed');
+  expect(()=>model.apply(next,{environment:{toxicity:2}},env)).toThrow(/toxicity/);
+  expect(()=>model.apply(next,{environment:{weather:{kind:'invalid'}}},env)).toThrow(/weather/);
+ });
+});
