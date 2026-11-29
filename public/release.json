@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "0.2.0-rc.4",
+  "version": "0.2.0-rc.6",
   "channel": "release-candidate",
   "qualification": "pending",
   "scope": [
@@ -13,5 +13,5 @@
     "alife-play"
   ],
   "notes": "Integrated MVP release candidate. Mosaic recipes preserve exact engine versions. Arena is experimental and requires functional WebGPU; mobile starts only with explicit consent. Physical-device, thermal and assistive-technology qualification are recorded separately from automated browser evidence.",
-  "arenaVersion": "0.1.0-rdte.12"
+  "arenaVersion": "0.1.0-rdte.14"
 }
