@@ -1,0 +1,49 @@
+name: Exact WGSL CPU reference and WebGL2 R114
+on:
+  push:
+    branches: [rdte/arena-cpu-reference-r114]
+  pull_request:
+    branches: [rdte/odpav-lazy-admission-r112]
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: github.ref_name == 'rdte/arena-cpu-reference-r114' || github.head_ref == 'rdte/arena-cpu-reference-r114'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - run: node experiments/arena-cpu-reference-r114/generate.mjs
+      - name: Isolated pinned interpreter acquisition with license and integrity receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir=cpu-reference-evidence/site/vendor
+          mkdir -p "$dir"
+          tmp=$(mktemp -d)
+          npm view wgsl_reflect@1.5.0 version license dist.integrity --json > cpu-reference-evidence/vendor-metadata.json
+          npm pack wgsl_reflect@1.5.0 --ignore-scripts --pack-destination "$tmp" --json > cpu-reference-evidence/vendor-pack.json
+          tar -xOf "$tmp/wgsl_reflect-1.5.0.tgz" package/wgsl_reflect.module.js > "$dir/wgsl_reflect.module.js"
+          tar -xOf "$tmp/wgsl_reflect-1.5.0.tgz" package/LICENSE.md > "$dir/LICENSE.md"
+          node --input-type=module -e 'import fs from "node:fs";import crypto from "node:crypto";import assert from "node:assert/strict";const m=JSON.parse(fs.readFileSync("cpu-reference-evidence/vendor-metadata.json"));assert.equal(m.version,"1.5.0");assert.equal(m.license,"MIT");assert.equal("sha512-"+crypto.createHash("sha512").update(fs.readFileSync(process.argv[1])).digest("base64"),m["dist.integrity"]??m.dist.integrity);' "$tmp/wgsl_reflect-1.5.0.tgz"
+          rm -rf "$tmp"
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: node experiments/arena-cpu-reference-r114/browser.mjs ${{ matrix.browser }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: cpu-reference-${{ matrix.browser }}
+          path: cpu-reference-evidence/
+          if-no-files-found: error
+          retention-days: 7
