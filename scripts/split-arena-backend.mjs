@@ -30,7 +30,7 @@ init=init.slice(0,gateStart)+init.slice(gateEnd);
 // scalar state or use eval/with. TypeScript's AST distinguishes identifiers from
 // comments, strings, property names and template literal text.
 const mutable=['gpuDevice','gpuLimits','gpuStage','gpuEntryPoint','floraBufferRef','resetFnRef','stopped','paused','viewDirty','resetEpoch','randomState','audioPrevious','fireUntil','lastSubmittedCamera'];
-const immutable=['graphics','updateGraphics','failArena','buildEcosystem','MAX_NODES','HASH_BUCKETS','MAX_CREATURES','GRID_DIM','state','resetInterventions','telemetry','initialTelemetry','clearTelemetryPresentation','arenaProfile','stepInterventions','seededRandom','triggerSurprise','CELL_SIZE','NODE_RADIUS','SENSE_RADIUS','speciesConfig','packCraters','packImpacts','cameraEye','arenaViewLens','multiplyMat4','perspective','lookAt','cameraTargetY','paintInterventions','ecologyAudio','drawSparkline','evaluateEcosystemDirector','experience'];
+const immutable=['graphics','updateGraphics','failArena','buildEcosystem','MAX_NODES','HASH_BUCKETS','MAX_CREATURES','GRID_DIM','state','resetInterventions','telemetry','initialTelemetry','clearTelemetryPresentation','arenaProfile','stepInterventions','seededRandom','triggerSurprise','CELL_SIZE','NODE_RADIUS','SENSE_RADIUS','speciesConfig','packCraters','packImpacts','packWorldControls','currentLight','stopThermal','publishRoster','cameraEye','arenaViewLens','multiplyMat4','perspective','lookAt','cameraTargetY','paintInterventions','ecologyAudio','drawSparkline','evaluateEcosystemDirector','experience'];
 const ast=ts.createSourceFile('init.js',init,ts.ScriptTarget.ES2022,true,ts.ScriptKind.JS);
 assert.equal(ast.parseDiagnostics.length,0);
 const changes=[],counts=new Map(mutable.map(k=>[k,0]));
