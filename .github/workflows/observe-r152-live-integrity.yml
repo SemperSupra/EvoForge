@@ -40,13 +40,22 @@ jobs:
           a=json.load(open('artifact.json'));assert a['id']==15364623752 and a['name']=='r152-publication-preflight' and not a['expired']
           assert a['digest']=='sha256:6c930588a459e84ef9988b7868070788f409613c440a5b752f82cda4f2017a81'
           PY
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          artifact-ids: '15364623752'
-          run-id: '46394067902'
-          github-token: ${{ github.token }}
-          digest-mismatch: error
-          path: evidence/
+      - name: Download exact artifact ID using authenticated GitHub API and verify ZIP digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts/15364623752/zip" > preflight.zip
+          python3 - <<'PY'
+          import pathlib,hashlib,zipfile
+          p=pathlib.Path('preflight.zip')
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=='6c930588a459e84ef9988b7868070788f409613c440a5b752f82cda4f2017a81'
+          out=pathlib.Path('evidence');out.mkdir()
+          with zipfile.ZipFile(p) as z:
+              for name in ('combined.sha256','archive.json','prior-verified.json'):
+                  m=z.getinfo(name);assert m.file_size<100000
+                  (out/name).write_bytes(z.read(m))
+          PY
       - name: Verify all 218 actual HTTPS files against the correct retry manifest
         run: |
           set -euo pipefail
