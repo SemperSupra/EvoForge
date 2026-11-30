@@ -48,10 +48,21 @@ let samples=0,terrainSamples=0;
 for(const profile of ['observe-lite','studio'])for(const family of [0,1,2,3,4,5,6])for(const slope of [-.75,0,.95]){
  state.deviceProfile=profile;
  Object.assign(state,{arenaFamily:family,bowlSlope:slope,seed:42});
- for(let k=0;k<=16;k++)for(let j=0;j<64;j++){
-  const r=9.7*k/16,a=j*Math.PI*2/64;
-  assert.ok(terrain(r*Math.cos(a),r*Math.sin(a))<=camera.cameraTerrainCeiling()-.48+1e-9,'terrain ceiling');
+ // Ringworld renders a closed annulus with its inner edge at .26R; the
+ // analytic baseSurface inside the hole is not rendered terrain. Sample every
+ // mesh radial band (including both rims) at both quality levels.
+ const R=state.arenaRadius,inner=family===6?R*.26:0,outer=R+.2;
+ assert.ok(shell.includes('cam.arena.radius*.26,cam.multi.arenaFamily==6u'),'ring mesh inner radius contract');
+ for(const [sectors,bands] of [[64,16],[128,32]])for(let k=0;k<=bands;k++)for(let j=0;j<sectors;j++){
+  const r=inner+(outer-inner)*k/bands,a=j*Math.PI*2/sectors;
+  assert.ok(terrain(r*Math.cos(a),r*Math.sin(a))<=camera.cameraTerrainCeiling()-.48+1e-9,'rendered terrain ceiling: family '+family+' radius '+r);
   terrainSamples++;
+ }
+ if(family===6){
+  // Keep the full-disk analytical bound explicitly tested as a separate domain.
+  const fullDiskBound=Math.max((R*.62)**2,(outer-R*.62)**2)*.48**2-.25;
+  for(let k=0;k<=16;k++){const r=inner*k/16;assert.ok(terrain(r,0)<=fullDiskBound+1e-9,'analytic hole bound');}
+  assert.ok(camera.cameraTerrainCeiling()>=Math.max((R*.36)**2,(outer-R*.62)**2)*.48**2-.25+.48-1e-9,'annulus bound');
  }
  for(const view of [390/844,730/245])for(const d of [3.5,8,24])for(const x of [0,8,9.7,9.8,11.5,14])for(const yaw of [0,Math.PI/2,Math.PI]){
   aspect=view;Object.assign(state,{camDist:d,camCenterX:x,camYaw:yaw});
