@@ -50,7 +50,7 @@ try{
    if(c.id==='tablet'&&!(await page.locator('#hud-right').isVisible()))await click('panel-world');
    await page.evaluate(()=>{const a=window.__ARENA_RPC__;a.setPanelSection('world-climate',true);a.setPanelSection('world-terrain',false);a.setColorMode('accents');});await shot('focused-world');
  }else{
-   await click('lite-controls-toggle');assert.ok(await page.locator('#lite-color-mode').isVisible());
+   await click('lite-controls-toggle');assert.ok(await page.locator('#lite-color-mode').isVisible());const overlap=await page.evaluate(()=>{const a=document.getElementById('lite-color-mode').getBoundingClientRect(),b=document.getElementById('lite-guardian').getBoundingClientRect();return Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));});assert.equal(overlap,0,'compact picker overlaps Guardian button');
    await page.locator('#lite-color-mode').selectOption('species');assert.equal((await snapshot(page)).mode,'species');await shot('species');
    await page.locator('#lite-color-mode').selectOption('guild');assert.equal((await snapshot(page)).mode,'guild');await shot('guild');
    await page.locator('#lite-color-mode').selectOption('accents');assert.equal((await snapshot(page)).mode,'accents');await shot('accents');
