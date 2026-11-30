@@ -2437,15 +2437,15 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
    let phi=(f32(cell%16u)+f32(q%2u))*6.2831853/16.0;
    let theta=(f32(cell/16u)+f32(q/2u))*3.14159265/8.0;
    let n=vec3<f32>(cos(phi)*sin(theta),cos(theta),sin(phi)*sin(theta));
-   let anchorPoint:vec2<f32>=select(vec2<f32>(0.0),vec2<f32>(cam.arena.radius*.26,0.0),cam.multi.arenaFamily==6u);
-   let anchor:f32=terrainHeight(anchorPoint)-.16;
-   var p:vec3<f32>=vec3<f32>(0.0,anchor,0.0)+(centers[part]+n*axes[part])*cam.arena.radius;
+   let anchorPoint:vec2<f32>=select(vec2<f32>(0.0),vec2<f32>(cam.arena.radius*.62,0.0),cam.multi.arenaFamily==6u);
+   let terrainFloor:f32=select(select(select(terrainHeight(anchorPoint),-.47,cam.multi.arenaFamily==5u),-.90,cam.multi.arenaFamily==4u),-1.45*(.65+abs(cam.arena.bowlSlope))-.45*(1.0+.2/cam.arena.radius),cam.multi.arenaFamily==1u);let anchor:f32=min(terrainHeight(anchorPoint),terrainFloor)-.16;
+   var p:vec3<f32>=vec3<f32>(0.0,anchor,0.0)+(centers[part]+n*axes[part])*cam.arena.radius; p.x=p.x*.78; p.z=p.z*.78;
    // Broaden the dorsal contact surface; preserve a continuous lower shell.
    if(part==0u&&n.y>0.0){
      let ground:f32=select(terrainHeight(p.xz),terrainHeight(anchorPoint),cam.multi.arenaFamily==6u&&length(p.xz)<cam.arena.radius*.26)-.18;
      p.y=min(ground,mix(p.y,ground,smoothstep(0.0,.65,n.y)));
    }
-   let normal=normalize(n/axes[part]);
+   let normal=normalize(n/(axes[part]*vec3<f32>(.78,1.0,.78)));
    let lighting=.60+.40*max(0.0,dot(normal,normalize(vec3<f32>(.65,.60,.45))));
    var color=vec3<f32>(.30,.57,.22);
    if(part==0u){color=vec3<f32>(.45,.35,.17);}
@@ -3236,7 +3236,7 @@ async function init() {
     rpass.setBindGroup(0,renderBG);
     rpass.setPipeline(foundationPipe);rpass.draw(liteShell?64*16*6:128*32*6);
     rpass.setPipeline(rimPipe);rpass.draw(liteShell?64*6:128*6,state.arenaFamily===6?2:1);
-    rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);
+    const guardianDrawn=state.camPitch<=.50; if(guardianDrawn){rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);}
     if(state.camPitch>=0 && renderBundle) rpass.executeBundles([renderBundle]);
     else if(state.camPitch>=0) {
       rpass.setBindGroup(0, renderBG);
@@ -3246,7 +3246,7 @@ async function init() {
     }
     rpass.end();
 
-    const workStarted=performance.now();device.queue.submit([encoder.finish()]);
+    const workStarted=performance.now();device.queue.submit([encoder.finish()]); canvas.dataset.guardianDrawn=String(guardianDrawn);canvas.dataset.guardianPitch=String(state.camPitch);
     paintInterventions(viewProj,canvas.width,canvas.height);
     // Match screen rays to the exact camera uniform submitted for this backing
     // surface, rather than a newly edited pose or an orientation not yet drawn.
@@ -3344,7 +3344,7 @@ function cameraTerrainCeiling(){
  case 3:h=1.57;break;
  case 4:h=.70;break;
  case 5:h=1.87;break;
- case 6:h=Math.max((R*.62)**2,(r-R*.62)**2)*.48**2-.25;break;
+ case 6:h=Math.max((R*.36)**2,(r-R*.62)**2)*.48**2-.25;break;
  default:h=Math.max(-1.2*a,a*(r*r*.07-1.2))+.14;
  }
  return h+strikeWorld.craters.reduce((sum,c)=>sum+Math.max(0,c.rim),0);
@@ -3364,7 +3364,7 @@ function cameraViewDistance(){
  return Math.max(state.camDist,state.arenaRadius*2.42,state.arenaRadius*1.22*Math.sqrt(1+1/(half*half)));
 }
 function cameraTargetY(){
- const base=state.guardianPeek?surface(0,0)-state.arenaRadius*.10:.4,distance=cameraViewDistance();
+ const base=state.guardianPeek?(state.arenaFamily===6?surface(state.arenaRadius*.62,0):state.arenaFamily===5?Math.min(surface(0,0),-.47):state.arenaFamily===4?Math.min(surface(0,0),-.90):state.arenaFamily===1?Math.min(surface(0,0),-1.45*(.65+Math.abs(state.bowlSlope))-.45*(1+.2/state.arenaRadius)):surface(0,0))-state.arenaRadius*.10:.4,distance=cameraViewDistance();
  // Keep the eye above the conservative terrain ceiling even outside the
  // footprint. This prevents seeing beneath a raised world from a low orbit.
  const lift=Math.max(0,cameraTerrainCeiling()+.25-(base+Math.sin(state.camPitch)*distance));
@@ -3424,7 +3424,7 @@ for(const [id,fn] of Object.entries({
   up:()=>{if(state.camMode==='pan')panView(0,-36);else state.camPitch+=0.12;},
   down:()=>{if(state.camMode==='pan')panView(0,36);else state.camPitch-=0.12;},
   in:()=>state.camDist*=0.82,out:()=>state.camDist/=0.82,
-  top:()=>{state.guardianPeek=false;state.camPitch=1.50;},
+  top:()=>{state.guardianPeek=false;state.camPitch=1.50;state.camCenterX=0;state.camCenterZ=0;if(state.deviceProfile==='observe-lite'&&innerHeight<=500&&viewportAspect()>1)state.camDist=Math.max(state.camDist,state.arenaRadius*4.4);},
    under:()=>{disarmTool();state.guardianPeek=true;state.camCenterX=0;state.camCenterZ=0;state.camYaw=0;state.camPitch=.22;state.camDist=state.arenaRadius*2.42;},
   home:()=>{state.guardianPeek=false;state.camYaw=0.65;state.camPitch=0.72;state.camDist=homeCameraDistance(state.arenaRadius,viewportAspect(),arenaProfile.name==='smoke');state.camCenterX=0;state.camCenterZ=0;}
 }))document.getElementById('cam-'+id).onclick=()=>{fn();updateCamera();};
