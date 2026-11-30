@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {flora} from './scenes.mjs';
 const path='public/experiences/alife/index.html',out='meta-build/organisms';
 const blob=execFileSync('git',['hash-object',path],{encoding:'utf8'}).trim();
-assert.equal(blob,'a7abae3b2b7d8aac1fa1069ff3956b0134b5dbe1','R152 source-reviewed visual-only Arena; numerical compiler must still match frozen WASM');
+assert.equal(blob,'5a5e58685ccd87d86db91203481450f7541a3bdd','R155 source-reviewed visual-only Arena; numerical compiler must still match frozen WASM');
 const html=await readFile(path,'utf8');
 const readArray=name=>{const i=html.indexOf('const '+name+' = ['),end=html.indexOf('];',i);assert.ok(i>=0&&end>i,name);return Function('return '+html.slice(i+('const '+name+' = ').length,end+1))();};
 const names=readArray('SPECIES_NAMES'),diet=readArray('baseDiets'),affinity=readArray('baseAffinities'),traits=readArray('baseTraits'),physio=readArray('basePhysio'),tuning=readArray('speciesConfig');

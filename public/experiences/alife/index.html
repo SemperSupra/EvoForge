@@ -183,7 +183,7 @@
     <button id="cam-left" aria-label="Rotate camera left">←</button><button id="cam-right" aria-label="Rotate camera right">→</button>
     <button id="cam-up" aria-label="Tilt camera up">↑</button><button id="cam-down" aria-label="Tilt camera down">↓</button>
     <button id="cam-in" aria-label="Zoom in">+</button><button id="cam-out" aria-label="Zoom out">−</button>
-    <button id="cam-top">Top</button><button id="cam-under" title="Low surface view; no underside orbit">Low view</button><button id="cam-home">Reset view</button>
+    <button id="cam-top">Top</button><button id="cam-under" title="Guardian edge view; never below the horizon">Guardian</button><button id="cam-home">Reset view</button>
     <output id="camera-status">Pan</output>
   </div>
 
@@ -540,7 +540,7 @@ const state = {
   camYaw: 0.65,
   camPitch: 0.72,
   camDist: homeCameraDistance(arenaProfile.radius,viewportAspect(),arenaProfile.name==='smoke'),
-  camCenterX: 0, camCenterZ: 0, camMode: "pan", worldTool:null, viewRevision: 0,
+  camCenterX: 0, camCenterZ: 0, guardianPeek:false, camMode: "pan", worldTool:null, viewRevision: 0,
   targetX: 0,
   targetZ: 0,
   blastX: 0,
@@ -2254,9 +2254,11 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
  // Observe-lite: 64 angular sectors * 16 radial bands = 1024 cells.
  // Top, underside and both rims use the same closed parametric mesh.
  fn liteShellPoint(sector:u32,band:u32)->vec2<f32>{
-   let a:f32=f32(sector%64u)*6.2831853/64.0;
+   let sectors:u32=select(128u,64u,cam.targetPos.z>0.5);
+   let bands:u32=select(32u,16u,cam.targetPos.z>0.5);
+   let a:f32=f32(sector%sectors)*6.2831853/f32(sectors);
    let inner:f32=select(0.0,cam.arena.radius*.26,cam.multi.arenaFamily==6u);
-   let r:f32=mix(inner,cam.arena.radius+.2,f32(band)/16.0);
+   let r:f32=mix(inner,cam.arena.radius+.2,f32(band)/f32(bands));
    return vec2<f32>(cos(a),sin(a))*r;
  }
  fn reverseShellTriangle(i:u32)->u32{
@@ -2265,32 +2267,20 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
  }
  fn liteShellXZ(i:u32)->vec2<f32>{
    let cell:u32=i/6u;let q:u32=foundationCorner(i);
-   return liteShellPoint(cell%64u+q%2u,cell/64u+q/2u);
+   let sectors:u32=select(128u,64u,cam.targetPos.z>0.5);
+   return liteShellPoint(cell%sectors+q%2u,cell/sectors+q/2u);
  }
  @vertex fn vsFoundation(@builtin(vertex_index) i:u32)->VSOut{
-   if(cam.targetPos.z>0.5){
-     let xz:vec2<f32> = liteShellXZ(reverseShellTriangle(i));
-     return foundationVertex(vec3<f32>(xz.x,terrainHeight(xz)-.16,xz.y),xz,vec3<f32>(.29,.22,.16),0u);
-   }
-   let q=foundationCorner(i);let a=(f32(i/6u)+f32(q%2u))*6.2831853/128.0;
-   let inner=select(0.0,cam.arena.radius*.26,cam.multi.arenaFamily==6u);
-   let r=select(inner,cam.arena.radius+.2,q>=2u);
-   let xz=vec2<f32>(cos(a),sin(a))*r;
-   return foundationVertex(vec3<f32>(xz.x,foundationY(),xz.y),xz,vec3<f32>(.29,.22,.16),0u);
+   let xz:vec2<f32> = liteShellXZ(reverseShellTriangle(i));
+   return foundationVertex(vec3<f32>(xz.x,terrainHeight(xz)-.16,xz.y),xz,vec3<f32>(.29,.22,.16),0u);
  }
  @vertex fn vsFoundationRim(@builtin(vertex_index) i:u32,@builtin(instance_index) ring:u32)->VSOut{
-   if(cam.targetPos.z>0.5){
-     let j:u32=select(reverseShellTriangle(i),i,ring==1u);
-     let q:u32=foundationCorner(j);
-     let xz:vec2<f32> = liteShellPoint(j/6u+q%2u,select(16u,0u,ring==1u));
-     let y:f32=terrainHeight(xz)-select(.16,0.0,q>=2u);
-     return foundationVertex(vec3<f32>(xz.x,y,xz.y),vec2<f32>(f32(i/6u),y),vec3<f32>(.38,.27,.19),1u);
-   }
-   let q=foundationCorner(i);let a=(f32(i/6u)+f32(q%2u))*6.2831853/128.0;
-   let r=select(cam.arena.radius+.2,cam.arena.radius*.26,ring==1u);
-   let xz=vec2<f32>(cos(a),sin(a))*r;
-   let y=select(foundationY(),terrainHeight(xz),q>=2u);
-   return foundationVertex(vec3<f32>(xz.x,y,xz.y),vec2<f32>(a,y),vec3<f32>(.38,.27,.19),1u);
+   let j:u32=select(reverseShellTriangle(i),i,ring==1u);
+   let q:u32=foundationCorner(j);
+   let bands:u32=select(32u,16u,cam.targetPos.z>0.5);
+   let xz:vec2<f32> = liteShellPoint(j/6u+q%2u,select(bands,0u,ring==1u));
+   let y:f32=terrainHeight(xz)-select(.16,0.0,q>=2u);
+   return foundationVertex(vec3<f32>(xz.x,y,xz.y),vec2<f32>(f32(i/6u),y),vec3<f32>(.46,.32,.21),1u);
  }
  @fragment fn fsFoundation(in:VSOut)->@location(0) vec4<f32>{
    if(cam.targetPos.z>0.5){
@@ -2305,16 +2295,16 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
  // Eight original low-poly ellipsoids: shell, plastron, head, four feet and tail.
  @vertex fn vsWorldTurtle(@builtin(vertex_index) i:u32,@builtin(instance_index) part:u32)->VSOut{
    let centers=array<vec3<f32>,8>(vec3<f32>(0.0,-.20,0.0),vec3<f32>(0.0,-.35,0.0),
-    vec3<f32>(.64,-.29,0.0),vec3<f32>(.30,-.36,.43),vec3<f32>(.30,-.36,-.43),
-    vec3<f32>(-.33,-.36,.43),vec3<f32>(-.33,-.36,-.43),vec3<f32>(-.70,-.30,0.0));
-   let axes=array<vec3<f32>,8>(vec3<f32>(.63,.20,.50),vec3<f32>(.49,.09,.39),
-    vec3<f32>(.18,.13,.13),vec3<f32>(.22,.095,.18),vec3<f32>(.22,.095,.18),
-    vec3<f32>(.20,.09,.17),vec3<f32>(.20,.09,.17),vec3<f32>(.15,.055,.06));
+    vec3<f32>(.94,-.23,0.0),vec3<f32>(.47,-.30,.67),vec3<f32>(.47,-.30,-.67),
+    vec3<f32>(-.48,-.30,.67),vec3<f32>(-.48,-.30,-.67),vec3<f32>(-.92,-.26,0.0));
+   let axes=array<vec3<f32>,8>(vec3<f32>(.81,.20,.70),vec3<f32>(.65,.09,.52),
+    vec3<f32>(.24,.15,.18),vec3<f32>(.25,.12,.25),vec3<f32>(.25,.12,.25),
+    vec3<f32>(.25,.12,.25),vec3<f32>(.25,.12,.25),vec3<f32>(.22,.065,.08));
    let q=foundationCorner(i);let cell=i/6u;
    let phi=(f32(cell%16u)+f32(q%2u))*6.2831853/16.0;
    let theta=(f32(cell/16u)+f32(q/2u))*3.14159265/8.0;
    let n=vec3<f32>(cos(phi)*sin(theta),cos(theta),sin(phi)*sin(theta));
-   let anchor:f32=select(foundationY(),terrainHeight(vec2<f32>(0.0))-.16,cam.targetPos.z>0.5);
+   let anchor:f32=terrainHeight(vec2<f32>(0.0))-.16;
    let p=vec3<f32>(0.0,anchor,0.0)+(centers[part]+n*axes[part])*cam.arena.radius;
    let normal=normalize(n/axes[part]);
    let lighting=.38+.62*max(0.0,dot(normal,normalize(vec3<f32>(.4,-.8,.35))));
@@ -2342,18 +2332,7 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
 
 @vertex
 fn vsTerrain(@builtin(vertex_index) vIdx: u32) -> VSOut {
-  let gridN = select(64u,32u,cam.targetPos.z>0.5);
-  let quadIdx = vIdx / 6u;
-  let corner = vIdx % 6u;
-  let gx = quadIdx % gridN;
-  let gz = quadIdx / gridN;
-  var ox = 0u; var oz = 0u;
-  if (corner == 1u || corner == 4u || corner == 5u) { ox = 1u; }
-  if (corner == 2u || corner == 3u || corner == 5u) { oz = 1u; }
-  let u = (f32(gx + ox) / f32(gridN)) * 2.0 - 1.0;
-  let v = (f32(gz + oz) / f32(gridN)) * 2.0 - 1.0;
-  var xz = vec2<f32>(u, v) * (cam.arena.radius+0.5);
-  if(cam.targetPos.z>0.5){xz=liteShellXZ(vIdx);}
+  let xz:vec2<f32> = liteShellXZ(vIdx);
   let p = vec3<f32>(xz.x, terrainHeight(xz), xz.y);
   var out: VSOut;
   out.clipPos = cam.viewProj * vec4<f32>(p, 1.0);
@@ -2367,10 +2346,6 @@ fn vsTerrain(@builtin(vertex_index) vIdx: u32) -> VSOut {
 fn fsTerrain(in: VSOut) -> @location(0) vec4<f32> {
   let xz = in.localUV;
   let r = length(xz);
-  if(cam.targetPos.z<.5){
-    if (r > cam.arena.radius + 0.2) { discard; }
-    if (cam.multi.arenaFamily == 6u && r < cam.arena.radius * 0.26) { discard; }
-  }
 
   let uv = clamp((xz / (cam.arena.radius*2.0+1.0)) + 0.5, vec2<f32>(0.0), vec2<f32>(0.999));
   let gIdx = u32(uv.y * 128.0) * 128u + u32(uv.x * 128.0);
@@ -3103,15 +3078,10 @@ async function init() {
     });
     // Depth-write opaque substrate/rim and turtle. Suppress surface-only primitives and overlays from below.
     const liteShell=state.deviceProfile==='observe-lite';
-    if(liteShell||state.camPitch<.14){
-      rpass.setBindGroup(0,renderBG);
-      rpass.setPipeline(foundationPipe);rpass.draw(liteShell?64*16*6:128*6);
-      rpass.setPipeline(rimPipe);rpass.draw(liteShell?64*6:128*6,state.arenaFamily===6?2:1);
-      if(state.camPitch<(liteShell?0:.14)){rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);}
-    }
-    if(liteShell&&state.camPitch<0){
-      rpass.setPipeline(terrainPipe);rpass.draw(64*16*6);
-    }
+    rpass.setBindGroup(0,renderBG);
+    rpass.setPipeline(foundationPipe);rpass.draw(liteShell?64*16*6:128*32*6);
+    rpass.setPipeline(rimPipe);rpass.draw(liteShell?64*6:128*6,state.arenaFamily===6?2:1);
+    rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);
     if(state.camPitch>=0 && renderBundle) rpass.executeBundles([renderBundle]);
     else if(state.camPitch>=0) {
       rpass.setBindGroup(0, renderBG);
@@ -3231,11 +3201,15 @@ function cameraInsidePivot(){return Math.hypot(state.camCenterX,state.camCenterZ
 function cameraPitchFloor(){
  const gap=Math.max(0,Math.hypot(state.camCenterX,state.camCenterZ)-state.arenaRadius-.2);
  const t=clamp(gap/Math.max(.5,state.arenaRadius*.18),0,1);
- return .38-.13*t*t*(3-2*t);
+ return state.guardianPeek?.14:.38-.13*t*t*(3-2*t);
 }
-function cameraViewDistance(){return state.camDist;}
+function cameraViewDistance(){
+ if(!state.guardianPeek)return state.camDist;
+ const lens=arenaViewLens(viewportAspect()),half=Math.min(1,lens.aspect)*lens.verticalHalfTan;
+ return Math.max(state.camDist,state.arenaRadius*1.22*Math.sqrt(1+1/(half*half)));
+}
 function cameraTargetY(){
- const base=.4,distance=cameraViewDistance();
+ const base=state.guardianPeek?surface(0,0)-state.arenaRadius*.10:.4,distance=cameraViewDistance();
  // Keep the eye above the conservative terrain ceiling even outside the
  // footprint. This prevents seeing beneath a raised world from a low orbit.
  const lift=Math.max(0,cameraTerrainCeiling()+.25-(base+Math.sin(state.camPitch)*distance));
@@ -3269,6 +3243,7 @@ function cameraMode(m) {
   updateCamera();
 }
 function panView(dx,dy) {
+  state.guardianPeek=false;
   const scale=2*cameraViewDistance()*arenaViewLens(canvasEl.width/canvasEl.height).verticalHalfTan/Math.max(1,canvasEl.clientHeight);
   state.camCenterX+=(-Math.sin(state.camYaw)*dx+Math.cos(state.camYaw)*dy)*scale;
   state.camCenterZ+=(Math.cos(state.camYaw)*dx+Math.sin(state.camYaw)*dy)*scale;
@@ -3293,9 +3268,9 @@ for(const [id,fn] of Object.entries({
   up:()=>{if(state.camMode==='pan')panView(0,-36);else state.camPitch+=0.12;},
   down:()=>{if(state.camMode==='pan')panView(0,36);else state.camPitch-=0.12;},
   in:()=>state.camDist*=0.82,out:()=>state.camDist/=0.82,
-  top:()=>state.camPitch=1.50,
-   under:()=>{state.camPitch=cameraPitchFloor();},
-  home:()=>{state.camYaw=0.65;state.camPitch=0.72;state.camDist=homeCameraDistance(state.arenaRadius,viewportAspect(),arenaProfile.name==='smoke');state.camCenterX=0;state.camCenterZ=0;}
+  top:()=>{state.guardianPeek=false;state.camPitch=1.50;},
+   under:()=>{disarmTool();state.guardianPeek=true;state.camCenterX=0;state.camCenterZ=0;state.camYaw=0;state.camPitch=.14;state.camDist=state.arenaRadius*2.9;},
+  home:()=>{state.guardianPeek=false;state.camYaw=0.65;state.camPitch=0.72;state.camDist=homeCameraDistance(state.arenaRadius,viewportAspect(),arenaProfile.name==='smoke');state.camCenterX=0;state.camCenterZ=0;}
 }))document.getElementById('cam-'+id).onclick=()=>{fn();updateCamera();};
 const pointers=new Map();let moved=false,gesture=null;
 const multi=()=>{const [a,b]=pointers.values();return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(b.x-a.x,b.y-a.y),angle:Math.atan2(b.y-a.y,b.x-a.x)};};
@@ -3494,7 +3469,7 @@ function installChrome(host,arena=false){
  document.addEventListener('focusin',e=>showTip(e.target));document.addEventListener('focusout',scheduleHide);document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'||e.pointerType==='pen'){showTip(e.target);}});document.addEventListener('pointerout',scheduleHide);document.addEventListener('pointerdown',hideTip,true);document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip();});window.addEventListener('resize',hideTip);document.addEventListener('scroll',hideTip,true);
  
  if(arena){
-  const ids={'btn-pause':['pause','Pause'],'panel-life':['leftPanel','Life panel'],'panel-world':['rightPanel','World panel'],'hud-toggle':['panels','Hide panels'],'cam-orbit':['orbit','Orbit'],'cam-pan':['pan','Pan'],'cam-left':['left','Rotate camera left'],'cam-right':['right','Rotate camera right'],'cam-up':['up','Tilt camera up'],'cam-down':['down','Tilt camera down'],'cam-in':['zoomIn','Zoom in'],'cam-out':['zoomOut','Zoom out'],'cam-top':['top','Top view'],'cam-under':['down','Low surface view'],'cam-home':['reset','Reset view'],'tool-navigate':['cursor','Navigate'],'btn-export-json':['save','Export snapshot'],'btn-audio':['mute','Audio off']};
+  const ids={'btn-pause':['pause','Pause'],'panel-life':['leftPanel','Life panel'],'panel-world':['rightPanel','World panel'],'hud-toggle':['panels','Hide panels'],'cam-orbit':['orbit','Orbit'],'cam-pan':['pan','Pan'],'cam-left':['left','Rotate camera left'],'cam-right':['right','Rotate camera right'],'cam-up':['up','Tilt camera up'],'cam-down':['down','Tilt camera down'],'cam-in':['zoomIn','Zoom in'],'cam-out':['zoomOut','Zoom out'],'cam-top':['top','Top view'],'cam-under':['eye','Guardian edge view'],'cam-home':['reset','Reset view'],'tool-navigate':['cursor','Navigate'],'btn-export-json':['save','Export snapshot'],'btn-audio':['mute','Audio off']};
   for(const [id,[icon,label]] of Object.entries(ids)){const el=document.getElementById(id);if(!el)continue;const refresh=()=>{const value=el.textContent.trim();if(id==='btn-pause'){efIcon(el,value==='Resume'?'play':'pause',value);}else if(id==='hud-toggle'){efIcon(el,'panels',value);}else if(id==='btn-audio'){efIcon(el,el.getAttribute('aria-pressed')==='true'?'volume':'mute',value);}else efIcon(el,icon,label);};refresh();if(['btn-pause','hud-toggle','btn-audio'].includes(id))new MutationObserver(refresh).observe(el,{childList:true,characterData:true,subtree:true,attributes:id==='btn-audio',attributeFilter:id==='btn-audio'?['aria-pressed']:undefined});}
   for(const a of host.querySelectorAll('a')){const label=a.textContent.trim();if(label==='All experiences')efIcon(a,'home',label);if(label==='Observe')efIcon(a,'eye',label);if(label==='Play')efIcon(a,'play',label);}
   const measure=()=>root.style.setProperty('--toolbar-height',Math.ceil(host.getBoundingClientRect().height)+'px');if(typeof ResizeObserver!=='undefined')new ResizeObserver(measure).observe(host);measure();
