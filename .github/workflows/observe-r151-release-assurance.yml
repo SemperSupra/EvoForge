@@ -1,7 +1,7 @@
-name: R151 immutable paired performance and five-world locale assurance
+name: R151 precise actual tick-count paired performance
 on:
   push:
-    branches: [rdte/observe-r151-release-assurance]
+    branches: [rdte/observe-r151-precise-precise]
 permissions:
   contents: read
   actions: read
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [paired, locales]
+        suite: [paired]
         platform:
           - {os: ubuntu-24.04, lane: chromium, browser: chromium}
           - {os: ubuntu-24.04, lane: webkit, browser: webkit}
@@ -30,8 +30,8 @@ jobs:
       - name: Test-only delta
         run: |
           set -euo pipefail
-          git diff --name-only 66f81969e7479e1af48c6d8d699757d51de87ab2 HEAD | LC_ALL=C sort >/tmp/actual
-          printf '%s\n' '.github/workflows/observe-r151-release-assurance.yml' 'experiments/observe-r151-release-assurance/locales.mjs' 'experiments/observe-r151-release-assurance/paired.mjs' | LC_ALL=C sort >/tmp/expected
+          git diff --name-only 43a293122a35e817a6e5fccc0159a37b574f68a0 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/observe-r151-release-assurance.yml' 'experiments/observe-r151-release-assurance/paired.mjs' | LC_ALL=C sort >/tmp/expected
           cmp /tmp/actual /tmp/expected
           node --check experiments/observe-r151-release-assurance/paired.mjs
           node --check experiments/observe-r151-release-assurance/locales.mjs
@@ -79,9 +79,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: r151-assurance-${{ matrix.suite }}-${{ matrix.platform.lane }}
+          name: r151-precise-${{ matrix.suite }}-${{ matrix.platform.lane }}
           path: |
-            observe-r151-perf-${{ matrix.platform.lane }}/
+            observe-r151-precise-${{ matrix.platform.lane }}/
             observe-r151-locales-${{ matrix.platform.lane }}/
           if-no-files-found: error
           retention-days: 30

@@ -6,7 +6,7 @@ import {createServer} from 'node:http';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
 
-const lane=process.argv[2],native=lane==='metal',output='observe-r151-perf-'+lane;
+const lane=process.argv[2],native=lane==='metal',output='observe-r151-precise-'+lane;
 assert.ok(['chromium','webkit','metal'].includes(lane));
 await mkdir(output,{recursive:true});
 const roots={baseline:resolve('baseline'),candidate:resolve('candidate')};
@@ -30,7 +30,7 @@ const base='http://127.0.0.1:'+server.address().port+'/';
 let browser;const receipts=[];
 const sample=page=>page.evaluate(()=>{
  const s=window.__ARENA_RPC__.getState(),c=s.knobs.state;
- return {browserMs:performance.now(),tick:s.telemetry.tick,viewRevision:c.viewRevision,
+ return {browserMs:performance.now(),tick:s.tick,telemetryTick:s.telemetry.tick,viewRevision:c.viewRevision,
    hzTarget:c.targetHz,renderDpr:c.renderDpr,backend:window.__ARENA_RPC__.getCapabilities().activeBackend,
    phase:s.phase,scene:window.__ARENA_RPC__.getSceneRecipe()?.starter??null,
    profile:window.__ARENA_RPC__.getPresentationProfile(),
@@ -69,12 +69,14 @@ async function measure(group,style){
   }else{
    assert.equal(before.profile.renderDetail.terrainGrid,style==='observe'?32:64);
   }
-  await page.waitForTimeout(18000);
+  await page.waitForTimeout(60000);
   const after=await sample(page);
   assert.equal(after.phase,'running',JSON.stringify(after));
   assert.equal(after.backend,before.backend);
   const duration=(after.browserMs-before.browserMs)/1000;
-  assert.ok(duration>=17,'Insufficient measurement wall time');
+  assert.ok(duration>=59,'Insufficient measurement wall time');
+  assert.ok(Number.isInteger(before.tick)&&Number.isInteger(after.tick)&&after.tick>=before.tick,'Exact simulation counter');
+  assert.ok(after.tick-after.telemetryTick<15&&before.tick-before.telemetryTick<15,'Telemetry cadence invariant');
   const ticksPerSecond=(after.tick-before.tick)/duration;
   const viewRevisionsPerSecond=(after.viewRevision-before.viewRevision)/duration;
   assert.ok(ticksPerSecond>=(style==='observe'?10.8:2),'Runtime throughput below declared floor');
@@ -109,13 +111,13 @@ try{
    baselineViewRevisionsPerSecond:a.viewRevisionsPerSecond,
    candidateViewRevisionsPerSecond:b.viewRevisionsPerSecond,
    viewRatio:b.viewRevisionsPerSecond/Math.max(.01,a.viewRevisionsPerSecond),
-   limit:'limited 18-second throughput A/B on cloud browsers only; scene/warmup/driver differ from physical devices'};
+   limit:'60-second actual tick-counter throughput A/B on cloud browsers only; scene/warmup/driver differ from physical devices'};
  };
  const pairs=['observe','studio'].map(compare);
  const allPass=pairs.every(p=>p.tickRatio>=.90&&p.viewRatio>=.85);
  const report={scope:'immutable artifact A/B only; identical Coastal/aquatic/lean, seed42 and backend; physical iPhone not tested',
     lane,pairs,pass:allPass,perfGate:{tickRatioMinimum:.90,viewRevisionRatioMinimum:.85},receipts};
  await writeFile(output+'/paired.json',JSON.stringify(report,null,2));
- console.log('R151_PAIRED '+JSON.stringify({lane,pass:allPass,pairs}));
+ console.log('R151_PAIRED_PRECISE '+JSON.stringify({lane,pass:allPass,pairs}));
  assert.ok(allPass,'Throughput regression exceeds predeclared browser qualification tolerance');
 }finally{await browser?.close();await new Promise(ok=>server.close(ok));}
