@@ -5,7 +5,7 @@ export async function initCPUWebGL(host){
  const {graphics,state,experience,arenaProfile,telemetry,initialTelemetry,clearTelemetryPresentation,resetInterventions,buildEcosystem,stepInterventions,seededRandom,triggerSurprise,paintInterventions,failArena,updateGraphics,publishRoster,stopThermal}=host;
  const canvas=document.getElementById('canvas'),badge=document.getElementById('backend-badge');
  let renderer,worker,disposed=false,pending=null,sequence=0,eco,snapshot,resetPending=true,bloomPending=false;
- let lastTime=performance.now(),nextAt=lastTime,smoothed=16.6,lastSample=0,refresh=true,slowMs=0;
+ let lastTime=performance.now(),nextAt=lastTime,smoothed=16.6,lastSample=0,refresh=true,slowMs=0,pausedRedraws=0;
  const error=e=>{if(!disposed&&!host.stopped)failArena(e?.message||String(e),'cpu-wasm-webgl2');};
  function dispose(){
   if(disposed)return;disposed=true;
@@ -46,7 +46,7 @@ export async function initCPUWebGL(host){
  function render(){
   if(!snapshot)return;
   const {camBuf,eye,lens,viewProj}=packCamera(host,eco,canvas);
-  renderer.draw(camBuf,snapshot,{pitch:state.camPitch,family:state.arenaFamily,refresh,cameraDetailLow:state.deviceProfile==='observe-lite'});
+  renderer.draw(camBuf,snapshot,{pitch:state.camPitch,family:state.arenaFamily,refresh,cameraDetailLow:state.deviceProfile==='observe-lite',present:host.paused});
   refresh=false;paintInterventions(viewProj,canvas.width,canvas.height);
   host.lastSubmittedCamera={eye:eye.slice(),yaw:state.camYaw,pitch:state.camPitch,aspect:lens.aspect,width:canvas.width,height:canvas.height,cssWidth:canvas.clientWidth||innerWidth||canvas.width,cssHeight:canvas.clientHeight||innerHeight||canvas.height,revision:state.viewRevision+1};
   state.viewRevision++;
@@ -68,7 +68,11 @@ export async function initCPUWebGL(host){
    const period=1000/state.targetHz;
    if(document.hidden){stopThermal();lastTime=now;nextAt=now+period;requestAnimationFrame(frame);return;}
    const stepping=!host.paused&&now>=nextAt-1;
-   if(!stepping&&!host.viewDirty&&!bloomPending){requestAnimationFrame(frame);return;}
+   // A single paused draw can leave a stale composited WebGL frame on some browsers.
+   // Complete a bounded presentation burst on view edits, never additional sim ticks.
+   if(host.paused&&host.viewDirty)pausedRedraws=3;
+   if(!host.paused)pausedRedraws=0;
+   if(!stepping&&!host.viewDirty&&!bloomPending&&pausedRedraws===0){requestAnimationFrame(frame);return;}
    const start=performance.now(),epoch=host.resetEpoch;
    host.viewDirty=false;
    if(stepping){
@@ -87,6 +91,7 @@ export async function initCPUWebGL(host){
     document.getElementById('env-telemetry').textContent='T_amb: '+state.ambientTemp.toFixed(0)+'°C | g: '+state.gravityScale.toFixed(2)+'G';
    }
    render();
+   if(host.paused&&pausedRedraws>0)pausedRedraws--;
    if(stepping&&state.performanceMode==='auto'&&arenaProfile.name!=='smoke'){
     const cost=performance.now()-start;
     slowMs=cost>period*.9?slowMs+Math.min(cost,500):Math.max(0,slowMs-2*Math.min(cost,500));

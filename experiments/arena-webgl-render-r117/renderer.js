@@ -64,7 +64,7 @@ export function createWebGLRenderer(canvas,onLoss=()=>{},{readback=false}={}){
   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,WIDTH,height,gl.RGBA_INTEGER,gl.UNSIGNED_INT,view);
  }
  let uploaded=false,disposedCheck=()=>{if(disposed)throw Error('Renderer disposed');};
- function draw(camera,storage,{pitch=0.72,family=0,refresh=true,cameraDetailLow=false}={}){
+ function draw(camera,storage,{pitch=0.72,family=0,refresh=true,cameraDetailLow=false,present=false}={}){
   disposedCheck();const n=storage.activeNodes;
   if(!Number.isInteger(n)||n<1||n>7200||camera.byteLength!==432)throw Error('Invalid camera/node ABI');
   if(refresh||!uploaded){
@@ -78,6 +78,7 @@ export function createWebGLRenderer(canvas,onLoss=()=>{},{readback=false}={}){
   if(cameraDetailLow||pitch<.14){render('foundation',cameraDetailLow?64*16*6:128*6);render('rim',cameraDetailLow?64*6:128*6,family===6?2:1);if(pitch<(cameraDetailLow?0:.14))render('turtle',16*8*6,8);}
   if(cameraDetailLow&&pitch<0)render('terrain',64*16*6);
   if(pitch>=0){render('terrain',(cameraDetailLow?32:64)**2*6);render('link',n*6);render('node',6,n);}
+  if(present)gl.flush(); // Submit paused camera presentation without synchronous readback.
   check('frame');
   return {sourceShaderSHA256,draws};
  }

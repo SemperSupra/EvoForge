@@ -28,7 +28,8 @@ jobs:
             'experiments/observe-r151-camera-soil/finalize.mjs' \
             'experiments/observe-r151-camera-soil/geometry.mjs' \
             'public/experiences/alife/index.html' \
-            'scripts/lower-arena-render.mjs' | LC_ALL=C sort > /tmp/expected
+            'scripts/lower-arena-render.mjs' \
+            'src/runtime/arena-cpu-backend.js' | LC_ALL=C sort > /tmp/expected
           cmp /tmp/actual /tmp/expected
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:

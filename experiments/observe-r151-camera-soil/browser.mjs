@@ -34,6 +34,8 @@ try{
    const paused=await read(page);row.screenshots={};row.visualCritic={};
    const shot=async label=>{
     await page.waitForFunction(()=>{const s=window.__ARENA_RPC__.getState(),v=s.visual,c=v.submittedCamera;return c&&c.revision===s.knobs.state.viewRevision&&Math.abs(c.pitch-s.knobs.state.camPitch)<1e-8&&c.eye.every((x,i)=>Math.abs(x-v.requestedEye[i])<1e-6);},null,{timeout:10000});
+    // Permit bounded presentation frames to reach the compositor; do not retry failed pixels.
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))));
     await page.waitForTimeout(100);
     const bytes=await page.screenshot({path:out+'/'+name+'-'+label+'.png'});row.screenshots[label]=createHash('sha256').update(bytes).digest('hex');
     const m=await page.evaluate(async ({b64,cssH})=>{
@@ -44,6 +46,7 @@ try{
       img.close();return {coverage:count/(w*h),coldTopShare:blue/Math.max(1,count),coldTopCoverage:blue/(w*h),bounds:[xmin/w,ymin/h,xmax/w,ymax/h]};
     },{b64:bytes.toString('base64'),cssH:viewport.height});
     row.visualCritic[label]=m;
+    row.renderedPose??={};row.renderedPose[label]=await page.evaluate(()=>window.__ARENA_RPC__.getState().visual.submittedCamera);
     if(label==='inside-edge'||label==='reentered')assert.ok(m.coldTopShare>=.12&&m.coldTopCoverage>=.005,'cold surface not visibly recovered '+JSON.stringify(m));
     if(label==='outside-underside')assert.ok(m.coverage>=.01&&m.bounds[0]>.005&&m.bounds[2]<.995&&m.bounds[3]<.97,'underside clipped or absent '+JSON.stringify(m));
    };
@@ -65,6 +68,9 @@ try{
    s=await read(page);assert.ok(inside(s)&&s.pitch>=.38,'reentry '+JSON.stringify(s));
    await page.locator('#lite-controls-toggle').click();await shot('reentered');
    assert.equal((await read(page)).tick,paused.tick,'camera changed paused simulation');
+   const idle=await read(page);await page.waitForTimeout(500);const settled=await read(page);
+   assert.equal(settled.tick,idle.tick,'paused burst advanced simulation');
+   assert.ok(settled.revision-idle.revision<=3,'paused renderer did not settle');
    await page.locator('#lite-pause').click();
    await page.waitForFunction(t=>window.__ARENA_RPC__.getState().tick>t,paused.tick,{timeout:30000});
    assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);
