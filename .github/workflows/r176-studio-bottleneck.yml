@@ -1,0 +1,157 @@
+name: R176 Studio rendering versus compute diagnostic
+on:
+  push:
+    branches: [rdte/r176-studio-bottleneck]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r176-studio-bottleneck'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Confirm test-only scope and retrieve exact public artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only c807671fa74788b28f673db9f69aab5a3c038c57 HEAD)" = '.github/workflows/r176-studio-bottleneck.yml'
+          mkdir -p paired/r170/dist receipts
+          fetch() {
+            local label="$1" id="$2" digest="$3"
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$id/zip" -o "paired/$label.zip"
+            echo "$digest  paired/$label.zip" | shasum -a 256 -c -
+            unzip -q "paired/$label.zip" -d "paired/$label/dist"
+            test "$(find "paired/$label/dist" -type f | wc -l | tr -d ' ')" = 32
+            echo "6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  paired/$label/dist/experiences/alife/compiled.wasm" | shasum -a 256 -c -
+          }
+          fetch r170 15391196732 9643625444c28c0d861b868eb0b114f18796dfc0f1c273e2943cd4958ba06d33
+          cp -R paired/r170 paired/diagnostic
+      - name: Isolate WebGL submission cost in derived artifact only
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const path='paired/diagnostic/dist/experiences/alife/arena-cpu-backend.js',s=await readFile(path,'utf8'),anchor='renderer.draw(camBuf,snapshot,{pitch:state.camPitch,family:state.arenaFamily,refresh,cameraDetailLow:state.deviceProfile===\'observe-lite\',present:host.paused});';
+          assert.equal(s.split(anchor).length,2);const patched=s.replace(anchor,'/* R176 diagnostic: omit WebGL draw, not worker step, snapshots, UI or telemetry. */');
+          await writeFile(path,patched);const hash=v=>createHash('sha256').update(v).digest('hex');await writeFile('receipts/patch.json',JSON.stringify({scope:'diagnostic only; not a product mode',before:hash(s),after:hash(patched)},null,2));
+          JS
+          node --check paired/diagnostic/dist/experiences/alife/arena-cpu-backend.js
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Actual paired browser runs
+        env:
+          LANE: ${{ matrix.lane }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium,webkit} from '@playwright/test';
+          import {serve} from './experiments/human-ux-r58/server.mjs';
+          import {writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          import {resolve} from 'node:path';
+          const lane=process.env.LANE,native=lane==='metal',root=process.cwd();
+          const servers={};let browser;
+          const rows=[],pairs=[];
+          const save=()=>writeFile(resolve(root,'receipts/receipt.json'),JSON.stringify({lane,physicalDevice:false,rows,pairs},null,2));
+          const sample=page=>page.evaluate(()=>{
+            const a=window.__ARENA_RPC__,s=a.getState(),t=s.telemetry;
+            const c=a.getColorPresentation?.(),r=c?a.getWorldControls().roster:null;let parity=null;if(c&&c.sampleTick===t.tick){const counts={herbivore:0,carnivore:0,scavenger:0,omnivore:0};parity=r.every(x=>{if(!Object.hasOwn(counts,x.guild)||x.guildSampleTick!==t.tick||x.diet?.length!==4||x.guildColor!==c.palette[x.guild]?.color)return false;counts[x.guild]++;return true;})&&Object.keys(counts).every(k=>counts[k]===t.guilds[k]);}
+            return {tick:s.tick,phase:s.phase,sampleTick:t.tick,sampled:t.sampled,fps:t.fps,parity,
+              population:Object.values(t.populations).reduce((a,b)=>a+(b??0),0),
+              initialCounts:s.knobs.state.popCounts,seed:s.knobs.state.seed,profile:a.getPresentationProfile().id,deviceProfile:s.knobs.state.deviceProfile,
+              targetHz:s.knobs.state.targetHz,perf:document.getElementById('perf-line')?.textContent,
+              backend:a.getCapabilities().activeBackend};
+          });
+          try {
+            for(const version of ['diagnostic','r170']){process.chdir(resolve(root,'paired',version));servers[version]=await serve();}
+            process.chdir(root);
+            browser=await(lane==='webkit'?webkit:chromium).launch(native?{channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']}:lane==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:undefined);
+            for(const profile of ['studio']){
+              // Counterbalance order by profile and lane; no sceneLab founder cap.
+              const order=lane==='webkit'?['diagnostic','r170']:['r170','diagnostic'];
+              for(const version of order){
+                const row={version,profile,lane,status:'NOT_RUN',samples:[],errors:[],httpErrors:[]};
+                const ctx=await browser.newContext({viewport:profile==='studio'?{width:1440,height:900}:{width:390,height:844},deviceScaleFactor:1,hasTouch:profile!=='studio',serviceWorkers:'block'});
+                let page;
+                try{
+                  page=await ctx.newPage();page.setDefaultTimeout(20000);
+                  page.on('pageerror',e=>row.errors.push(e.message));
+                  page.on('response',r=>{if(r.status()>=400)row.httpErrors.push({url:r.url(),status:r.status()});});
+                  await page.goto(servers[version].base+'experiences/alife/index.html?profile='+profile+'&mode='+(profile==='studio'?'play':'observe')+'&backend='+(native?'webgpu':'webgl2')+'&lang=en&seed=42');
+                  await page.waitForFunction(()=>window.__ARENA_RPC__||document.getElementById('mobile-start')?.getClientRects().length,null,{timeout:120000});
+                  const entry=page.locator('#mobile-start');
+                  if(await entry.isVisible()){
+                    const check=page.locator('#mobile-check-graphics');
+                    if(await check.isVisible()&&await check.isEnabled()){
+                      await check.click();
+                      await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled,null,{timeout:60000});
+                    }
+                    await page.locator('#mobile-start-button').click();
+                  }
+                  await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||(s?.telemetry?.sampled&&s.telemetry.tick>=30);},null,{timeout:180000});
+                  const initial=await sample(page);row.initial=initial;
+                  assert.equal(initial.phase,'running');assert.equal(initial.backend,native?'webgpu':'cpu-wasm-webgl2');
+                  assert.equal(initial.profile,profile);assert.equal(initial.seed,42);
+                  assert.ok(Array.isArray(initial.initialCounts));const founders=initial.initialCounts.reduce((a,b)=>a+b,0);assert.ok(profile==='studio'?founders>16:founders===16,'unexpected default profile founder count '+founders);
+                  const start=performance.now();
+                  let last=initial.sampleTick,lastUpdate=start,maxQuiet=0,updates=0,maxLag=0;
+                  while(performance.now()-start<30000){
+                    await page.waitForTimeout(1000);
+                    const x=await sample(page),now=performance.now();row.samples.push({...x,elapsed:(now-start)/1000});
+                    assert.equal(x.phase,'running');assert.equal(x.parity,true,'roster telemetry parity');
+                    if(x.sampleTick!==last){maxQuiet=Math.max(maxQuiet,(now-lastUpdate)/1000);last=x.sampleTick;lastUpdate=now;updates++;}
+                    maxLag=Math.max(maxLag,x.tick-x.sampleTick);
+                  }
+                  const end=await sample(page),elapsed=(performance.now()-start)/1000;
+                  row.metrics={elapsed,ticksPerSecond:(end.tick-initial.tick)/elapsed,updates,maxQuiet:Math.max(maxQuiet,(performance.now()-lastUpdate)/1000),maxLag,end};
+                  const png=await page.screenshot({path:resolve(root,'receipts',version+'-'+profile+'.png')});
+                  row.screenshotSha256=createHash('sha256').update(png).digest('hex');
+                  assert.deepEqual(row.errors,[]);assert.deepEqual(row.httpErrors,[]);
+                  assert.ok(row.metrics.ticksPerSecond>0&&updates>=3,'simulation or telemetry stalled');
+                  row.status='PASS';
+                }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:resolve(root,'receipts',version+'-'+profile+'-failure.png')}).catch(()=>{});}
+                finally{rows.push(row);await save();await ctx.close();}
+              }
+              const a=rows.find(x=>x.version==='diagnostic'&&x.profile===profile),b=rows.find(x=>x.version==='r170'&&x.profile===profile);
+              const pair={profile,status:'FAIL'};
+              if(a.status==='PASS'&&b.status==='PASS'){
+                pair.noDrawToNormalRatio=a.metrics.ticksPerSecond/b.metrics.ticksPerSecond;
+                pair.sameInitialCounts=JSON.stringify(a.initial.initialCounts)===JSON.stringify(b.initial.initialCounts);
+                pair.sameTarget=a.initial.targetHz===b.initial.targetHz;
+                pair.status=pair.sameInitialCounts&&pair.sameTarget?'MEASURED':'FAIL';
+              }
+              pairs.push(pair);await save();
+            }
+            console.log(JSON.stringify({lane,pairs,rows:rows.map(r=>({version:r.version,profile:r.profile,status:r.status,error:r.error,metrics:r.metrics}))}));
+            assert.ok(pairs.length===1&&pairs[0].status==='MEASURED','diagnostic measurements incomplete');
+          }finally{await browser?.close();for(const s of Object.values(servers))await s.close();await save();}
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r176-diagnostic-${{ matrix.lane }}
+          path: receipts/
+          if-no-files-found: error
+          retention-days: 30
