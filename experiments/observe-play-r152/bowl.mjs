@@ -6,7 +6,7 @@ export const LIMITS=Object.freeze({hz:12,maxAngle:12*Math.PI/180,maxRate:24*Math
 const finite=(v,n)=>{if(!Number.isFinite(v))throw new RangeError(n);return v;};
 const disk=(x,z,max)=>{const r=Math.hypot(x,z),s=r>max?max/r:1;return [x*s,z*s];};
 const advance=(x,z,tx,tz,maxStep)=>{const [dx,dz]=disk(tx-x,tz-z,maxStep);return [x+dx,z+dz];};
-function plane(basin,volume,x,z){
+export function plane(basin,volume,x,z){
  let lo=Infinity,hi=-Infinity;
  for(const p of basin.cells){const ground=p.ground-x*p.x-z*p.z;lo=Math.min(lo,ground);hi=Math.max(hi,ground);}
  lo-=1;hi+=volume/(basin.cells.length*basin.cellArea)+1;
