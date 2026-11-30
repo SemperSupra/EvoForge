@@ -1,0 +1,41 @@
+name: R174 standalone inertial water reference
+on:
+  push:
+    branches: [rdte/r174-inertial-water-reference]
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r174-inertial-water-reference'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Exact reference-only scope and actual numerical run
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r174-evidence
+          git diff --name-only ff6b9888f22ed130f1c1da3415218770e7da489d HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r174-inertial-water-reference.yml' 'experiments/observe-play-r174/inertial-water.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          node --check experiments/observe-play-r174/inertial-water.mjs
+          node experiments/observe-play-r174/inertial-water.mjs | tee r174-evidence/log.txt
+          node -e "const x=require('./r174-evidence/receipt.json');if(!x.pass||x.rows.length!==3||!x.propagation.farCellsAffected)process.exit(1)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r174-reference-${{ matrix.os }}
+          path: r174-evidence/
+          if-no-files-found: error
+          retention-days: 30
