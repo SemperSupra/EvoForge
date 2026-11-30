@@ -19,7 +19,7 @@ const types={
  fsLink:{float:'edge shade lum',vec3:'col'},
  vsNode:{vec2:'uv axes',Node:'n',vec3:'p forward right up d projected worldP',uint:'sp lid linkA',float:'taper'},
  fsNode:{vec2:'uv',float:'r angle limit z shade luminance sensor',bool:'boneCore shaft ends',vec3:'normal color'},
- foundationY:{float:'r'},foundationVertex:{},foundationCorner:{},liteShellPoint:{},liteShellXZ:{},
+ foundationY:{float:'r'},foundationVertex:{},foundationCorner:{},liteShellPoint:{},reverseShellTriangle:{},liteShellXZ:{},
  vsFoundation:{uint:'q',float:'a inner r',vec2:'xz'},
  vsFoundationRim:{uint:'q',float:'a r y',vec2:'xz'},
  fsFoundation:{float:'strata grain'},
