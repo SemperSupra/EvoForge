@@ -1,0 +1,171 @@
+name: R173 Guardian clearance in low terrain families
+on:
+  push:
+    branches: [rdte/r173-guardian-low-terrain]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r173-guardian-low-terrain'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+          - {os: macos-15, lane: metal, browser: chromium}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Confirm test-only scope and retrieve exact public artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only 482488809ea6ccc049749ddbd9c53cab691abc55 HEAD)" = '.github/workflows/r173-guardian-low-terrain.yml'
+          mkdir -p paired/r161/dist receipts
+          fetch() {
+            local label="$1" id="$2" digest="$3"
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$id/zip" -o "paired/$label.zip"
+            echo "$digest  paired/$label.zip" | shasum -a 256 -c -
+            unzip -q "paired/$label.zip" -d "paired/$label/dist"
+            test "$(find "paired/$label/dist" -type f | wc -l | tr -d ' ')" = 32
+            echo "6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  paired/$label/dist/experiences/alife/compiled.wasm" | shasum -a 256 -c -
+          }
+
+          fetch r161 15376640949 fc044ab0866f838116042a0d560e373d1f859b53c65625e76886c9c9a0aaf2ac
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Apply render-only Guardian containment experiment
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const root='paired/r161/dist/experiences/alife/',hash=v=>createHash('sha256').update(v).digest('hex'),changes={};
+          const replace=(s,a,b)=>{assert.equal(s.split(a).length,2,'anchor '+a);return s.replace(a,()=>b);};
+          async function patch(name,fn){const old=await readFile(root+name,'utf8'),s=fn(old);assert.notEqual(s,old);await writeFile(root+name,s);changes[name]={before:hash(old),after:hash(s)};}
+          await writeFile('receipts/preflight.json',JSON.stringify({status:'patch-started',baselineArtifact:15376640949}));
+          // Parse exact existing ellipsoid centers and axes; conservative rectangle-corner bound.
+          const gpu=await readFile(root+'webgpu-backend.js','utf8');
+          const vertex=gpu.slice(gpu.indexOf('@vertex fn vsWorldTurtle'),gpu.indexOf('@fragment fn fsWorldTurtle'));
+          const triples=src=>Array.from(src.matchAll(/vec3<f32>\(([-.\d]+),([-.\d]+),([-.\d]+)\)/g),m=>m.slice(1).map(Number));
+          const centers=triples(vertex.slice(vertex.indexOf('let centers='),vertex.indexOf('let axes=')));
+          const axes=triples(vertex.slice(vertex.indexOf('let axes='),vertex.indexOf('let q=')));
+          assert.equal(centers.length,8);assert.equal(axes.length,8);
+          const scale=.78,maxNormalizedRadius=Math.max(...centers.map((c,i)=>Math.hypot(Math.abs(c[0])+axes[i][0],Math.abs(c[2])+axes[i][2])*scale));
+          assert.ok(maxNormalizedRadius<.95,'horizontal footprint must be inside arena radius');
+          // x/z contraction is uniform about world center; retain the vertical depth
+          // so the low-angle view can reveal the head and feet beneath the surface.
+          await patch('webgpu-backend.js',s=>{
+            s=replace(s,'vec2<f32>(cam.arena.radius*.26,0.0),cam.multi.arenaFamily==6u);','vec2<f32>(cam.arena.radius*.62,0.0),cam.multi.arenaFamily==6u);');
+            s=replace(s,'let anchor:f32=terrainHeight(anchorPoint)-.16;','let terrainFloor:f32=select(select(select(terrainHeight(anchorPoint),-.47,cam.multi.arenaFamily==5u),-.90,cam.multi.arenaFamily==4u),-1.45*(.65+abs(cam.arena.bowlSlope))-.45*(1.0+.2/cam.arena.radius),cam.multi.arenaFamily==1u);let anchor:f32=min(terrainHeight(anchorPoint),terrainFloor)-.16;');
+            s=replace(s,'var p:vec3<f32>=vec3<f32>(0.0,anchor,0.0)+(centers[part]+n*axes[part])*cam.arena.radius;','var p:vec3<f32>=vec3<f32>(0.0,anchor,0.0)+(centers[part]+n*axes[part])*cam.arena.radius; p.x=p.x*.78; p.z=p.z*.78;');
+            s=replace(s,'let normal=normalize(n/axes[part]);','let normal=normalize(n/(axes[part]*vec3<f32>(.78,1.0,.78)));');
+            s=replace(s,'rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);','const guardianDrawn=state.camPitch<=.50&&canvas.dataset.guardianSuppress!=="true"; if(guardianDrawn){rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);}');
+            s=replace(s,'const workStarted=performance.now();device.queue.submit([encoder.finish()]);','const workStarted=performance.now();device.queue.submit([encoder.finish()]); canvas.dataset.guardianDrawn=String(guardianDrawn);canvas.dataset.guardianPitch=String(state.camPitch);');
+            return s;
+          });
+          await patch('render-shaders.js',s=>{
+            s=replace(s,'vec2(cam.arena.radius*.26,0.0),cam.multi.arenaFamily==6u);','vec2(cam.arena.radius*.62,0.0),cam.multi.arenaFamily==6u);');
+            s=replace(s,'float anchor = terrainHeight(anchorPoint)-.16;','float terrainFloor = choose(choose(choose(terrainHeight(anchorPoint),-.47,cam.multi.arenaFamily==5u),-.90,cam.multi.arenaFamily==4u),-1.45*(.65+abs(cam.arena.bowlSlope))-.45*(1.0+.2/cam.arena.radius),cam.multi.arenaFamily==1u);float anchor = min(terrainHeight(anchorPoint),terrainFloor)-.16;');
+            s=replace(s,'vec3 p = vec3(0.0,anchor,0.0)+(centers[part]+n*axes[part])*cam.arena.radius;','vec3 p = vec3(0.0,anchor,0.0)+(centers[part]+n*axes[part])*cam.arena.radius; p.x=p.x*.78; p.z=p.z*.78;');
+            s=replace(s,'vec3 normal = normalize(n/axes[part]);','vec3 normal = normalize(n/(axes[part]*vec3(.78,1.0,.78)));');
+            return s;
+          });
+          await patch('webgl-renderer.js',s=>replace(s,"render('turtle',16*8*6,8);","const guardianDrawn=pitch<=.50&&canvas.dataset.guardianSuppress!=='true';if(guardianDrawn)render('turtle',16*8*6,8);canvas.dataset.guardianDrawn=String(guardianDrawn);canvas.dataset.guardianPitch=String(pitch);"));
+          await patch('index.html',s=>{
+            s=replace(s,'case 6:h=Math.max((R*.62)**2,(r-R*.62)**2)*.48**2-.25;break;','case 6:h=Math.max((R*.36)**2,(r-R*.62)**2)*.48**2-.25;break;');
+            s=replace(s,'const base=state.guardianPeek?surface(0,0)-state.arenaRadius*.10:.4,distance=cameraViewDistance();','const base=state.guardianPeek?(state.arenaFamily===6?surface(state.arenaRadius*.62,0):state.arenaFamily===5?Math.min(surface(0,0),-.47):state.arenaFamily===4?Math.min(surface(0,0),-.90):state.arenaFamily===1?Math.min(surface(0,0),-1.45*(.65+Math.abs(state.bowlSlope))-.45*(1+.2/state.arenaRadius)):surface(0,0))-state.arenaRadius*.10:.4,distance=cameraViewDistance();');
+            s=replace(s,"top:()=>{state.guardianPeek=false;state.camPitch=1.50;}","top:()=>{state.guardianPeek=false;state.camPitch=1.50;state.camCenterX=0;state.camCenterZ=0;if(state.deviceProfile==='observe-lite'&&innerHeight<=500&&viewportAspect()>1)state.camDist=Math.max(state.camDist,state.arenaRadius*4.4);}");
+            return s;
+          });
+          assert.equal(hash(await readFile(root+'compiled.wasm')),'6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4');
+          await writeFile('receipts/patch.json',JSON.stringify({scope:'experimental derived artifact, not release source',scale,maxNormalizedRadius,angleGateRadians:.50,changes},null,2));
+          JS
+          node --check paired/r161/dist/experiences/alife/webgpu-backend.js
+          node --check paired/r161/dist/experiences/alife/render-shaders.js
+          node --check paired/r161/dist/experiences/alife/webgl-renderer.js
+      - name: Actual compact browser biome and locale journeys
+        env:
+          LANE: ${{ matrix.lane }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium,webkit} from '@playwright/test';
+          import {serve} from './experiments/human-ux-r58/server.mjs';
+          import {configureNativeInput} from './experiments/native-input-r107.mjs';
+          import {readFile,writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          import {resolve} from 'node:path';
+          const lane=process.env.LANE,native=lane==='metal',root=process.cwd(),rows=[];
+          process.chdir(resolve(root,'paired/r161'));const server=await serve();process.chdir(root);
+          let browser;
+          const save=()=>writeFile(resolve(root,'receipts/receipt.json'),JSON.stringify({lane,artifact:15376640949,physicalDevice:false,rows},null,2));
+          const read=page=>page.evaluate(()=>{
+           const a=window.__ARENA_RPC__,s=a.getState(),k=s.knobs.state,c=document.getElementById('canvas'),r=c.getBoundingClientRect();
+           return {tick:s.tick,phase:s.phase,backend:a.getCapabilities().activeBackend,profile:a.getPresentationProfile().id,family:k.arenaFamily,pitch:k.camPitch,distance:k.camDist,radius:k.arenaRadius,guardianDrawn:c.dataset.guardianDrawn,guardianPitch:Number(c.dataset.guardianPitch),peek:k.guardianPeek,pose:s.visual.submittedCamera,canvas:{x:r.x,y:r.y,w:r.width,h:r.height},viewport:{w:innerWidth,h:innerHeight}};
+          });
+          try{
+           browser=await(lane==='webkit'?webkit:chromium).launch(native?{channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']}:lane==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:undefined);
+           for(const profile of ['studio','observe-lite']){
+            const lite=profile==='observe-lite',viewport=lite?{width:730,height:245}:{width:1440,height:900};
+            const ctx=await browser.newContext({viewport,hasTouch:lite,deviceScaleFactor:1,serviceWorkers:'block'});let page;
+            const row={profile,lane,status:'NOT_RUN',screens:{},errors:[],families:[]};
+            try{
+             page=await ctx.newPage();page.setDefaultTimeout(20000);
+             if(native&&lite)await configureNativeInput(ctx,page,true,'r167');
+             page.on('pageerror',e=>row.errors.push(e.message));
+             const click=id=>page.evaluate(id=>document.getElementById(id).click(),id);
+             const shot=async label=>{await page.waitForFunction(()=>{const a=window.__ARENA_RPC__,s=a.getState(),c=document.getElementById('canvas');return s.visual.submittedCamera?.revision===s.knobs.state.viewRevision&&Math.abs(Number(c.dataset.guardianPitch)-s.knobs.state.camPitch)<1e-6;},null,{timeout:15000});await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r)))));await page.waitForTimeout(150);const b=await page.screenshot({path:resolve(root,'receipts',profile+'-'+label+'.png')});const state=await read(page);row.screens[label]={sha256:createHash('sha256').update(b).digest('hex'),state};return state;};
+             await page.goto(server.base+'experiences/alife/index.html?sceneLab=1&profile='+profile+'&mode='+(lite?'observe':'play')+'&backend='+(native?'webgpu':'webgl2')+'&lang=en&seed=42');
+             await page.locator('#mobile-start').waitFor({state:'visible'});
+             if(!lite){await page.locator('#mobile-check-graphics').click();await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled,null,{timeout:60000});}
+             await page.locator('#scene-starter').selectOption('coastal/aquatic/lean');await page.locator('#mobile-start-button').click();
+             await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||(s?.telemetry?.sampled&&s.telemetry.tick>=30);},null,{timeout:120000});
+             assert.equal((await read(page)).phase,'running');await click(lite?'lite-pause':'btn-pause');const paused=await read(page);assert.equal(paused.phase,'paused');
+             for(const f of lite?[0]:[0,1,2,3,4,5,6]){
+              if(!lite)await click('fam-'+f);
+              await click('cam-home');let normal=await shot('f'+f+'-home');assert.equal(normal.family,f);assert.equal(normal.guardianDrawn,'false');
+              await click('cam-top');let top=await shot('f'+f+'-top');assert.equal(top.guardianDrawn,'false');if(lite)assert.ok(top.distance/top.radius>=4.39,'top framing distance');
+              await click('cam-under');let edge=await shot('f'+f+'-edge');assert.equal(edge.guardianDrawn,'true');assert.ok(edge.pitch<=.50);assert.equal(edge.tick,paused.tick);
+              await page.evaluate(()=>document.getElementById('canvas').dataset.guardianSuppress='true');await click('cam-under');let hidden=await shot('f'+f+'-edge-hidden');assert.equal(hidden.guardianDrawn,'false');
+              const pair=await Promise.all(['edge','edge-hidden'].map(k=>readFile(resolve(root,'receipts',profile+'-f'+f+'-'+k+'.png')).then(b=>b.toString('base64'))));
+              const delta=await page.evaluate(async pair=>{const imgs=await Promise.all(pair.map(async s=>createImageBitmap(await(await fetch('data:image/png;base64,'+s)).blob())));const c=document.createElement('canvas');c.width=imgs[0].width;c.height=imgs[0].height;const x=c.getContext('2d',{willReadFrequently:true});let a=[];for(const im of imgs){x.drawImage(im,0,0);a.push(x.getImageData(0,0,c.width,c.height).data);}let n=0,x0=c.width,y0=c.height,x1=0,y1=0;for(let i=0;i<a[0].length;i+=4){if(Math.max(...[0,1,2].map(k=>Math.abs(a[0][i+k]-a[1][i+k])))>25){n++;const p=i/4,px=p%c.width,py=Math.floor(p/c.width);x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py);y1=Math.max(y1,py);}}return {pixels:n,fraction:n/(c.width*c.height),bounds:[x0,y0,x1,y1]};},pair);
+              row.pixelDeltas??={};row.pixelDeltas[f]=delta;assert.ok(delta.fraction>=.002,'Guardian insufficient visible pixels '+JSON.stringify(delta));
+              await page.evaluate(()=>delete document.getElementById('canvas').dataset.guardianSuppress);await click('cam-under');await click('cam-orbit');await click('cam-right');let rotated=await shot('f'+f+'-rotated');assert.equal(rotated.guardianDrawn,'true');
+              await click('cam-home');let back=await shot('f'+f+'-return');assert.equal(back.guardianDrawn,'false');
+              // Ordinary orbit controls must expose Guardian, not only special peek.
+              await click('cam-orbit');await click('cam-down');await click('cam-down');let ordinary=await shot('f'+f+'-ordinary-tilt');assert.equal(ordinary.guardianDrawn,'true');assert.equal(ordinary.peek,false);
+              await click('cam-up');await click('cam-up');let upright=await shot('f'+f+'-ordinary-return');assert.equal(upright.guardianDrawn,'false');assert.equal(upright.tick,paused.tick);
+              row.families.push(f);
+             }
+             assert.deepEqual(row.errors,[]);row.status='PASS';
+            }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:resolve(root,'receipts',profile+'-failure.png')}).catch(()=>{});}
+            finally{rows.push(row);await save();await ctx.close();}
+           }
+           console.log(JSON.stringify({lane,rows:rows.map(r=>({profile:r.profile,status:r.status,error:r.error,families:r.families,screens:Object.keys(r.screens).length}))}));
+           assert.ok(rows.every(r=>r.status==='PASS'),'Guardian family/framing scenarios failed');
+          }finally{await browser?.close();await server.close();await save();}
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r173-low-terrain-${{ matrix.lane }}
+          path: receipts/
+          if-no-files-found: error
+          retention-days: 30
