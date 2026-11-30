@@ -28,11 +28,13 @@ export function testArenaNumerics(html){
    const tokens=(code.replace(/\/\*[\s\S]*?\*\//g,'').replace(/\/\/[^\n]*/g,'').match(/\b[A-Za-z_][A-Za-z_0-9]*\b/g)||[]).filter(t=>reserved.has(t));
    assert(name+' has no reserved-word tokens ('+tokens.join(',')+')',tokens.length===0);
  }
- assert('fragment derivative is evaluated before discard',render.indexOf('let gridWidth = max(fwidth')<render.indexOf('if (r > cam.arena.radius + 0.2) { discard; }'));
+ const terrainFragment=render.slice(render.indexOf('fn fsTerrain('));
+ assert('closed polar terrain requires no fragment clipping or divergent derivative',terrainFragment.includes('fwidth(xz/.6)')&&!/\bdiscard\b/.test(terrainFragment)&&terrainFragment.includes('if(cam.targetPos.z<.5)'));
+ assert('same polar parameterization for top/bottom and rims',render.includes('let xz:vec2<f32> = liteShellXZ(vIdx);')&&render.includes('liteShellXZ(reverseShellTriangle(i))')&&render.includes('liteShellPoint(j/6u+q%2u,select(bands,0u,ring==1u))'));
  assert('degenerate SDF gradient guarded',compute.includes('if(dot(gradient,gradient)<1e-12)'));
  assert('shared head snapshot precedes integration',html.includes('cpass.setPipeline(snapshotPipe);cpass.dispatchWorkgroups(groups);\n    cpass.setPipeline(integratePipe)')&&compute.includes('let senseP=nodes[params.totalNodes+creatures[cid].firstNode].pos.xyz;'));
  assert('constraint displacement does not inject momentum',compute.includes('nodes[idx].prev.xyz+(p-preCorrection)'));
- assert('scaled ecology and terrain agree',compute.includes('params.arena.radius*2.0+1.0')&&render.includes('cam.arena.radius*2.0+1.0')&&render.includes('cam.arena.radius+0.5'));
+ assert('scaled ecology and terrain agree',compute.includes('params.arena.radius*2.0+1.0')&&render.includes('cam.arena.radius*2.0+1.0')&&render.includes('mix(inner,cam.arena.radius+.2,f32(band)/f32(bands))'));
  assert('crater uniforms and motion telemetry stay separate',html.includes('packCraters(f32,64);packImpacts(f32,128)')&&html.includes('packCraters(cf32,44)')&&html.includes('fastMovingNodes = arr[23]')&&html.includes('craters:arr[28]'));
  return {checks,tested,legacyMisses,correctedMisses:0};
 }
