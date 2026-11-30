@@ -200,6 +200,8 @@ body.mobile-panel-left #viewport-tool-stack,body.mobile-panel-right #viewport-to
 .guild-mix span{display:inline-flex;align-items:center;gap:3px;white-space:normal;max-width:100%}.guild-mix i{width:7px;height:7px;border-radius:2px;outline:1px solid #64748b;display:inline-block}
 body[data-color-mode="guild"] .faction-card .dot{background:var(--muted)!important}body[data-color-mode="environment"] .faction-card .dot{background:var(--muted)!important}
 @media(max-width:1199px),(pointer:coarse){#hud-left,#hud-right,body.mobile-panel-left #hud-left,body.mobile-panel-right #hud-right{top:calc(var(--toolbar-height) + 66px)}.hud-section>summary,.collapse-sections,.color-mode-controls button{min-height:44px}}
+@media(max-width:1199px) and (min-width:1000px){:root{--left-panel-width:clamp(285px,29vw,330px);--right-panel-width:clamp(285px,29vw,330px)}}
+@media(max-width:1199px),(pointer:coarse){.hud-section{margin-top:3px}.hud-content{padding:4px 6px 5px}#hud-left,#hud-right,body.mobile-panel-left #hud-left,body.mobile-panel-right #hud-right{padding:6px 8px}.guild-pill{padding:3px}.color-mode-controls{gap:3px}#color-mode-status{margin:3px 0}}
 @media(max-width:999px){:root{--left-panel-width:min(46vw,390px);--right-panel-width:min(46vw,390px)}}
 @media(max-width:640px){:root{--left-panel-width:min(54vw,330px);--right-panel-width:min(54vw,330px)}}
 @media(max-height:500px) and (pointer:coarse){#hud-left,#hud-right,body.mobile-panel-left #hud-left,body.mobile-panel-right #hud-right{width:min(42vw,350px)!important} :root{--left-panel-width:min(42vw,350px);--right-panel-width:min(42vw,350px)}}
