@@ -1,0 +1,38 @@
+name: R152 bounded physical bowl tipping reference
+on:
+  push:
+    branches: [rdte/observe-play-r152-bowl]
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: github.repository == 'SemperSupra/EvoForge'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Exact reference-only source and conservation tests
+        run: |
+          set -euo pipefail
+          git diff --name-only ff6b9888f22ed130f1c1da3415218770e7da489d HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/observe-play-r152-bowl.yml' 'experiments/observe-play-r152/bowl.mjs' 'experiments/observe-play-r152/test.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          mkdir -p evidence
+          node experiments/observe-play-r152/test.mjs | tee evidence/receipt.jsonl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: r152-bowl-${{ matrix.os }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
