@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           git diff --name-only 66f81969e7479e1af48c6d8d699757d51de87ab2 HEAD | LC_ALL=C sort >/tmp/actual
-          printf '%s\n' '.github/workflows/observe-r152-bounded-view.yml' 'experiments/ecosystem-meta-r124/generate-organisms.mjs' 'experiments/observe-r151-camera-soil/browser.mjs' 'experiments/observe-r151-camera-soil/finalize.mjs' 'experiments/observe-r151-camera-soil/geometry.mjs' 'public/experiences/alife/index.html' | LC_ALL=C sort >/tmp/expected
+          printf '%s\n' '.github/workflows/observe-r152-bounded-view.yml' 'experiments/ecosystem-meta-r124/generate-organisms.mjs' 'experiments/observe-r151-camera-soil/browser.mjs' 'experiments/observe-r151-camera-soil/finalize.mjs' 'experiments/observe-r151-camera-soil/geometry.mjs' 'public/experiences/alife/index.html' 'src/ui/chrome.mjs' | LC_ALL=C sort >/tmp/expected
           cmp /tmp/actual /tmp/expected
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
