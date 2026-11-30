@@ -32,7 +32,27 @@ try{
    page=await ctx.newPage();page.setDefaultTimeout(15000);if(native&&c.touch)await configureNativeInput(ctx,page,true,'r155-qa');
    page.on('pageerror',e=>row.errors.push(e.message));
    const click=id=>page.locator('#'+id).click();
-   const shot=async label=>{await page.waitForFunction(()=>{const s=window.__ARENA_RPC__.getState(),v=s.visual,c=v.submittedCamera;return c&&Math.abs(c.pitch-s.knobs.state.camPitch)<1e-8&&c.eye.every((x,i)=>Math.abs(x-v.requestedEye[i])<1e-6);},null,{timeout:10000});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))));await page.waitForTimeout(250);const data=await page.screenshot({path:out+'/'+c.id+'-'+label+'.png'});const state=await read(page);row.screens[label]={sha256:createHash('sha256').update(data).digest('hex'),state};return state;};
+   const shot=async label=>{await page.waitForFunction(()=>{const s=window.__ARENA_RPC__.getState(),v=s.visual,c=v.submittedCamera;return c&&Math.abs(c.pitch-s.knobs.state.camPitch)<1e-8&&c.eye.every((x,i)=>Math.abs(x-v.requestedEye[i])<1e-6);},null,{timeout:10000});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))));await page.waitForTimeout(250);const data=await page.screenshot({path:out+'/'+c.id+'-'+label+'.png'});const state=await read(page);row.screens[label]={sha256:createHash('sha256').update(data).digest('hex'),state};
+    if(['placed','rearmed','guardian','guardian-night'].includes(label)){
+      const pixels=await page.evaluate(async ({b64,label})=>{
+       const img=await createImageBitmap(await (await fetch('data:image/png;base64,'+b64)).blob()),cv=document.createElement('canvas');cv.width=img.width;cv.height=img.height;
+       const ctx=cv.getContext('2d');ctx.drawImage(img,0,0);const {width:w,height:h}=cv,d=ctx.getImageData(0,0,w,h).data;
+       const beacon=document.getElementById('beacon-overlay'),bx=Number(beacon.dataset.x)*w/innerWidth,by=Number(beacon.dataset.y)*h/innerHeight;
+       let yellow=0,green=0,blue=0,body=0;
+       for(let y=Math.floor(h*.17);y<h*.82;y++)for(let x=Math.floor(w*.15);x<w*.85;x++){
+        const i=(y*w+x)*4,r=d[i],g=d[i+1],b=d[i+2];
+        if(Math.abs(x-bx)<25*w/innerWidth&&Math.abs(y-by)<30*h/innerHeight&&r>185&&g>175&&b<175&&g-b>35)yellow++;
+        if(y>h*.47&&g>=45&&g>r*1.28&&g>b*1.45&&g-r>12)green++;
+        if(y<h*.60&&b>r+12&&b>g+5&&b>36)blue++;
+        if(y>h*.43&&y<h*.72&&r>30&&r>g&&g>b+8)body++;
+       }
+       img.close();return {yellow,greenShare:green/(w*h),blueShare:blue/(w*h),bodyShare:body/(w*h)};
+      },{b64:data.toString('base64'),label});
+      row.screens[label].pixels=pixels;
+      if(label==='placed'||label==='rearmed')assert.ok(pixels.yellow>=12,'Beacon marker not visibly bright '+JSON.stringify(pixels));
+      else assert.ok(pixels.greenShare>.0005&&pixels.bodyShare>.0005&&pixels.blueShare>.0005,'Guardian, soil or surface not visibly present '+JSON.stringify(pixels));
+    }
+    return state;};
    await page.goto(base+'experiences/alife/index.html?sceneLab=1&profile='+c.profile+'&mode='+c.mode+'&backend='+(native?'webgpu':'webgl2')+'&lang=en&seed=42');
    await page.locator('#mobile-start').waitFor({state:'visible'});
    if(c.profile==='studio'){await click('mobile-check-graphics');await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled,null,{timeout:30000});}
@@ -41,7 +61,7 @@ try{
    await click('mobile-start-button');
    await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||s?.tick>=30;},null,{timeout:120000});
    if(c.profile==='studio'){await page.evaluate(()=>window.__ARENA_RPC__.setWorldControls({cycle:{enabled:true,frozen:true,phase:.5}}));await click('btn-pause');}else await click('lite-pause');
-   const s=await shot('home');assert.equal(s.phase,'running');assert.ok(s.draws.guardian>0&&s.draws.rim>0,'missing Guardian or rim draw');assert.equal(s.profile.renderDetail.soilThickness,.16);assert.equal(s.profile.renderDetail.terrainTopology,c.profile==='studio'?'polar-128x32-closed-shell':'polar-64x16-closed-shell');
+   const s=await shot('home');assert.equal(s.phase,'paused');assert.ok(s.draws.guardian>0&&s.draws.rim>0,'missing Guardian or rim draw');assert.equal(s.profile.renderDetail.soilThickness,.16);assert.equal(s.profile.renderDetail.terrainTopology,c.profile==='studio'?'polar-128x32-closed-shell':'polar-64x16-closed-shell');
    if(c.profile==='studio'){
     const buttons=await page.locator('#direct-rail button').evaluateAll(es=>es.map(e=>{const b=e.getBoundingClientRect();return {id:e.id,label:e.getAttribute('aria-label')||e.textContent,w:b.width,h:b.height};}));
     row.buttons=buttons;assert.equal(buttons.length,7);assert.ok(buttons.every(b=>b.label&&b.w>=44&&b.h>=44));
