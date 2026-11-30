@@ -165,6 +165,9 @@
 #viewport-tool-stack #world-tool-dock{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:auto;max-height:min(48dvh,390px);overflow:hidden;padding:5px;background:var(--panel)}
 #direct-rail{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap}
 #direct-rail button{box-sizing:border-box;min-width:44px;min-height:44px;width:44px;height:44px;padding:8px;display:grid;place-items:center;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:7px}
+#guardian-return{display:none;position:fixed;z-index:31;bottom:calc(8px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);min-height:44px;padding:6px 14px;background:#253f50;color:#fff;border:1px solid #87aabd;border-radius:8px;font:14px system-ui}
+body.guardian-peek #viewport-tool-stack,body.guardian-peek #panel-controls,body.guardian-peek #hud-left,body.guardian-peek #hud-right{display:none!important}
+body.guardian-peek #guardian-return{display:block}
 #beacon-overlay{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9}#direct-rail button svg{width:22px;height:22px;display:block}#direct-rail button[aria-pressed=true]{outline:2px solid #c4a653;outline-offset:-2px;background:#34485a;color:#fff}
 #direct-rail button:focus-visible{outline:3px solid #e6be5d;outline-offset:1px}
 #direct-rail button:disabled{opacity:.45}#tool-status{display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;font:13px/1.3 system-ui;text-align:center}
@@ -176,6 +179,7 @@
 </head>
 <body>
   <canvas id="canvas" tabindex="0" aria-label="Artificial life simulation arena" aria-describedby="navigation-help"></canvas>
+  <button id="guardian-return" type="button" aria-label="Return to surface view">Return to surface</button>
   <canvas id="strike-overlay" aria-hidden="true"></canvas>
   <svg id="beacon-overlay" aria-hidden="true" style="display:none" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><g id="beacon-stem" fill="none" stroke-linecap="round"><path id="beacon-shadow" stroke="#0a1119" stroke-width="5"/><path id="beacon-ray" stroke="#f5ee72" stroke-width="2.5"/></g><g id="beacon-marker"><circle r="13" fill="#0a1119" fill-opacity=".36" stroke="#0a1119" stroke-width="5"/><circle r="12" fill="none" stroke="#f5ee72" stroke-width="2.5"/><path d="M-17 0h9M8 0h9M0 -17v9M0 8v9" stroke="#f5ee72" stroke-width="2.5"/><circle r="3" fill="#f5ee72"/><text id="beacon-label" y="-20" text-anchor="middle" font-family="system-ui" font-size="13" font-weight="700" fill="#f5ee72" stroke="#0a1119" stroke-width="3" paint-order="stroke">BEACON</text></g></svg>
   <nav id="experience-toolbar" aria-label="EvoForge experience controls">
@@ -2237,7 +2241,7 @@ fn fsLink(in: VSOut)->@location(0) vec4<f32>{
   let shade=0.45+0.55*sqrt(max(0.0,1.0-edge*edge));
   var col=in.color*shade;
   if(cam.renderMode==0u){let lum=dot(col,vec3<f32>(0.2126,0.7152,0.0722));col=mix(vec3<f32>(lum*0.95,lum*0.90,lum*0.82),col,0.44);}
-  col=inspectColor(col,in.species);return vec4<f32>(col*cam.targetPos.y,1.0);
+  col=inspectColor(col,in.species);return vec4<f32>(col*max(.44,cam.targetPos.y),1.0);
 }
 @vertex
 fn vsNode(@builtin(vertex_index) vIdx:u32,@builtin(instance_index) iIdx:u32)->VSOut{
@@ -2293,7 +2297,7 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
   if(in.species==0u){color*=0.84+0.16*cos(uv.x*15.0);}
   if(in.species==1u){color*=0.76+0.24*abs(cos(angle*6.0));}
   if(in.species==5u){color*=0.83+0.17*cos(angle*6.0);}
-  color=inspectColor(color,in.species);return vec4<f32>(color*cam.targetPos.y,1.0);
+  color=inspectColor(color,in.species);return vec4<f32>(color*max(.44,cam.targetPos.y),1.0);
 }
 
 
@@ -2342,8 +2346,8 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
  }
  @fragment fn fsFoundation(in:VSOut)->@location(0) vec4<f32>{
    if(cam.targetPos.z>0.5){
-     if(cam.multi.ambientTemp<8.0){return vec4<f32>(in.color*vec3<f32>(.80,.90,1.03)*cam.targetPos.y,1.0);}
-     if(cam.multi.ambientTemp>34.0&&cam.multi.waterLevel<-.55){return vec4<f32>(in.color*vec3<f32>(1.16,1.02,.82)*cam.targetPos.y,1.0);}
+     if(cam.multi.ambientTemp<8.0){return vec4<f32>(in.color*vec3<f32>(.80,.90,1.03)*max(.38,cam.targetPos.y),1.0);}
+     if(cam.multi.ambientTemp>34.0&&cam.multi.waterLevel<-.55){return vec4<f32>(in.color*vec3<f32>(1.16,1.02,.82)*max(.38,cam.targetPos.y),1.0);}
      return vec4<f32>(in.color*max(.38,cam.targetPos.y),1.0);
    }
    let strata=0.82+0.18*sin(in.worldPos.y*5.0+in.worldPos.x*.35+in.worldPos.z*.42);
@@ -2481,7 +2485,7 @@ fn fsTerrain(in: VSOut) -> @location(0) vec4<f32> {
   if(cam.renderMode!=2u){
     if(cam.multi.ambientTemp<8.0){col*=vec3<f32>(.88,.97,1.06);}
     else if(cam.multi.ambientTemp>34.0&&cam.multi.waterLevel<-.55){col*=vec3<f32>(1.09,1.00,.84);}
-    col*=cam.targetPos.y;
+    col*=max(.44,cam.targetPos.y); // presentation visibility floor; simulation irradiance unchanged
   }
   if (cam.arena.lavaRadius > 0.05 && r < cam.arena.lavaRadius) {
     col = vec3<f32>(1.0, 0.28, 0.06) * (0.8 + 0.2 * sin(simT * 4.0 + r * 5.0));
@@ -3300,6 +3304,7 @@ function updateCamera() {
   state.camCenterX=clamp(state.camCenterX,-panLimit,panLimit);
   state.camCenterZ=clamp(state.camCenterZ,-panLimit,panLimit);
   state.camPitch=clamp(state.camPitch,cameraPitchFloor(),1.54);
+  document.body.classList.toggle('guardian-peek',state.guardianPeek===true);
    const surfaceView=state.camPitch>=0;
   if(surfaceView!==lastSurfaceView){disarmTool();strikeHover=null;lastSurfaceView=surfaceView;strikeMessage=surfaceView?'Surface targeting restored; choose a tool and target.':'Underside view; accepted events continue.';strikeStatus();}
   if(!surfaceView&&state.worldTool)disarmTool();
@@ -3345,6 +3350,7 @@ for(const [id,fn] of Object.entries({
    under:()=>{disarmTool();state.guardianPeek=true;state.camCenterX=0;state.camCenterZ=0;state.camYaw=0;state.camPitch=.22;state.camDist=state.arenaRadius*2.42;},
   home:()=>{state.guardianPeek=false;state.camYaw=0.65;state.camPitch=0.72;state.camDist=homeCameraDistance(state.arenaRadius,viewportAspect(),arenaProfile.name==='smoke');state.camCenterX=0;state.camCenterZ=0;}
 }))document.getElementById('cam-'+id).onclick=()=>{fn();updateCamera();};
+document.getElementById('guardian-return').onclick=()=>document.getElementById('cam-home').click();
 const pointers=new Map();let moved=false,gesture=null;
 const multi=()=>{const [a,b]=pointers.values();return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(b.x-a.x,b.y-a.y),angle:Math.atan2(b.y-a.y,b.x-a.x)};};
 const orbit=(dx,dy)=>{state.camYaw-=dx*.006;state.camPitch+=dy*.006;updateCamera();};

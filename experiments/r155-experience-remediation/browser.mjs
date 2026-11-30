@@ -80,8 +80,9 @@ try{
     const denied=await page.evaluate(()=>window.__ARENA_RPC__.dispatchWorldAction({action:'beacon.place',expectedRevision:0,scope:'all',x:3,z:0,strength:.5}));assert.equal(denied.code,'MODE_DENIED');row.denied=denied;
     await click('lite-controls-toggle');await click('lite-guardian');
    }
-   const peek=await shot('guardian');assert.ok(peek.peek&&peek.pitch>=.22&&peek.pitch<.3&&peek.draws.guardian>0);assert.ok(peek.view.eye.every(Number.isFinite));
+   const peek=await shot('guardian');assert.ok(peek.peek&&peek.pitch>=.22&&peek.pitch<.3&&peek.draws.guardian>0);assert.ok(peek.view.eye.every(Number.isFinite));assert.ok(await page.locator('#guardian-return').isVisible());if(c.profile==='studio')assert.equal(await page.locator('#viewport-tool-stack').isVisible(),false,'Guardian blocked by tool rail');
    if(c.profile==='studio'){await page.evaluate(()=>window.__ARENA_RPC__.setWorldControls({cycle:{enabled:true,frozen:true,phase:0}}));await shot('guardian-night');}
+   await click('guardian-return');const returned=await shot('return');assert.equal(returned.peek,false);assert.ok(returned.pitch>.38);if(c.profile==='studio')assert.ok(await page.locator('#viewport-tool-stack').isVisible());
    assert.deepEqual(row.errors,[]);row.status='PASS';
   }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:out+'/'+c.id+'-failure.png'}).catch(()=>{});}
   finally{rows.push(row);await writeFile(out+'/receipt.json',JSON.stringify({lane,rows,scope:'real browser regression, not physical device or human translation acceptance'},null,2));await ctx.close();}
