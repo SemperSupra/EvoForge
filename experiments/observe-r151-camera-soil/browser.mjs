@@ -5,7 +5,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {serve} from '../human-ux-r58/server.mjs';
 import {configureNativeInput} from '../native-input-r107.mjs';
-const lane=process.argv[2],native=lane==='metal',out='observe-r151-'+lane;
+const lane=process.argv[2],native=lane==='metal',out='observe-r152-'+lane;
 assert.ok(['chromium','webkit','metal'].includes(lane));
 await mkdir(out,{recursive:true});
 const {base,close}=await serve();
@@ -19,7 +19,7 @@ try{
   const name=viewport.width+'x'+viewport.height,ctx=await browser.newContext({viewport,deviceScaleFactor:3,hasTouch:true,serviceWorkers:'block'});
   const row={name,lane,status:'NOT_RUN'},errors=[],bad=[];let page;
   try{
-   page=await ctx.newPage();if(native)await configureNativeInput(ctx,page,true,'r151-camera-soil');
+   page=await ctx.newPage();if(native)await configureNativeInput(ctx,page,true,'r152-bounded-view');
    page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=400)bad.push({url:r.url(),status:r.status()});});
    await page.goto(base+'experiences/alife/index.html?sceneLab=1&mode=observe&profile=observe-lite&backend='+(native?'webgpu':'webgl2')+'&lang=en');
    await page.locator('#mobile-start').waitFor({state:'visible'});
@@ -48,7 +48,7 @@ try{
     row.visualCritic[label]=m;
     row.renderedPose??={};row.renderedPose[label]=await page.evaluate(()=>window.__ARENA_RPC__.getState().visual.submittedCamera);
     if(label==='inside-edge'||label==='reentered')assert.ok(m.coldTopShare>=.12&&m.coldTopCoverage>=.005,'cold surface not visibly recovered '+JSON.stringify(m));
-    if(label==='outside-underside')assert.ok(m.coverage>=.01&&m.bounds[0]>.005&&m.bounds[2]<.995&&m.bounds[3]<.97,'underside clipped or absent '+JSON.stringify(m));
+    if(label==='outside-low')assert.ok(m.coldTopShare>=.12&&m.coldTopCoverage>=.005,'outside low view lost visible surface '+JSON.stringify(m));
    };
    await shot('top');
    for(let i=0;i<4;i++)await dragDown(page,viewport);
@@ -57,11 +57,12 @@ try{
    const outward=page.locator('#lite-pad-left [data-pan="down"]');
    for(let i=0;i<24&&inside(await read(page));i++)await outward.click();
    assert.ok(!inside(await read(page)),'visible pan controls did not move pivot outside');
-   // Move further outside so the continuous transition admits a visible underside.
-   for(let i=0;i<3;i++)await outward.click();
+   // Exercise low orbit outside, but do not pan the world completely offscreen.
    await page.locator('#lite-controls-toggle').click();
    for(let i=0;i<4;i++)await dragDown(page,viewport);
-   s=await read(page);assert.ok(!inside(s)&&s.pitch<-.05,'outside underside '+JSON.stringify(s));await shot('outside-underside');
+   s=await read(page);assert.ok(!inside(s)&&s.pitch>=.25&&s.pitch<=.38,'outside low orbit '+JSON.stringify(s));
+   await page.evaluate(()=>document.getElementById('cam-under').click());
+   s=await read(page);assert.ok(s.pitch>=.25,'old underside action escaped floor');await shot('outside-low');
    await page.locator('#lite-controls-toggle').click();
    const inward=page.locator('#lite-pad-left [data-pan="up"]');
    for(let i=0;i<32&&!inside(await read(page));i++)await inward.click();

@@ -11,6 +11,7 @@ assert.ok(html.includes('select(reverseShellTriangle(i),i,ring==1u)'));
 assert.ok(html.includes('liteShellPoint(j/6u+q%2u,select(16u,0u,ring==1u))'));
 assert.ok(html.includes('terrainHeight(xz)-.16')&&html.includes('terrainHeight(xz)-select(.16,0.0,q>=2u)'));
 assert.ok(html.includes('xz=liteShellXZ(vIdx)'));
+assert.ok(html.includes('under:()=>{state.camPitch=cameraPitchFloor();}')&&html.includes('Low surface view; no underside orbit'));
 const corner=[0,1,2,2,1,3],rev=i=>i-i%3+(i%3===0?0:3-i%3);
 const vertex=(i,face,ring)=>{const q=corner[i%6],cell=Math.floor(i/6),band=Math.floor(cell/64)+Math.floor(q/2),sector=(cell%64+q%2)%64;return key(sector,band,face,ring)};
 const key=(sector,band,face,ring)=>[!ring&&band===0?0:sector,band,face].join(':');
@@ -42,7 +43,8 @@ const terrain=runInNewContext(block('function baseSurface(','function surface(')
 let aspect=390/844;
 const camera=runInNewContext(block('function arenaViewLens(aspect)','function homeCameraDistance(')+src+';({cameraPitchFloor,cameraEye,cameraTerrainCeiling,cameraViewDistance})',{state,strikeWorld,surface:terrain,viewportAspect:()=>aspect,clamp:(v,lo,hi)=>Math.max(lo,Math.min(hi,v))});
 let samples=0,terrainSamples=0;
-for(const family of [0,1,2,3,4,5,6])for(const slope of [-.75,0,.95]){
+for(const profile of ['observe-lite','studio'])for(const family of [0,1,2,3,4,5,6])for(const slope of [-.75,0,.95]){
+ state.deviceProfile=profile;
  Object.assign(state,{arenaFamily:family,bowlSlope:slope,seed:42});
  for(let k=0;k<=16;k++)for(let j=0;j<64;j++){
   const r=9.7*k/16,a=j*Math.PI*2/64;
@@ -53,9 +55,10 @@ for(const family of [0,1,2,3,4,5,6])for(const slope of [-.75,0,.95]){
   aspect=view;Object.assign(state,{camDist:d,camCenterX:x,camYaw:yaw});
   for(const request of [-1.5,-.8,0,.7]){
    state.camPitch=Math.max(request,camera.cameraPitchFloor());
+   assert.ok(state.camPitch>=.25,'all player camera poses above horizon');
    if(x<=9.7)assert.ok(state.camPitch>=.38,'inside pivot above visual horizon');
    const [ex,ey,ez]=camera.cameraEye();
-   if(x<=9.7||Math.hypot(ex,ez)<=9.7)assert.ok(ey+1e-9>=camera.cameraTerrainCeiling()+.25,'eye clearance');
+   assert.ok(ey+1e-9>=camera.cameraTerrainCeiling()+.25,'eye clearance');
    assert.ok(Number.isFinite(camera.cameraViewDistance())&&camera.cameraViewDistance()>=d,'effective zoom');
    if(state.camPitch>=0)assert.equal(camera.cameraViewDistance(),d,'surface zoom restored');
    samples++;

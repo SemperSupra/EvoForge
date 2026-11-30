@@ -177,13 +177,13 @@
   <div id="panel-controls" role="group" aria-label="Arena panels"><button id="panel-life" aria-controls="hud-left" aria-expanded="true">‹ Life</button><button id="panel-world" aria-controls="hud-right" aria-expanded="true">World ›</button><button id="hud-toggle" aria-label="Hide both panels">Hide panels</button></div>
   <div id="viewport-tool-stack">
   <div id="camera-controls" role="group" aria-label="Arena camera">
-    <span id="navigation-help" class="visually-hidden">Drag to pan, right or Control drag to rotate, wheel or pinch to zoom. Arrow keys pan; Shift arrows rotate or tilt. Escape disarms world tools. Underside reveals an illustrative world turtle; surface picking is unavailable beneath the arena.</span>
+    <span id="navigation-help" class="visually-hidden">Drag to pan, right or Control drag to rotate, wheel or pinch to zoom. Arrow keys pan; Shift arrows rotate or tilt. Escape disarms world tools. Camera stays above the world; camera movement does not tip the world or move its contents.</span>
     <button id="cam-orbit" aria-pressed="false" title="Drag to rotate the view">Orbit</button>
     <button id="cam-pan" aria-pressed="true" title="Drag to move the view across the world">Pan</button>
     <button id="cam-left" aria-label="Rotate camera left">←</button><button id="cam-right" aria-label="Rotate camera right">→</button>
     <button id="cam-up" aria-label="Tilt camera up">↑</button><button id="cam-down" aria-label="Tilt camera down">↓</button>
     <button id="cam-in" aria-label="Zoom in">+</button><button id="cam-out" aria-label="Zoom out">−</button>
-    <button id="cam-top">Top</button><button id="cam-under" title="Orbit beneath the arena; mythic illustration only">Underside</button><button id="cam-home">Reset view</button>
+    <button id="cam-top">Top</button><button id="cam-under" title="Low surface view; no underside orbit">Low view</button><button id="cam-home">Reset view</button>
     <output id="camera-status">Pan</output>
   </div>
 
@@ -3225,35 +3225,21 @@ function cameraTerrainCeiling(){
  return h+strikeWorld.craters.reduce((sum,c)=>sum+Math.max(0,c.rim),0);
 }
 function cameraInsidePivot(){return Math.hypot(state.camCenterX,state.camCenterZ)<=state.arenaRadius+.2;}
+// The camera is navigation, not physical bowl attitude. Keep the player
+// above the world everywhere, including an outside pivot. A slightly lower
+// edge view is available outside, but the complete underside is never a pose.
 function cameraPitchFloor(){
  const gap=Math.max(0,Math.hypot(state.camCenterX,state.camCenterZ)-state.arenaRadius-.2);
  const t=clamp(gap/Math.max(.5,state.arenaRadius*.18),0,1);
- const floor=state.deviceProfile==='observe-lite'?.38:0;
- return floor+(-1.50-floor)*t*t*(3-2*t);
+ return .38-.13*t*t*(3-2*t);
 }
-// Effective distance is presentation-only; the user's requested zoom is retained.
-function cameraViewDistance(){
- if(state.deviceProfile!=='observe-lite'||state.camPitch>=0)return state.camDist;
- const lens=arenaViewLens(viewportAspect()),half=Math.min(1,lens.aspect)*lens.verticalHalfTan;
- const extent=Math.hypot(state.camCenterX,state.camCenterZ)+state.arenaRadius*1.32;
- const fit=extent*Math.sqrt(1+1/(half*half))*1.10;
- const t=clamp(-state.camPitch/.65,0,1);
- return Math.max(state.camDist,fit*t*t*(3-2*t));
-}
+function cameraViewDistance(){return state.camDist;}
 function cameraTargetY(){
- const anchor=state.deviceProfile==='observe-lite'?surface(0,0)-.16:foundationBaseY();
- const t=clamp(-state.camPitch/.72,0,1),base=.4+(anchor-state.arenaRadius*.12-.4)*t;
- const distance=cameraViewDistance();
- const x=state.camCenterX+Math.cos(state.camYaw)*Math.cos(state.camPitch)*distance;
- const z=state.camCenterZ+Math.sin(state.camYaw)*Math.cos(state.camPitch)*distance;
- const eyeGap=Math.hypot(x,z)-(state.arenaRadius+.2);
- // Keep the eye and near plane above every terrain vertex when near the footprint.
- // Fade the lift outside the safety margin rather than snapping at the perimeter.
- const pivotGap=Math.hypot(state.camCenterX,state.camCenterZ)-(state.arenaRadius+.2);
- const pivotWeight=1-clamp(pivotGap/Math.max(.5,state.arenaRadius*.18),0,1);
- const weight=Math.max(pivotWeight,1-clamp((eyeGap-.2)/.6,0,1));
+ const base=.4,distance=cameraViewDistance();
+ // Keep the eye above the conservative terrain ceiling even outside the
+ // footprint. This prevents seeing beneath a raised world from a low orbit.
  const lift=Math.max(0,cameraTerrainCeiling()+.25-(base+Math.sin(state.camPitch)*distance));
- return base+weight*lift;
+ return base+lift;
 }
 function cameraEye() {
   const distance=cameraViewDistance();
@@ -3274,7 +3260,7 @@ function updateCamera() {
 
   state.camYaw=((state.camYaw%(Math.PI*2))+Math.PI*2)%(Math.PI*2);
   viewDirty=true;
-  document.getElementById('camera-status').textContent=(state.camPitch<0?'Mythic underside · ':state.camMode+' · ')+Math.round(cameraViewDistance())+' units';
+  document.getElementById('camera-status').textContent=(state.camMode+' · ')+Math.round(cameraViewDistance())+' units';
 }
 function cameraMode(m) {
   if(m==='interact'){showWorldTools(strikeEl('strike-panel').hidden);return;}
@@ -3308,7 +3294,7 @@ for(const [id,fn] of Object.entries({
   down:()=>{if(state.camMode==='pan')panView(0,36);else state.camPitch-=0.12;},
   in:()=>state.camDist*=0.82,out:()=>state.camDist/=0.82,
   top:()=>state.camPitch=1.50,
-   under:()=>{if(!cameraInsidePivot()){state.camPitch=-.80;state.camDist=Math.max(state.camDist,state.arenaRadius*2.6);}},
+   under:()=>{state.camPitch=cameraPitchFloor();},
   home:()=>{state.camYaw=0.65;state.camPitch=0.72;state.camDist=homeCameraDistance(state.arenaRadius,viewportAspect(),arenaProfile.name==='smoke');state.camCenterX=0;state.camCenterZ=0;}
 }))document.getElementById('cam-'+id).onclick=()=>{fn();updateCamera();};
 const pointers=new Map();let moved=false,gesture=null;
@@ -3508,7 +3494,7 @@ function installChrome(host,arena=false){
  document.addEventListener('focusin',e=>showTip(e.target));document.addEventListener('focusout',scheduleHide);document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'||e.pointerType==='pen'){showTip(e.target);}});document.addEventListener('pointerout',scheduleHide);document.addEventListener('pointerdown',hideTip,true);document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip();});window.addEventListener('resize',hideTip);document.addEventListener('scroll',hideTip,true);
  
  if(arena){
-  const ids={'btn-pause':['pause','Pause'],'panel-life':['leftPanel','Life panel'],'panel-world':['rightPanel','World panel'],'hud-toggle':['panels','Hide panels'],'cam-orbit':['orbit','Orbit'],'cam-pan':['pan','Pan'],'cam-left':['left','Rotate camera left'],'cam-right':['right','Rotate camera right'],'cam-up':['up','Tilt camera up'],'cam-down':['down','Tilt camera down'],'cam-in':['zoomIn','Zoom in'],'cam-out':['zoomOut','Zoom out'],'cam-top':['top','Top view'],'cam-under':['down','Underside (mythic illustration)'],'cam-home':['reset','Reset view'],'tool-navigate':['cursor','Navigate'],'btn-export-json':['save','Export snapshot'],'btn-audio':['mute','Audio off']};
+  const ids={'btn-pause':['pause','Pause'],'panel-life':['leftPanel','Life panel'],'panel-world':['rightPanel','World panel'],'hud-toggle':['panels','Hide panels'],'cam-orbit':['orbit','Orbit'],'cam-pan':['pan','Pan'],'cam-left':['left','Rotate camera left'],'cam-right':['right','Rotate camera right'],'cam-up':['up','Tilt camera up'],'cam-down':['down','Tilt camera down'],'cam-in':['zoomIn','Zoom in'],'cam-out':['zoomOut','Zoom out'],'cam-top':['top','Top view'],'cam-under':['down','Low surface view'],'cam-home':['reset','Reset view'],'tool-navigate':['cursor','Navigate'],'btn-export-json':['save','Export snapshot'],'btn-audio':['mute','Audio off']};
   for(const [id,[icon,label]] of Object.entries(ids)){const el=document.getElementById(id);if(!el)continue;const refresh=()=>{const value=el.textContent.trim();if(id==='btn-pause'){efIcon(el,value==='Resume'?'play':'pause',value);}else if(id==='hud-toggle'){efIcon(el,'panels',value);}else if(id==='btn-audio'){efIcon(el,el.getAttribute('aria-pressed')==='true'?'volume':'mute',value);}else efIcon(el,icon,label);};refresh();if(['btn-pause','hud-toggle','btn-audio'].includes(id))new MutationObserver(refresh).observe(el,{childList:true,characterData:true,subtree:true,attributes:id==='btn-audio',attributeFilter:id==='btn-audio'?['aria-pressed']:undefined});}
   for(const a of host.querySelectorAll('a')){const label=a.textContent.trim();if(label==='All experiences')efIcon(a,'home',label);if(label==='Observe')efIcon(a,'eye',label);if(label==='Play')efIcon(a,'play',label);}
   const measure=()=>root.style.setProperty('--toolbar-height',Math.ceil(host.getBoundingClientRect().height)+'px');if(typeof ResizeObserver!=='undefined')new ResizeObserver(measure).observe(host);measure();
