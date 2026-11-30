@@ -23,6 +23,7 @@ jobs:
           printf '%s\n' \
             '.github/workflows/observe-r151-camera-soil.yml' \
             'experiments/arena-webgl-render-r117/renderer.js' \
+            'experiments/ecosystem-meta-r124/generate-organisms.mjs' \
             'experiments/observe-r151-camera-soil/browser.mjs' \
             'experiments/observe-r151-camera-soil/finalize.mjs' \
             'experiments/observe-r151-camera-soil/geometry.mjs' \
