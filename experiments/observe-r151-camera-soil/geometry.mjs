@@ -36,10 +36,11 @@ for(const ring of [false,true]){
  triangles+=faces.length;
 }
 const src=block('function foundationBaseY()','let lastSurfaceView');
-const state={arenaRadius:9.5,bowlSlope:.3,arenaFamily:0,camCenterX:0,camCenterZ:0,camPitch:0,camYaw:0,camDist:3.5};
+const state={deviceProfile:'observe-lite',arenaRadius:9.5,bowlSlope:.3,arenaFamily:0,camCenterX:0,camCenterZ:0,camPitch:0,camYaw:0,camDist:3.5};
 const strikeWorld={craters:[{rim:.24},{rim:.24}]};
-const camera=runInNewContext(src+';({cameraPitchFloor,cameraEye,cameraTerrainCeiling})',{state,strikeWorld,clamp:(v,lo,hi)=>Math.max(lo,Math.min(hi,v))});
 const terrain=runInNewContext(block('function baseSurface(','function surface(')+';baseSurface',{state});
+let aspect=390/844;
+const camera=runInNewContext(block('function arenaViewLens(aspect)','function homeCameraDistance(')+src+';({cameraPitchFloor,cameraEye,cameraTerrainCeiling,cameraViewDistance})',{state,strikeWorld,surface:terrain,viewportAspect:()=>aspect,clamp:(v,lo,hi)=>Math.max(lo,Math.min(hi,v))});
 let samples=0,terrainSamples=0;
 for(const family of [0,1,2,3,4,5,6])for(const slope of [-.75,0,.95]){
  Object.assign(state,{arenaFamily:family,bowlSlope:slope,seed:42});
@@ -48,13 +49,15 @@ for(const family of [0,1,2,3,4,5,6])for(const slope of [-.75,0,.95]){
   assert.ok(terrain(r*Math.cos(a),r*Math.sin(a))<=camera.cameraTerrainCeiling()-.48+1e-9,'terrain ceiling');
   terrainSamples++;
  }
- for(const d of [3.5,8,24])for(const x of [0,8,9.7,9.8,11.5,14])for(const yaw of [0,Math.PI/2,Math.PI]){
-  Object.assign(state,{camDist:d,camCenterX:x,camYaw:yaw});
+ for(const view of [390/844,730/245])for(const d of [3.5,8,24])for(const x of [0,8,9.7,9.8,11.5,14])for(const yaw of [0,Math.PI/2,Math.PI]){
+  aspect=view;Object.assign(state,{camDist:d,camCenterX:x,camYaw:yaw});
   for(const request of [-1.5,-.8,0,.7]){
    state.camPitch=Math.max(request,camera.cameraPitchFloor());
-   if(x<=9.7)assert.ok(state.camPitch>=0,'inside pivot');
+   if(x<=9.7)assert.ok(state.camPitch>=.38,'inside pivot above visual horizon');
    const [ex,ey,ez]=camera.cameraEye();
-   if(Math.hypot(ex,ez)<=9.7)assert.ok(ey+1e-9>=camera.cameraTerrainCeiling()+.25,'eye clearance');
+   if(x<=9.7||Math.hypot(ex,ez)<=9.7)assert.ok(ey+1e-9>=camera.cameraTerrainCeiling()+.25,'eye clearance');
+   assert.ok(Number.isFinite(camera.cameraViewDistance())&&camera.cameraViewDistance()>=d,'effective zoom');
+   if(state.camPitch>=0)assert.equal(camera.cameraViewDistance(),d,'surface zoom restored');
    samples++;
   }
  }

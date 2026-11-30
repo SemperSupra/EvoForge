@@ -2314,7 +2314,8 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
    let phi=(f32(cell%16u)+f32(q%2u))*6.2831853/16.0;
    let theta=(f32(cell/16u)+f32(q/2u))*3.14159265/8.0;
    let n=vec3<f32>(cos(phi)*sin(theta),cos(theta),sin(phi)*sin(theta));
-   let p=vec3<f32>(0.0,foundationY(),0.0)+(centers[part]+n*axes[part])*cam.arena.radius;
+   let anchor:f32=select(foundationY(),terrainHeight(vec2<f32>(0.0))-.16,cam.targetPos.z>0.5);
+   let p=vec3<f32>(0.0,anchor,0.0)+(centers[part]+n*axes[part])*cam.arena.radius;
    let normal=normalize(n/axes[part]);
    let lighting=.38+.62*max(0.0,dot(normal,normalize(vec3<f32>(.4,-.8,.35))));
    var color=vec3<f32>(.30,.47,.24);
@@ -2823,7 +2824,7 @@ window.addEventListener('resize',()=>{if(state.panel==='both'&&compactPanels())s
 
 
 window.__ARENA_RPC__ = Object.freeze({
-  getState: () => structuredClone({ ...experience, tick: state.simTick, telemetry: telemetry.latest, knobs: { state, speciesConfig }, interventions:interventionModel.snapshot(strikeWorld),visual:{...strikeVisualFrame,sceneOnly} }),
+  getState: () => structuredClone({ ...experience, tick: state.simTick, telemetry: telemetry.latest, knobs: { state, speciesConfig }, interventions:interventionModel.snapshot(strikeWorld),visual:{...strikeVisualFrame,sceneOnly,submittedCamera:lastSubmittedCamera,requestedEye:cameraEye()} }),
   getDiagnostics: () => failureReport?structuredClone(failureReport):null,
   getWorldControls: () => controlSnapshot(),
   setWorldControls: patch => setWorldControls(patch),
@@ -3106,7 +3107,7 @@ async function init() {
       rpass.setBindGroup(0,renderBG);
       rpass.setPipeline(foundationPipe);rpass.draw(liteShell?64*16*6:128*6);
       rpass.setPipeline(rimPipe);rpass.draw(liteShell?64*6:128*6,state.arenaFamily===6?2:1);
-      if(state.camPitch<.14){rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);}
+      if(state.camPitch<(liteShell?0:.14)){rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);}
     }
     if(liteShell&&state.camPitch<0){
       rpass.setPipeline(terrainPipe);rpass.draw(64*16*6);
@@ -3227,23 +3228,38 @@ function cameraInsidePivot(){return Math.hypot(state.camCenterX,state.camCenterZ
 function cameraPitchFloor(){
  const gap=Math.max(0,Math.hypot(state.camCenterX,state.camCenterZ)-state.arenaRadius-.2);
  const t=clamp(gap/Math.max(.5,state.arenaRadius*.18),0,1);
- return -1.50*t*t*(3-2*t);
+ const floor=state.deviceProfile==='observe-lite'?.38:0;
+ return floor+(-1.50-floor)*t*t*(3-2*t);
+}
+// Effective distance is presentation-only; the user's requested zoom is retained.
+function cameraViewDistance(){
+ if(state.deviceProfile!=='observe-lite'||state.camPitch>=0)return state.camDist;
+ const lens=arenaViewLens(viewportAspect()),half=Math.min(1,lens.aspect)*lens.verticalHalfTan;
+ const extent=Math.hypot(state.camCenterX,state.camCenterZ)+state.arenaRadius*1.32;
+ const fit=extent*Math.sqrt(1+1/(half*half))*1.10;
+ const t=clamp(-state.camPitch/.65,0,1);
+ return Math.max(state.camDist,fit*t*t*(3-2*t));
 }
 function cameraTargetY(){
- const t=clamp(-state.camPitch/.72,0,1),base=.4+(foundationBaseY()-state.arenaRadius*.12-.4)*t;
- const x=state.camCenterX+Math.cos(state.camYaw)*Math.cos(state.camPitch)*state.camDist;
- const z=state.camCenterZ+Math.sin(state.camYaw)*Math.cos(state.camPitch)*state.camDist;
+ const anchor=state.deviceProfile==='observe-lite'?surface(0,0)-.16:foundationBaseY();
+ const t=clamp(-state.camPitch/.72,0,1),base=.4+(anchor-state.arenaRadius*.12-.4)*t;
+ const distance=cameraViewDistance();
+ const x=state.camCenterX+Math.cos(state.camYaw)*Math.cos(state.camPitch)*distance;
+ const z=state.camCenterZ+Math.sin(state.camYaw)*Math.cos(state.camPitch)*distance;
  const eyeGap=Math.hypot(x,z)-(state.arenaRadius+.2);
  // Keep the eye and near plane above every terrain vertex when near the footprint.
  // Fade the lift outside the safety margin rather than snapping at the perimeter.
- const weight=1-clamp((eyeGap-.2)/.6,0,1);
- const lift=Math.max(0,cameraTerrainCeiling()+.25-(base+Math.sin(state.camPitch)*state.camDist));
+ const pivotGap=Math.hypot(state.camCenterX,state.camCenterZ)-(state.arenaRadius+.2);
+ const pivotWeight=1-clamp(pivotGap/Math.max(.5,state.arenaRadius*.18),0,1);
+ const weight=Math.max(pivotWeight,1-clamp((eyeGap-.2)/.6,0,1));
+ const lift=Math.max(0,cameraTerrainCeiling()+.25-(base+Math.sin(state.camPitch)*distance));
  return base+weight*lift;
 }
 function cameraEye() {
-  return [state.camCenterX+Math.cos(state.camYaw)*Math.cos(state.camPitch)*state.camDist,
-    cameraTargetY()+Math.sin(state.camPitch)*state.camDist,
-    state.camCenterZ+Math.sin(state.camYaw)*Math.cos(state.camPitch)*state.camDist];
+  const distance=cameraViewDistance();
+  return [state.camCenterX+Math.cos(state.camYaw)*Math.cos(state.camPitch)*distance,
+    cameraTargetY()+Math.sin(state.camPitch)*distance,
+    state.camCenterZ+Math.sin(state.camYaw)*Math.cos(state.camPitch)*distance];
 }
 let lastSurfaceView=true;
 function updateCamera() {
@@ -3258,7 +3274,7 @@ function updateCamera() {
 
   state.camYaw=((state.camYaw%(Math.PI*2))+Math.PI*2)%(Math.PI*2);
   viewDirty=true;
-  document.getElementById('camera-status').textContent=(state.camPitch<0?'Mythic underside · ':state.camMode+' · ')+Math.round(state.camDist)+' units';
+  document.getElementById('camera-status').textContent=(state.camPitch<0?'Mythic underside · ':state.camMode+' · ')+Math.round(cameraViewDistance())+' units';
 }
 function cameraMode(m) {
   if(m==='interact'){showWorldTools(strikeEl('strike-panel').hidden);return;}
@@ -3267,7 +3283,7 @@ function cameraMode(m) {
   updateCamera();
 }
 function panView(dx,dy) {
-  const scale=2*state.camDist*arenaViewLens(canvasEl.width/canvasEl.height).verticalHalfTan/Math.max(1,canvasEl.clientHeight);
+  const scale=2*cameraViewDistance()*arenaViewLens(canvasEl.width/canvasEl.height).verticalHalfTan/Math.max(1,canvasEl.clientHeight);
   state.camCenterX+=(-Math.sin(state.camYaw)*dx+Math.cos(state.camYaw)*dy)*scale;
   state.camCenterZ+=(Math.cos(state.camYaw)*dx+Math.sin(state.camYaw)*dy)*scale;
   updateCamera();

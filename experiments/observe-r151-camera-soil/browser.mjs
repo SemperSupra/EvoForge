@@ -31,11 +31,25 @@ try{
    const t0=performance.now();await page.waitForTimeout(20000);const end=await read(page),elapsed=(performance.now()-t0)/1000;
    row.ticksPerSecond=(end.tick-start.tick)/elapsed;assert.ok(row.ticksPerSecond>=10.8&&row.ticksPerSecond<=12.5,'20s tick rate: '+row.ticksPerSecond);
    await page.locator('#lite-pause').click();
-   const paused=await read(page);row.screenshots={};
-   const shot=async label=>{await page.waitForTimeout(350);const bytes=await page.screenshot({path:out+'/'+name+'-'+label+'.png'});row.screenshots[label]=createHash('sha256').update(bytes).digest('hex');};
+   const paused=await read(page);row.screenshots={};row.visualCritic={};
+   const shot=async label=>{
+    await page.waitForFunction(()=>{const s=window.__ARENA_RPC__.getState(),v=s.visual,c=v.submittedCamera;return c&&c.revision===s.knobs.state.viewRevision&&Math.abs(c.pitch-s.knobs.state.camPitch)<1e-8&&c.eye.every((x,i)=>Math.abs(x-v.requestedEye[i])<1e-6);},null,{timeout:10000});
+    await page.waitForTimeout(100);
+    const bytes=await page.screenshot({path:out+'/'+name+'-'+label+'.png'});row.screenshots[label]=createHash('sha256').update(bytes).digest('hex');
+    const m=await page.evaluate(async ({b64,cssH})=>{
+      const img=await createImageBitmap(await (await fetch('data:image/png;base64,'+b64)).blob());
+      const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);const {width:w,height:h}=c,p=ctx.getImageData(0,0,w,h).data;
+      let count=0,blue=0,xmin=w,xmax=0,ymin=h,ymax=0;
+      for(let y=Math.ceil(60*h/cssH);y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,r=p[i],g=p[i+1],b=p[i+2];if(Math.max(r,g,b)<=25)continue;count++;if(b>r+12&&b>g+5&&b>40)blue++;xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y);}
+      img.close();return {coverage:count/(w*h),coldTopShare:blue/Math.max(1,count),coldTopCoverage:blue/(w*h),bounds:[xmin/w,ymin/h,xmax/w,ymax/h]};
+    },{b64:bytes.toString('base64'),cssH:viewport.height});
+    row.visualCritic[label]=m;
+    if(label==='inside-edge'||label==='reentered')assert.ok(m.coldTopShare>=.12&&m.coldTopCoverage>=.005,'cold surface not visibly recovered '+JSON.stringify(m));
+    if(label==='outside-underside')assert.ok(m.coverage>=.01&&m.bounds[0]>.005&&m.bounds[2]<.995&&m.bounds[3]<.97,'underside clipped or absent '+JSON.stringify(m));
+   };
    await shot('top');
    for(let i=0;i<4;i++)await dragDown(page,viewport);
-   let s=await read(page);assert.ok(inside(s)&&s.pitch>=0&&s.pitch<.05,'inside tilt clamp '+JSON.stringify(s));await shot('inside-edge');
+   let s=await read(page);assert.ok(inside(s)&&s.pitch>=.38&&s.pitch<.43,'inside tilt clamp '+JSON.stringify(s));await shot('inside-edge');
    await page.locator('#lite-controls-toggle').click();
    const outward=page.locator('#lite-pad-left [data-pan="down"]');
    for(let i=0;i<24&&inside(await read(page));i++)await outward.click();
@@ -48,7 +62,7 @@ try{
    await page.locator('#lite-controls-toggle').click();
    const inward=page.locator('#lite-pad-left [data-pan="up"]');
    for(let i=0;i<32&&!inside(await read(page));i++)await inward.click();
-   s=await read(page);assert.ok(inside(s)&&s.pitch>=0,'reentry '+JSON.stringify(s));
+   s=await read(page);assert.ok(inside(s)&&s.pitch>=.38,'reentry '+JSON.stringify(s));
    await page.locator('#lite-controls-toggle').click();await shot('reentered');
    assert.equal((await read(page)).tick,paused.tick,'camera changed paused simulation');
    await page.locator('#lite-pause').click();
