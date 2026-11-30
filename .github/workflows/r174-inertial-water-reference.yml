@@ -40,3 +40,38 @@ jobs:
           path: r174-evidence/
           if-no-files-found: error
           retention-days: 30
+  exact-replay:
+    needs: reference
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r174-inertial-water-reference'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: r174-reference-*
+          path: evidence
+          merge-multiple: false
+          digest-mismatch: error
+      - name: Require identical terrain and final-state hashes across architectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          python3 - <<'PY' | tee audit/exact-replay.json
+          import json, pathlib
+          a=json.loads(pathlib.Path('evidence/r174-reference-ubuntu-24.04/receipt.json').read_text())
+          b=json.loads(pathlib.Path('evidence/r174-reference-macos-15/receipt.json').read_text())
+          assert a['pass'] and b['pass']
+          assert a['terrainQuantum']==b['terrainQuantum']==1e-9
+          assert [x['name'] for x in a['rows']]==[x['name'] for x in b['rows']]
+          rows=[dict(name=x['name'],terrainEqual=x['terrainChecksum']==y['terrainChecksum'],stateEqual=x['checksum']==y['checksum']) for x,y in zip(a['rows'],b['rows'])]
+          print(json.dumps(dict(rows=rows,passExact=all(x['terrainEqual'] and x['stateEqual'] for x in rows)),indent=2))
+          assert all(x['terrainEqual'] and x['stateEqual'] for x in rows), 'cross-platform exactness failed'
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r174-cross-platform-audit
+          path: audit/
+          if-no-files-found: error
+          retention-days: 30
