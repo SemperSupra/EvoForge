@@ -1,0 +1,164 @@
+name: R180 bounded Studio presentation cadence experiment
+on:
+  push:
+    branches: [rdte/r180-bounded-presentation]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r180-bounded-presentation'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Confirm test-only scope and retrieve exact public artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only 0cbb5be10d8f40e26b89d61bf0a704edf6c75ea1 HEAD)" = '.github/workflows/r180-bounded-presentation.yml'
+          mkdir -p paired/r175/dist receipts
+          fetch() {
+            local label="$1" id="$2" digest="$3"
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$id/zip" -o "paired/$label.zip"
+            echo "$digest  paired/$label.zip" | shasum -a 256 -c -
+            unzip -q "paired/$label.zip" -d "paired/$label/dist"
+            test "$(find "paired/$label/dist" -type f | wc -l | tr -d ' ')" = 32
+            echo "6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  paired/$label/dist/experiences/alife/compiled.wasm" | shasum -a 256 -c -
+          }
+          fetch r175 15400200954 d2a6753f09604a49a65a6edf9e6cafe2f7ede1035c3d75e81a591ea7b9815d90
+          cp -R paired/r175 paired/bounded
+      - name: Apply bounded presentation scheduling to isolated artifact
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const path='paired/bounded/dist/experiences/alife/arena-cpu-backend.js',original=await readFile(path,'utf8');let s=original;
+          const replace=(a,b)=>{assert.equal(s.split(a).length,2,'anchor '+a);s=s.replace(a,()=>b);};
+          replace('let lastTime=performance.now(),nextAt=lastTime,smoothed=16.6,lastSample=0,refresh=true,slowMs=0,pausedRedraws=0;','let lastTime=performance.now(),nextAt=lastTime,smoothed=16.6,lastSample=0,refresh=true,slowMs=0,pausedRedraws=0,lastPresentedTick=-1,lastPresentedAt=0;');
+          replace('state.viewRevision++;','state.viewRevision++;lastPresentedTick=state.simTick;lastPresentedAt=performance.now();canvas.dataset.presentedTick=String(lastPresentedTick);');
+          replace('const start=performance.now(),epoch=host.resetEpoch;','const start=performance.now(),epoch=host.resetEpoch,forcePresent=host.viewDirty||bloomPending||host.paused;');
+          replace('   render();\n   if(host.paused&&pausedRedraws>0)','   if(state.deviceProfile===\'observe-lite\'||forcePresent||host.viewDirty||!stepping||state.simTick-lastPresentedTick>=4||performance.now()-lastPresentedAt>=250)render();\n   if(host.paused&&pausedRedraws>0)');
+          await writeFile(path,s);const hash=v=>createHash('sha256').update(v).digest('hex');await writeFile('receipts/patch.json',JSON.stringify({scope:'derived research artifact only; every worker step retained; max four ticks or 250ms between presentation attempts; forced edits and paused frames',before:hash(original),after:hash(s)},null,2));
+          JS
+          node --check paired/bounded/dist/experiences/alife/arena-cpu-backend.js
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Actual paired browser runs
+        env:
+          LANE: ${{ matrix.lane }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium,webkit} from '@playwright/test';
+          import {serve} from './experiments/human-ux-r58/server.mjs';
+          import {writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          import {resolve} from 'node:path';
+          const lane=process.env.LANE,native=lane==='metal',root=process.cwd();
+          const servers={};let browser;
+          const rows=[],pairs=[];
+          const save=()=>writeFile(resolve(root,'receipts/receipt.json'),JSON.stringify({lane,physicalDevice:false,rows,pairs},null,2));
+          const sample=page=>page.evaluate(()=>{
+            const a=window.__ARENA_RPC__,s=a.getState(),t=s.telemetry;
+            const c=a.getColorPresentation?.(),r=c?a.getWorldControls().roster:null;let parity=null;if(c&&c.sampleTick===t.tick){const counts={herbivore:0,carnivore:0,scavenger:0,omnivore:0};parity=r.every(x=>{if(!Object.hasOwn(counts,x.guild)||x.guildSampleTick!==t.tick||x.diet?.length!==4||x.guildColor!==c.palette[x.guild]?.color)return false;counts[x.guild]++;return true;})&&Object.keys(counts).every(k=>counts[k]===t.guilds[k]);}
+            return {tick:s.tick,phase:s.phase,sampleTick:t.tick,sampled:t.sampled,fps:t.fps,parity,
+              viewRevision:s.knobs.state.viewRevision,presentedTick:Number(document.getElementById('canvas').dataset.presentedTick??s.tick),population:Object.values(t.populations).reduce((a,b)=>a+(b??0),0),
+              initialCounts:s.knobs.state.popCounts,seed:s.knobs.state.seed,profile:a.getPresentationProfile().id,deviceProfile:s.knobs.state.deviceProfile,
+              targetHz:s.knobs.state.targetHz,perf:document.getElementById('perf-line')?.textContent,
+              backend:a.getCapabilities().activeBackend};
+          });
+          try {
+            for(const version of ['bounded','r175']){process.chdir(resolve(root,'paired',version));servers[version]=await serve();}
+            process.chdir(root);
+            browser=await(lane==='webkit'?webkit:chromium).launch(native?{channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']}:lane==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:undefined);
+            for(const profile of ['studio']){
+              // Counterbalance order by profile and lane; no sceneLab founder cap.
+              const order=lane==='webkit'?['bounded','r175']:['r175','bounded'];
+              for(const version of order){
+                const row={version,profile,lane,status:'NOT_RUN',samples:[],errors:[],httpErrors:[]};
+                const ctx=await browser.newContext({viewport:profile==='studio'?{width:1440,height:900}:{width:390,height:844},deviceScaleFactor:1,hasTouch:profile!=='studio',serviceWorkers:'block'});
+                let page;
+                try{
+                  page=await ctx.newPage();page.setDefaultTimeout(20000);
+                  page.on('pageerror',e=>row.errors.push(e.message));
+                  page.on('response',r=>{if(r.status()>=400)row.httpErrors.push({url:r.url(),status:r.status()});});
+                  await page.goto(servers[version].base+'experiences/alife/index.html?profile='+profile+'&mode='+(profile==='studio'?'play':'observe')+'&backend='+(native?'webgpu':'webgl2')+'&lang=en&seed=42');
+                  await page.waitForFunction(()=>window.__ARENA_RPC__||document.getElementById('mobile-start')?.getClientRects().length,null,{timeout:120000});
+                  const entry=page.locator('#mobile-start');
+                  if(await entry.isVisible()){
+                    const check=page.locator('#mobile-check-graphics');
+                    if(await check.isVisible()&&await check.isEnabled()){
+                      await check.click();
+                      await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled,null,{timeout:60000});
+                    }
+                    await page.locator('#mobile-start-button').click();
+                  }
+                  await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||(s?.telemetry?.sampled&&s.telemetry.tick>=30);},null,{timeout:180000});
+                  const initial=await sample(page);row.initial=initial;
+                  assert.equal(initial.phase,'running');assert.equal(initial.backend,native?'webgpu':'cpu-wasm-webgl2');
+                  assert.equal(initial.profile,profile);assert.equal(initial.seed,42);
+                  assert.ok(Array.isArray(initial.initialCounts));const founders=initial.initialCounts.reduce((a,b)=>a+b,0);assert.ok(profile==='studio'?founders>16:founders===16,'unexpected default profile founder count '+founders);
+                  const start=performance.now();
+                  let last=initial.sampleTick,lastUpdate=start,maxQuiet=0,updates=0,maxLag=0;
+                  while(performance.now()-start<30000){
+                    await page.waitForTimeout(1000);
+                    const x=await sample(page),now=performance.now();row.samples.push({...x,elapsed:(now-start)/1000});
+                    assert.equal(x.phase,'running');assert.equal(x.parity,true,'roster telemetry parity');if(version==='bounded')assert.ok(x.tick-x.presentedTick<=5&&x.tick>=x.presentedTick,'render lag exceeded five ticks');
+                    if(x.sampleTick!==last){maxQuiet=Math.max(maxQuiet,(now-lastUpdate)/1000);last=x.sampleTick;lastUpdate=now;updates++;}
+                    maxLag=Math.max(maxLag,x.tick-x.sampleTick);
+                  }
+                  const end=await sample(page),elapsed=(performance.now()-start)/1000;
+                  row.metrics={elapsed,ticksPerSecond:(end.tick-initial.tick)/elapsed,submissionsPerSecond:(end.viewRevision-initial.viewRevision)/elapsed,maxRenderLag:Math.max(...row.samples.map(x=>x.tick-x.presentedTick)),updates,maxQuiet:Math.max(maxQuiet,(performance.now()-lastUpdate)/1000),maxLag,end};
+                  const png=await page.screenshot({path:resolve(root,'receipts',version+'-'+profile+'.png')});row.screenshotSha256=createHash('sha256').update(png).digest('hex');
+                  await page.locator('#btn-pause').click();await page.waitForFunction(()=>window.__ARENA_RPC__.getState().phase==='paused');await page.waitForTimeout(500);const paused=await sample(page);
+                  await page.evaluate(()=>document.getElementById('cam-home').click());await page.waitForFunction(rev=>window.__ARENA_RPC__.getState().knobs.state.viewRevision>rev,paused.viewRevision,{timeout:15000});
+                  const redrawn=await sample(page);assert.equal(redrawn.tick,paused.tick,'camera redraw advanced paused simulation');if(version==='bounded')assert.equal(redrawn.presentedTick,redrawn.tick);
+                  await page.locator('#btn-pause').click();await page.waitForFunction(t=>window.__ARENA_RPC__.getState().tick>t,redrawn.tick,{timeout:15000});row.pauseRedrawPass=true;
+                  assert.deepEqual(row.errors,[]);assert.deepEqual(row.httpErrors,[]);
+                  assert.ok(row.metrics.ticksPerSecond>0&&updates>=3,'simulation or telemetry stalled');
+                  row.status='PASS';
+                }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:resolve(root,'receipts',version+'-'+profile+'-failure.png')}).catch(()=>{});}
+                finally{rows.push(row);await save();await ctx.close();}
+              }
+              const a=rows.find(x=>x.version==='bounded'&&x.profile===profile),b=rows.find(x=>x.version==='r175'&&x.profile===profile);
+              const pair={profile,status:'FAIL'};
+              if(a.status==='PASS'&&b.status==='PASS'){
+                pair.boundedToNormalRatio=a.metrics.ticksPerSecond/b.metrics.ticksPerSecond;
+                pair.sameInitialCounts=JSON.stringify(a.initial.initialCounts)===JSON.stringify(b.initial.initialCounts);
+                pair.sameTarget=a.initial.targetHz===b.initial.targetHz;
+                pair.status=pair.sameInitialCounts&&pair.sameTarget&&a.metrics.submissionsPerSecond>0&&a.pauseRedrawPass&&b.pauseRedrawPass?'MEASURED':'FAIL';
+              }
+              pairs.push(pair);await save();
+            }
+            console.log(JSON.stringify({lane,pairs,rows:rows.map(r=>({version:r.version,profile:r.profile,status:r.status,error:r.error,metrics:r.metrics}))}));
+            assert.ok(pairs.length===1&&pairs[0].status==='MEASURED','bounded measurements incomplete');
+          }finally{await browser?.close();for(const s of Object.values(servers))await s.close();await save();}
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r180-presentation-${{ matrix.lane }}
+          path: receipts/
+          if-no-files-found: error
+          retention-days: 30
