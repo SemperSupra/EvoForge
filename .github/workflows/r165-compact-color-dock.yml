@@ -1,0 +1,134 @@
+name: R165 landscape compact color dock experiment
+on:
+  push:
+    branches: [rdte/r165-compact-color-dock]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r165-compact-color-dock'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+          - {os: macos-15, lane: metal, browser: chromium}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Confirm test-only scope and retrieve exact public artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only 544c7556b21c8cd770849ff5ce42e2470232e363 HEAD)" = '.github/workflows/r165-compact-color-dock.yml'
+          mkdir -p paired/r161/dist receipts
+          fetch() {
+            local label="$1" id="$2" digest="$3"
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$id/zip" -o "paired/$label.zip"
+            echo "$digest  paired/$label.zip" | shasum -a 256 -c -
+            unzip -q "paired/$label.zip" -d "paired/$label/dist"
+            test "$(find "paired/$label/dist" -type f | wc -l | tr -d ' ')" = 32
+            echo "6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  paired/$label/dist/experiences/alife/compiled.wasm" | shasum -a 256 -c -
+          }
+
+          fetch r161 15376640949 fc044ab0866f838116042a0d560e373d1f859b53c65625e76886c9c9a0aaf2ac
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Experimental landscape-only disclosure (not release source)
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const path='paired/r161/dist/experiences/alife/index.html',original=await readFile(path,'utf8');
+          const css='<style id="r165-landscape-dock">#lite-color-toggle{display:none}@media (max-height:500px) and (orientation:landscape){body.observe-lite #lite-color-toggle{display:block;position:absolute;bottom:calc(4px + env(safe-area-inset-bottom));left:calc(5px + env(safe-area-inset-left));pointer-events:auto;min-width:88px;min-height:44px;background:#253f50;color:white;border:1px solid #87aabd;border-radius:8px;font:13px system-ui}body.observe-lite #lite-docks #lite-side-label{left:calc(98px + env(safe-area-inset-left));right:auto}body.observe-lite #lite-docks[data-disclosure="camera"] #lite-color-controls{display:none}body.observe-lite #lite-docks[data-disclosure="color"] .lite-pad,body.observe-lite #lite-docks[data-disclosure="color"] #lite-side-label{display:none!important}body.observe-lite #lite-docks[data-disclosure="color"] #lite-color-controls{left:calc(5px + env(safe-area-inset-left));bottom:calc(54px + env(safe-area-inset-bottom));transform:none;box-sizing:border-box;width:min(238px,33vw);max-height:calc(100dvh - 112px);overflow-y:auto}.lite-color-row label{flex-basis:100%}#lite-guild-legend{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>';
+          const script="{const dock=document.getElementById('lite-docks'),b=document.createElement('button'),l=document.documentElement.lang,labels=l==='de'?['Farben','Kamera']:l==='th'?['สี','กล้อง']:['Colors','Camera'];b.id='lite-color-toggle';b.type='button';b.setAttribute('aria-controls','lite-color-controls');function showColor(on){dock.dataset.disclosure=on?'color':'camera';b.textContent=labels[on?1:0];b.setAttribute('aria-expanded',String(on));}showColor(false);dock.append(b);b.onclick=()=>showColor(dock.dataset.disclosure!=='color');document.getElementById('lite-controls-toggle').addEventListener('click',()=>showColor(false));matchMedia('(orientation:landscape)').addEventListener('change',()=>showColor(false));}";
+          assert.equal(original.split('</head>').length,2);const i=original.lastIndexOf('</script>');assert.ok(i>0);let html=original.slice(0,i)+'\n'+script+'\n'+original.slice(i);html=html.replace('</head>',css+'</head>');
+          const hash=v=>createHash('sha256').update(v).digest('hex');
+          await writeFile(path,html);await writeFile('receipts/patch.json',JSON.stringify({original:hash(original),modified:hash(html),scope:'derived HTML only; not canonical or deployable'},null,2));
+          JS
+      - name: Actual compact browser biome and locale journeys
+        env:
+          LANE: ${{ matrix.lane }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium,webkit} from '@playwright/test';
+          import {serve} from './experiments/human-ux-r58/server.mjs';
+          import {configureNativeInput} from './experiments/native-input-r107.mjs';
+          import {writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          import {resolve} from 'node:path';
+          const lane=process.env.LANE,native=lane==='metal',root=process.cwd(),rows=[];
+          const worlds=['coastal/aquatic/lean','tropical/balanced/rich','cold/land/rich','temperate/balanced/rich','desert/land/rich'];
+          const langs=['en','de','th'];
+          process.chdir(resolve(root,'paired/r161'));const server=await serve();process.chdir(root);
+          let browser;
+          const save=()=>writeFile(resolve(root,'receipts/receipt.json'),JSON.stringify({lane,artifact:15376640949,physicalDevice:false,rows},null,2));
+          const read=page=>page.evaluate(()=>{
+           const a=window.__ARENA_RPC__,s=a.getState(),c=a.getColorPresentation(),p=a.getPresentationProfile();
+           const rect=id=>{const e=document.getElementById(id);if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom,scroll:e.scrollWidth-e.clientWidth,visible:!!(r.width&&r.height&&getComputedStyle(e).visibility!=='hidden')};};
+           const toolbar=[...document.querySelectorAll('#lite-toolbar button,#lite-toolbar a')].filter(e=>e.getClientRects().length).map(e=>({id:e.id,label:e.getAttribute('aria-label')||e.textContent.trim(),...rect(e.id)}));
+           return {tick:s.tick,phase:s.phase,sampleTick:s.telemetry.tick,backend:a.getCapabilities().activeBackend,profile:p.id,world:p.sceneWorld,lang:document.documentElement.lang,mode:c.mode,viewport:{w:innerWidth,h:innerHeight},overflow:document.documentElement.scrollWidth-innerWidth,toolbar,picker:rect('lite-color-mode'),guardian:rect('lite-guardian'),returnButton:rect('guardian-return'),dock:rect('lite-docks'),colorPanel:rect('lite-color-controls'),colorToggle:rect('lite-color-toggle'),populations:s.telemetry.populations,guildCounts:c.guildCounts,submittedCamera:s.visual.submittedCamera};
+          });
+          try{
+           browser=await(lane==='webkit'?webkit:chromium).launch(native?{channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']}:lane==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:undefined);
+           for(const [wi,world] of worlds.entries())for(const [li,lang] of langs.entries()){
+            const portrait=(wi+li+(['chromium','webkit','metal'].indexOf(lane)))%2===0,viewport=portrait?{width:390,height:844}:{width:730,height:245};
+            const id=world.split('/')[0]+'-'+lang+'-'+(portrait?'portrait':'landscape'),row={id,world,lang,viewport,lane,status:'NOT_RUN',screens:{},errors:[],httpErrors:[]};
+            const ctx=await browser.newContext({viewport,hasTouch:true,deviceScaleFactor:1,serviceWorkers:'block'});let page;
+            try{
+             page=await ctx.newPage();page.setDefaultTimeout(20000);
+             if(native)await configureNativeInput(ctx,page,true,'r164-biome-locale');
+             page.on('pageerror',e=>row.errors.push(e.message));page.on('response',r=>{if(r.status()>=400)row.httpErrors.push({url:r.url(),status:r.status()});});
+             const click=id=>page.locator('#'+id).click();
+             const shot=async label=>{await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r))))));await page.waitForTimeout(150);const b=await page.screenshot({path:resolve(root,'receipts',id+'-'+label+'.png')});row.screens[label]={sha256:createHash('sha256').update(b).digest('hex'),state:await read(page)};};
+             await page.goto(server.base+'experiences/alife/index.html?profile=observe-lite&mode=observe&backend='+(native?'webgpu':'webgl2')+'&lang='+lang+'&starter='+world);
+             await page.locator('#mobile-start').waitFor({state:'visible'});await page.locator('#scene-starter').selectOption(world);await click('mobile-start-button');
+             await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||(s?.telemetry?.sampled&&s.telemetry.tick>=30);},null,{timeout:120000});
+             const before=await read(page);row.before=before;assert.equal(before.phase,'running');assert.equal(before.profile,'observe-lite');assert.equal(before.lang,lang);assert.equal(before.world,world.split('/')[0]);assert.equal(before.backend,native?'webgpu':'cpu-wasm-webgl2');assert.ok(before.overflow<=1);
+             const start=performance.now();await page.waitForTimeout(20000);const after=await read(page);row.rate=(after.tick-before.tick)/((performance.now()-start)/1000);assert.ok(row.rate>=10.8&&row.rate<=12.5,'Observe tick rate '+row.rate);
+             assert.ok(after.sampleTick>before.sampleTick);await click('lite-pause');const paused=await read(page);assert.equal(paused.phase,'paused');
+             await shot('world');
+             await click('lite-controls-toggle');if(!portrait){assert.ok(!(await page.locator('#lite-color-mode').isVisible()),'camera mode did not hide color panel');await shot('camera-dock');await click('lite-color-toggle');}await page.locator('#lite-color-mode').selectOption('guild');await shot('guild-dock');
+             const d=row.screens['guild-dock'].state,p=d.picker,g=d.guardian;
+             assert.ok(p?.visible&&g?.visible);assert.equal(Math.max(0,Math.min(p.right,g.right)-Math.max(p.x,g.x))*Math.max(0,Math.min(p.bottom,g.bottom)-Math.max(p.y,g.y)),0,'picker and Guardian overlap');
+             assert.equal(d.mode,'guild');assert.ok(d.overflow<=1);
+             row.dockViewportFraction=d.colorPanel?.visible?d.colorPanel.w*d.colorPanel.h/(viewport.width*viewport.height):null;
+             if(!portrait){assert.ok(d.colorPanel.right<=viewport.width*.35,'color panel enters central viewing corridor');assert.ok(d.colorPanel.bottom<=viewport.height&&d.colorPanel.y>=50,'color panel outside safe region');assert.ok(await page.locator('#lite-color-toggle').getAttribute('aria-expanded')==='true');}
+             await click('lite-guardian');await shot('guardian');
+             const gb=row.screens.guardian.state.returnButton;assert.ok(gb?.visible&&gb.x>=0&&gb.y>=0&&gb.right<=viewport.width+1&&gb.bottom<=viewport.height+1);
+             if(!portrait)assert.ok(gb.x>viewport.width*.65);
+             await click('guardian-return');await shot('return');
+             assert.equal((await read(page)).tick,paused.tick);
+             assert.deepEqual(row.errors,[]);assert.deepEqual(row.httpErrors,[]);row.status='PASS';
+            }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:resolve(root,'receipts',id+'-failure.png')}).catch(()=>{});}
+            finally{rows.push(row);await save();await ctx.close();}
+           }
+           console.log(JSON.stringify({lane,rows:rows.map(r=>({id:r.id,status:r.status,error:r.error,rate:r.rate,dockViewportFraction:r.dockViewportFraction}))}));
+           assert.ok(rows.length===15&&rows.every(r=>r.status==='PASS'),'one or more biome locale scenarios failed');
+          }finally{await browser?.close();await server.close();await save();}
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r165-compact-color-${{ matrix.lane }}
+          path: receipts/
+          if-no-files-found: error
+          retention-days: 30
