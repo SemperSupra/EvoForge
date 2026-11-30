@@ -58,6 +58,7 @@ jobs:
           const root='paired/r161/dist/experiences/alife/',hash=v=>createHash('sha256').update(v).digest('hex'),changes={};
           const replace=(s,a,b)=>{assert.equal(s.split(a).length,2,'anchor '+a);return s.replace(a,()=>b);};
           async function patch(name,fn){const old=await readFile(root+name,'utf8'),s=fn(old);assert.notEqual(s,old);await writeFile(root+name,s);changes[name]={before:hash(old),after:hash(s)};}
+          await writeFile('receipts/preflight.json',JSON.stringify({status:'patch-started',baselineArtifact:15376640949}));
           // Parse exact existing ellipsoid centers and axes; conservative rectangle-corner bound.
           const gpu=await readFile(root+'webgpu-backend.js','utf8');
           const vertex=gpu.slice(gpu.indexOf('@vertex fn vsWorldTurtle'),gpu.indexOf('@fragment fn fsWorldTurtle'));
@@ -74,7 +75,7 @@ jobs:
             s=replace(s,'let anchor:f32=terrainHeight(anchorPoint)-.16;','let anchor:f32=min(terrainHeight(anchorPoint),select(terrainHeight(anchorPoint),-.47,cam.multi.arenaFamily==5u))-.16;');
             s=replace(s,'var p:vec3<f32>=vec3<f32>(0.0,anchor,0.0)+(centers[part]+n*axes[part])*cam.arena.radius;','var p:vec3<f32>=vec3<f32>(0.0,anchor,0.0)+(centers[part]+n*axes[part])*cam.arena.radius; p.x=p.x*.78; p.z=p.z*.78;');
             s=replace(s,'let normal=normalize(n/axes[part]);','let normal=normalize(n/(axes[part]*vec3<f32>(.78,1.0,.78)));');
-            s=replace(s,'rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);','const guardianDrawn=state.camPitch<=.50&&canvas.dataset.guardianSuppress!=='true'; if(guardianDrawn){rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);}');
+            s=replace(s,'rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);','const guardianDrawn=state.camPitch<=.50&&canvas.dataset.guardianSuppress!=="true"; if(guardianDrawn){rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);}');
             s=replace(s,'const workStarted=performance.now();device.queue.submit([encoder.finish()]);','const workStarted=performance.now();device.queue.submit([encoder.finish()]); canvas.dataset.guardianDrawn=String(guardianDrawn);canvas.dataset.guardianPitch=String(state.camPitch);');
             return s;
           });
