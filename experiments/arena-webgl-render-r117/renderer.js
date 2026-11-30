@@ -75,7 +75,7 @@ export function createWebGLRenderer(canvas,onLoss=()=>{},{readback=false}={}){
   gl.clearColor(.028,.035,.047,1);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   const draws=[];
   function render(id,vertices,instances=1){gl.useProgram(resources.programs[id]);gl.drawArraysInstanced(gl.TRIANGLES,0,vertices,instances);draws.push([id,vertices,instances]);}
-  render('foundation',cameraDetailLow?64*16*6:128*32*6);render('rim',cameraDetailLow?64*6:128*6,family===6?2:1);render('turtle',16*8*6,8);
+  render('foundation',cameraDetailLow?64*16*6:128*32*6);render('rim',cameraDetailLow?64*6:128*6,family===6?2:1);const guardianDrawn=pitch<=.50;if(guardianDrawn)render('turtle',16*8*6,8);canvas.dataset.guardianDrawn=String(guardianDrawn);canvas.dataset.guardianPitch=String(pitch);
   if(pitch>=0){render('terrain',(cameraDetailLow?32:64)**2*6);render('link',n*6);render('node',6,n);}
   if(present)gl.flush(); // Submit paused camera presentation without synchronous readback.
   check('frame');
