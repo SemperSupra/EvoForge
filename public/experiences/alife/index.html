@@ -2251,19 +2251,40 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
  fn foundationCorner(i:u32)->u32{
    let corners=array<u32,6>(0u,1u,2u,2u,1u,3u);return corners[i%6u];
  }
+ // Observe-lite: 64 angular sectors * 16 radial bands = 1024 cells.
+ // Top, underside and both rims use the same closed parametric mesh.
+ fn liteShellPoint(sector:u32,band:u32)->vec2<f32>{
+   let a:f32=f32(sector%64u)*6.2831853/64.0;
+   let inner:f32=select(0.0,cam.arena.radius*.26,cam.multi.arenaFamily==6u);
+   let r:f32=mix(inner,cam.arena.radius+.2,f32(band)/16.0);
+   return vec2<f32>(cos(a),sin(a))*r;
+ }
+ fn liteShellXZ(i:u32)->vec2<f32>{
+   let cell:u32=i/6u;let q:u32=foundationCorner(i);
+   return liteShellPoint(cell%64u+q%2u,cell/64u+q/2u);
+ }
  @vertex fn vsFoundation(@builtin(vertex_index) i:u32)->VSOut{
+   if(cam.targetPos.z>0.5){
+     let xz:vec2<f32>=liteShellXZ(i);
+     return foundationVertex(vec3<f32>(xz.x,terrainHeight(xz)-.16,xz.y),xz,vec3<f32>(.29,.22,.16),0u);
+   }
    let q=foundationCorner(i);let a=(f32(i/6u)+f32(q%2u))*6.2831853/128.0;
    let inner=select(0.0,cam.arena.radius*.26,cam.multi.arenaFamily==6u);
    let r=select(inner,cam.arena.radius+.2,q>=2u);
    let xz=vec2<f32>(cos(a),sin(a))*r;
-   return foundationVertex(vec3<f32>(xz.x,select(foundationY(),terrainHeight(xz)-0.16,cam.targetPos.z>0.5),xz.y),xz,vec3<f32>(.29,.22,.16),0u);
+   return foundationVertex(vec3<f32>(xz.x,foundationY(),xz.y),xz,vec3<f32>(.29,.22,.16),0u);
  }
  @vertex fn vsFoundationRim(@builtin(vertex_index) i:u32,@builtin(instance_index) ring:u32)->VSOut{
+   if(cam.targetPos.z>0.5){
+     let q:u32=foundationCorner(i);
+     let xz:vec2<f32>=liteShellPoint(i/6u+q%2u,select(16u,0u,ring==1u));
+     let y:f32=terrainHeight(xz)-select(.16,0.0,q>=2u);
+     return foundationVertex(vec3<f32>(xz.x,y,xz.y),vec2<f32>(f32(i/6u),y),vec3<f32>(.38,.27,.19),1u);
+   }
    let q=foundationCorner(i);let a=(f32(i/6u)+f32(q%2u))*6.2831853/128.0;
    let r=select(cam.arena.radius+.2,cam.arena.radius*.26,ring==1u);
    let xz=vec2<f32>(cos(a),sin(a))*r;
-   let bottom=select(foundationY(),terrainHeight(xz)-0.16,cam.targetPos.z>0.5);
-   let y=select(bottom,terrainHeight(xz),q>=2u);
+   let y=select(foundationY(),terrainHeight(xz),q>=2u);
    return foundationVertex(vec3<f32>(xz.x,y,xz.y),vec2<f32>(a,y),vec3<f32>(.38,.27,.19),1u);
  }
  @fragment fn fsFoundation(in:VSOut)->@location(0) vec4<f32>{
@@ -2325,7 +2346,8 @@ fn vsTerrain(@builtin(vertex_index) vIdx: u32) -> VSOut {
   if (corner == 2u || corner == 3u || corner == 5u) { oz = 1u; }
   let u = (f32(gx + ox) / f32(gridN)) * 2.0 - 1.0;
   let v = (f32(gz + oz) / f32(gridN)) * 2.0 - 1.0;
-  let xz = vec2<f32>(u, v) * (cam.arena.radius+0.5);
+  var xz = vec2<f32>(u, v) * (cam.arena.radius+0.5);
+  if(cam.targetPos.z>0.5){xz=liteShellXZ(vIdx);}
   let p = vec3<f32>(xz.x, terrainHeight(xz), xz.y);
   var out: VSOut;
   out.clipPos = cam.viewProj * vec4<f32>(p, 1.0);
@@ -2339,8 +2361,10 @@ fn vsTerrain(@builtin(vertex_index) vIdx: u32) -> VSOut {
 fn fsTerrain(in: VSOut) -> @location(0) vec4<f32> {
   let xz = in.localUV;
   let r = length(xz);
-  if (r > cam.arena.radius + 0.2) { discard; }
-  if (cam.multi.arenaFamily == 6u && r < cam.arena.radius * 0.26) { discard; }
+  if(cam.targetPos.z<.5){
+    if (r > cam.arena.radius + 0.2) { discard; }
+    if (cam.multi.arenaFamily == 6u && r < cam.arena.radius * 0.26) { discard; }
+  }
 
   let uv = clamp((xz / (cam.arena.radius*2.0+1.0)) + 0.5, vec2<f32>(0.0), vec2<f32>(0.999));
   let gIdx = u32(uv.y * 128.0) * 128u + u32(uv.x * 128.0);
@@ -3072,11 +3096,15 @@ async function init() {
       depthStencilAttachment: { view: depthTex.createView(), depthClearValue: 1.0, depthLoadOp: 'clear', depthStoreOp: 'store' }
     });
     // Depth-write opaque substrate/rim and turtle. Suppress surface-only primitives and overlays from below.
-    if(state.camPitch<.14){
+    const liteShell=state.deviceProfile==='observe-lite';
+    if(liteShell||state.camPitch<.14){
       rpass.setBindGroup(0,renderBG);
-      rpass.setPipeline(foundationPipe);rpass.draw(128*6);
-      rpass.setPipeline(rimPipe);rpass.draw(128*6,state.arenaFamily===6?2:1);
-      rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);
+      rpass.setPipeline(foundationPipe);rpass.draw(liteShell?64*16*6:128*6);
+      rpass.setPipeline(rimPipe);rpass.draw(liteShell?64*6:128*6,state.arenaFamily===6?2:1);
+      if(state.camPitch<.14){rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);}
+    }
+    if(liteShell&&state.camPitch<0){
+      rpass.setPipeline(terrainPipe);rpass.draw(64*16*6);
     }
     if(state.camPitch>=0 && renderBundle) rpass.executeBundles([renderBundle]);
     else if(state.camPitch>=0) {
