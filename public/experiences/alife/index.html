@@ -3010,9 +3010,9 @@ async function init() {
   const scentBuffer = device.createBuffer({ size: GRID_DIM * GRID_DIM * 4 * 5, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const statsBuffer = device.createBuffer({ size: 184, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   const statsReadBuffer = device.createBuffer({ size: 184, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
-  const creatureReadBuffer=device.createBuffer({size:MAX_CREATURES*32,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+  const creatureReadBuffer=device.createBuffer({size:MAX_CREATURES*160,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
   const nodeReadBuffer=device.createBuffer({size:MAX_NODES*48,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
-  const genomeReadBuffer=device.createBuffer({size:MAX_CREATURES*128,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+  const genomeReadOffset=MAX_CREATURES*32;
   const simParamBuffer = device.createBuffer({ size: 752, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const camParamBuffer = device.createBuffer({ size: 432, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   floraBufferRef = floraBuffer;
@@ -3224,7 +3224,7 @@ async function init() {
     cpass.setPipeline(collectPipe);cpass.dispatchWorkgroups(256);
     cpass.end();
 
-    if (!readingStats && state.simTick % 15 === 0){encoder.copyBufferToBuffer(statsBuffer, 0, statsReadBuffer, 0, 184);encoder.copyBufferToBuffer(creatureBuffer,0,creatureReadBuffer,0,eco.totalCreatures*32);encoder.copyBufferToBuffer(nodeBuffer,0,nodeReadBuffer,0,eco.activeNodes*48);encoder.copyBufferToBuffer(genomeBuffer,0,genomeReadBuffer,0,eco.totalCreatures*128);}
+    if (!readingStats && state.simTick % 15 === 0){encoder.copyBufferToBuffer(statsBuffer, 0, statsReadBuffer, 0, 184);encoder.copyBufferToBuffer(creatureBuffer,0,creatureReadBuffer,0,eco.totalCreatures*32);encoder.copyBufferToBuffer(nodeBuffer,0,nodeReadBuffer,0,eco.activeNodes*48);encoder.copyBufferToBuffer(genomeBuffer,0,creatureReadBuffer,genomeReadOffset,eco.totalCreatures*128);}
     }
 
     const rpass = encoder.beginRenderPass({
@@ -3256,10 +3256,10 @@ async function init() {
     if (stepping && !readingStats && state.simTick % 15 === 0) {
       readingStats = true;
       const sampleEpoch = resetEpoch, sampleTick = state.simTick;
-      Promise.all([statsReadBuffer.mapAsync(GPUMapMode.READ),creatureReadBuffer.mapAsync(GPUMapMode.READ),nodeReadBuffer.mapAsync(GPUMapMode.READ),genomeReadBuffer.mapAsync(GPUMapMode.READ)]).then(() => {
-        if (sampleEpoch !== resetEpoch || stopped) { statsReadBuffer.unmap();creatureReadBuffer.unmap();nodeReadBuffer.unmap();genomeReadBuffer.unmap(); readingStats=false; return; }
+      Promise.all([statsReadBuffer.mapAsync(GPUMapMode.READ),creatureReadBuffer.mapAsync(GPUMapMode.READ),nodeReadBuffer.mapAsync(GPUMapMode.READ)]).then(() => {
+        if (sampleEpoch !== resetEpoch || stopped) { statsReadBuffer.unmap();creatureReadBuffer.unmap();nodeReadBuffer.unmap(); readingStats=false; return; }
         const arr = new Uint32Array(statsReadBuffer.getMappedRange());
-        publishRoster(new Uint32Array(creatureReadBuffer.getMappedRange()),eco.totalCreatures,new Float32Array(nodeReadBuffer.getMappedRange()),new Float32Array(genomeReadBuffer.getMappedRange()),sampleTick);creatureReadBuffer.unmap();nodeReadBuffer.unmap();genomeReadBuffer.unmap();
+        publishRoster(new Uint32Array(creatureReadBuffer.getMappedRange(0,genomeReadOffset)),eco.totalCreatures,new Float32Array(nodeReadBuffer.getMappedRange()),new Float32Array(creatureReadBuffer.getMappedRange(genomeReadOffset,MAX_CREATURES*128)),sampleTick);creatureReadBuffer.unmap();nodeReadBuffer.unmap();
         const keys = ['worms', 'urchins', 'centipedes', 'amoebas', 'anglers', 'jellies'];
         for (let s = 0; s < 6; s++) {
           const alive = arr[s];
