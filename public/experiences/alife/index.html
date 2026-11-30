@@ -2265,7 +2265,7 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
  }
  @vertex fn vsFoundation(@builtin(vertex_index) i:u32)->VSOut{
    if(cam.targetPos.z>0.5){
-     let xz:vec2<f32>=liteShellXZ(i);
+     let xz:vec2<f32> = liteShellXZ(i);
      return foundationVertex(vec3<f32>(xz.x,terrainHeight(xz)-.16,xz.y),xz,vec3<f32>(.29,.22,.16),0u);
    }
    let q=foundationCorner(i);let a=(f32(i/6u)+f32(q%2u))*6.2831853/128.0;
@@ -2277,7 +2277,7 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
  @vertex fn vsFoundationRim(@builtin(vertex_index) i:u32,@builtin(instance_index) ring:u32)->VSOut{
    if(cam.targetPos.z>0.5){
      let q:u32=foundationCorner(i);
-     let xz:vec2<f32>=liteShellPoint(i/6u+q%2u,select(16u,0u,ring==1u));
+     let xz:vec2<f32> = liteShellPoint(i/6u+q%2u,select(16u,0u,ring==1u));
      let y:f32=terrainHeight(xz)-select(.16,0.0,q>=2u);
      return foundationVertex(vec3<f32>(xz.x,y,xz.y),vec2<f32>(f32(i/6u),y),vec3<f32>(.38,.27,.19),1u);
    }
@@ -3202,7 +3202,40 @@ async function init() {
 const canvasEl = document.getElementById('canvas');
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 function foundationBaseY(){const r=state.arenaRadius+.2;return state.arenaFamily===0?Math.min(-3.5,Math.min(0,state.bowlSlope)*r*r*.07-2):-3.5;}
-function cameraTargetY(){const t=clamp(-state.camPitch/.72,0,1);return .4+(foundationBaseY()-state.arenaRadius*.12-.4)*t;}
+// Conservative terrain ceiling over the whole rendered footprint, including
+// positive crater rims. No sampling holes at sharp karst/terrace transitions.
+function cameraTerrainCeiling(){
+ const R=state.arenaRadius,r=R+.2,a=state.bowlSlope;
+ let h;
+ switch(state.arenaFamily){
+ case 1:h=1.45*(.65+Math.abs(a));break;
+ case 2:h=1.15+r/R*.65-.35;break;
+ case 3:h=1.57;break;
+ case 4:h=.70;break;
+ case 5:h=1.87;break;
+ case 6:h=Math.max((R*.62)**2,(r-R*.62)**2)*.48**2-.25;break;
+ default:h=Math.max(-1.2*a,a*(r*r*.07-1.2))+.14;
+ }
+ return h+strikeWorld.craters.reduce((sum,c)=>sum+Math.max(0,c.rim),0);
+}
+function cameraInsidePivot(){return Math.hypot(state.camCenterX,state.camCenterZ)<=state.arenaRadius+.2;}
+function cameraPitchFloor(){
+ const gap=Math.max(0,Math.hypot(state.camCenterX,state.camCenterZ)-state.arenaRadius-.2);
+ const t=clamp(gap/Math.max(.5,state.arenaRadius*.18),0,1);
+ return -1.50*t*t*(3-2*t);
+}
+function cameraTargetY(){
+ const t=clamp(-state.camPitch/.72,0,1),base=.4+(foundationBaseY()-state.arenaRadius*.12-.4)*t;
+ if(state.camPitch<0)return base;
+ const x=state.camCenterX+Math.cos(state.camYaw)*Math.cos(state.camPitch)*state.camDist;
+ const z=state.camCenterZ+Math.sin(state.camYaw)*Math.cos(state.camPitch)*state.camDist;
+ const eyeGap=Math.hypot(x,z)-(state.arenaRadius+.2);
+ // Keep the eye and near plane above every terrain vertex when near the footprint.
+ // Fade the lift outside the safety margin rather than snapping at the perimeter.
+ const weight=1-clamp((eyeGap-.2)/.6,0,1);
+ const lift=Math.max(0,cameraTerrainCeiling()+.25-(base+Math.sin(state.camPitch)*state.camDist));
+ return base+weight*lift;
+}
 function cameraEye() {
   return [state.camCenterX+Math.cos(state.camYaw)*Math.cos(state.camPitch)*state.camDist,
     cameraTargetY()+Math.sin(state.camPitch)*state.camDist,
@@ -3213,8 +3246,7 @@ function updateCamera() {
   const panLimit=state.arenaRadius*1.5+.2;
   state.camCenterX=clamp(state.camCenterX,-panLimit,panLimit);
   state.camCenterZ=clamp(state.camCenterZ,-panLimit,panLimit);
-  const inside=Math.hypot(state.camCenterX,state.camCenterZ)<=state.arenaRadius+.2;
-  state.camPitch=clamp(state.camPitch,inside?0:-1.50,1.54);
+  state.camPitch=clamp(state.camPitch,cameraPitchFloor(),1.54);
    const surfaceView=state.camPitch>=0;
   if(surfaceView!==lastSurfaceView){disarmTool();strikeHover=null;lastSurfaceView=surfaceView;strikeMessage=surfaceView?'Surface targeting restored; choose a tool and target.':'Underside view; accepted events continue.';strikeStatus();}
   if(!surfaceView&&state.worldTool)disarmTool();
@@ -3256,7 +3288,7 @@ for(const [id,fn] of Object.entries({
   down:()=>{if(state.camMode==='pan')panView(0,36);else state.camPitch-=0.12;},
   in:()=>state.camDist*=0.82,out:()=>state.camDist/=0.82,
   top:()=>state.camPitch=1.50,
-   under:()=>{if(Math.hypot(state.camCenterX,state.camCenterZ)>state.arenaRadius+.2){state.camPitch=-.80;state.camDist=Math.max(state.camDist,state.arenaRadius*2.6);}},
+   under:()=>{if(!cameraInsidePivot()){state.camPitch=-.80;state.camDist=Math.max(state.camDist,state.arenaRadius*2.6);}},
   home:()=>{state.camYaw=0.65;state.camPitch=0.72;state.camDist=homeCameraDistance(state.arenaRadius,viewportAspect(),arenaProfile.name==='smoke');state.camCenterX=0;state.camCenterZ=0;}
 }))document.getElementById('cam-'+id).onclick=()=>{fn();updateCamera();};
 const pointers=new Map();let moved=false,gesture=null;
