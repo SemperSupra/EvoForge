@@ -23,7 +23,7 @@ const types={
  vsFoundation:{uint:'q',float:'a inner r',vec2:'xz'},
  vsFoundationRim:{uint:'q',float:'a r y',vec2:'xz'},
  fsFoundation:{float:'strata grain'},
- vsWorldTurtle:{uint:'q cell',float:'phi theta lighting',vec3:'n p normal color'},
+ vsWorldTurtle:{uint:'q cell',float:'phi theta lighting terrainFloor anchor',vec2:'anchorPoint',vec3:'n p normal color'},
  fsWorldTurtle:{vec3:'col',float:'u v'},
  vsTerrain:{uint:'gridN quadIdx corner gx gz ox oz',float:'u v',vec2:'xz',vec3:'p'},
  fsTerrain:{vec2:'xz gridWidth uv grid q dir local',uint:'gIdx fireTicks h kind',int:'nPillars',float:'r flora simT wLevel gridMask terrainChange depth ventHeat tNorm ringR sector ang localAng dPillar theta proj scorch ember phase pulse life core glow f gray',vec3:'col base'}
