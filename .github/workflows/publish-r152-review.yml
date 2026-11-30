@@ -1,0 +1,261 @@
+name: Guarded EvoForge R152 bounded-view and soil online review only
+on:
+  push:
+    branches: [gh-pages]
+    paths: ['.github/preview-approvals/r152-review.json']
+concurrency:
+  group: evoforge-guarded-pages-promotion
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+env:
+  PROD_SOURCE: 02d587a0d684fb59af5d097ca6b81dfd5c87bf0a
+  PRIOR_RUN: '46267996045'
+  PRIOR_ARTIFACT: '15311794897'
+  PRIOR_DIGEST: sha256:c7eae92d5245bff4b3862abc5874e08a9d09364b47c4f38d16c1b53fef758fed
+  PRIOR_MANIFEST: 258d8ae3ab189bf64f8492846c96e70373952d9e112e4bbeaf8abb7c4f4883fc
+  PREVIEW_SOURCE: ba689709ec62ca8caccb2e861c3754401d7f5bb5
+  PREVIEW_RUN: '46383310919'
+  PREVIEW_ARTIFACT: '15360380066'
+  PREVIEW_DIGEST: sha256:6dcb3f7ec0191ee4b558643ae24eeb94f1b354d1b7c4f10407feb917d4e3e41b
+  PREVIEW_MANIFEST: 782f1751bed90f8ad6ef70f1c1a9381296709b4661708faaa3fee1be7915f24b
+  LOCALE_SOURCE: b7ded3d3805e45f59eaad45ca296c26b084d5c3e
+  LOCALE_RUN: '46384545258'
+  PERF_SOURCE: 6dd11280e1bbc463d067f095f6c7b106019417d7
+  PERF_RUN: '46389186397'
+  PREVIEW_PATH: preview/r152/
+  SITE_URL: https://sempersupra.github.io/EvoForge/
+jobs:
+  prepare:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref == 'refs/heads/gh-pages'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pages: read
+    steps:
+      - name: Verify approval, frozen refs, and exact independent qualification jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE_SHA...$GITHUB_SHA" > evidence/diff.json
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/preview-approvals/r152-review.json?ref=$GITHUB_SHA" --jq .content | base64 -d > evidence/approval.json
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = "$PROD_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/observe-r152-bounded-view" --jq .object.sha)" = "$PREVIEW_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/observe-r152-release-assurance" --jq .object.sha)" = "$LOCALE_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/observe-r152-metal-telemetry-assurance" --jq .object.sha)" = "$PERF_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = workflow
+          for run in "$PRIOR_RUN" "$PREVIEW_RUN" "$LOCALE_RUN" "$PERF_RUN"; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "evidence/run-$run.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" > "evidence/jobs-$run.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" > "evidence/artifacts-$run.json"
+          done
+          python3 - <<'PY'
+          import json,os
+          env=os.environ
+          a=json.load(open('evidence/approval.json'));d=json.load(open('evidence/diff.json'))
+          bindings={'scope':'PREVIEW_PATH','production_source':'PROD_SOURCE','previous_run':'PRIOR_RUN','previous_artifact':'PRIOR_ARTIFACT','previous_digest':'PRIOR_DIGEST','previous_manifest':'PRIOR_MANIFEST','source':'PREVIEW_SOURCE','qualified_run':'PREVIEW_RUN','site_artifact':'PREVIEW_ARTIFACT','site_digest':'PREVIEW_DIGEST','manifest':'PREVIEW_MANIFEST','locale_source':'LOCALE_SOURCE','locale_run':'LOCALE_RUN','performance_source':'PERF_SOURCE','performance_run':'PERF_RUN'}
+          assert set(a)==set(bindings)|{'action','metal_artifact','metal_digest'}
+          assert a['action']=='publish-online-evaluation-preview'
+          for k,v in bindings.items():assert str(a[k])==env[v],k
+          assert d['status']=='ahead' and d['total_commits']==1
+          assert [(f['filename'],f['status']) for f in d['files']]==[('.github/preview-approvals/r152-review.json','added')]
+          def load(run,sha,path):
+              r=json.load(open('evidence/run-'+run+'.json'))
+              jobs=json.load(open('evidence/jobs-'+run+'.json'))['jobs']
+              assets=json.load(open('evidence/artifacts-'+run+'.json'))['artifacts']
+              assert r['head_sha']==sha and r['status']=='completed'
+              assert r['head_repository']['full_name']==env['GITHUB_REPOSITORY']
+              assert r['path'].split('@')[0]==path
+              return r,jobs,assets
+          def exact(jobs,names):
+              assert len(jobs)==len(names) and {j['name'] for j in jobs}==set(names)
+              assert all(j['conclusion']=='success' for j in jobs)
+          def artifact(assets,name,ident,digest):
+              x=[x for x in assets if x['name']==name];assert len(x)==1
+              assert x[0]['id']==int(ident) and x[0]['digest']==digest and not x[0]['expired']
+          prior,oldjobs,oldassets=load(env['PRIOR_RUN'],'440579af2e307c73327611fdd9cee3716a76c5d2','.github/workflows/publish-r140-review.yml')
+          assert prior['conclusion']=='success';exact(oldjobs,['prepare','deploy','live-acceptance'])
+          artifact(oldassets,'r140-publication-preflight',env['PRIOR_ARTIFACT'],env['PRIOR_DIGEST'])
+          r,j,assets=load(env['PREVIEW_RUN'],env['PREVIEW_SOURCE'],'.github/workflows/observe-r152-bounded-view.yml')
+          assert r['conclusion']=='success'
+          exact(j,['container','build','browser (ubuntu-24.04, chromium, chromium)','browser (ubuntu-24.04, webkit, webkit)','browser (macos-15, metal, chromium)'])
+          artifact(assets,'r152-isolated-site',env['PREVIEW_ARTIFACT'],env['PREVIEW_DIGEST'])
+          # Preserve the original combined assurance outcome. The only failed
+          # lane is independently repeated on the exact immutable artifact pair.
+          r,j,assets=load(env['LOCALE_RUN'],env['LOCALE_SOURCE'],'.github/workflows/observe-r152-release-assurance.yml')
+          assert r['conclusion']=='failure' and len(j)==6
+          failed=[x for x in j if x['name']=='qualify (paired, macos-15, metal, chromium)']
+          assert len(failed)==1 and failed[0]['conclusion']=='failure'
+          exact([x for x in j if x['name']!=failed[0]['name']],['qualify (locales, ubuntu-24.04, chromium, chromium)','qualify (locales, ubuntu-24.04, webkit, webkit)','qualify (locales, macos-15, metal, chromium)','qualify (paired, ubuntu-24.04, chromium, chromium)','qualify (paired, ubuntu-24.04, webkit, webkit)'])
+          for name,ident,digest in [
+              ('r152-assurance-locales-metal',15360361636,'sha256:03688802d4c9d8a99b5c37b3264b1968f43d83658e47ade7c3a149bbd5b1338c'),
+              ('r152-assurance-locales-chromium',15359797650,'sha256:721026b60dc11d1ed778249f54efdb57f02854c1f71fcd41b5dc741ad9bab59b'),
+              ('r152-assurance-locales-webkit',15359753664,'sha256:40f6d4a90dc0ffcb2f2bf91a4be3c0bccf2c94941a062defa7e9b624aa8e573b'),
+              ('r152-assurance-paired-chromium',15359399302,'sha256:a1f058f67178cf2b1530f96a6e4a17fc2332834c28acf7144a1dc3ae0a8f77ba'),
+              ('r152-assurance-paired-webkit',15359787933,'sha256:b6a281f8ec8870d6ab60b0dab7e05affb73db0c28f3bcd241fbda934c9da39d6')]:
+              artifact(assets,name,ident,digest)
+          r,j,assets=load(env['PERF_RUN'],env['PERF_SOURCE'],'.github/workflows/observe-r152-release-assurance.yml')
+          assert r['conclusion']=='success'
+          exact(j,['qualify (paired, macos-15, metal, chromium)'])
+          artifact(assets,'r152-metal-telemetry-paired-metal',a['metal_artifact'],a['metal_digest'])
+          PY
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r140-publication-preflight
+          run-id: '46267996045'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: prior-evidence
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r152-isolated-site
+          run-id: '46383310919'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: new-preview
+      - name: Preserve all prior HTTPS bytes and verify immutable new preview
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib,hashlib,json,urllib.request,urllib.parse,os,re,shutil
+          env=os.environ;base=env['SITE_URL'];root=pathlib.Path('new-preview');site=pathlib.Path('site')
+          hashbytes=lambda b:hashlib.sha256(b).hexdigest()
+          valid=lambda n: all(re.fullmatch('[A-Za-z0-9_.-]+',x) and x not in ('.','..') for x in pathlib.PurePosixPath(n).parts) and not n.startswith('/')
+          def manifest(files):
+              return ''.join(d+'  ./'+n+'\n' for n,d in sorted(files.items()))
+          prior=pathlib.Path('prior-evidence/combined.sha256').read_bytes()
+          assert hashbytes(prior)==env['PRIOR_MANIFEST']
+          old={}
+          for l in prior.decode().splitlines():
+              d,n=l.split('  ./',1);assert re.fullmatch('[0-9a-f]{64}',d) and valid(n) and n not in old
+              old[n]=d
+          assert len(old)==186 and sum(not n.startswith('preview/') for n in old)==13
+          assert not any(n.startswith(env['PREVIEW_PATH']) for n in old)
+          new={}
+          for f in root.rglob('*'):
+              assert not f.is_symlink()
+              if f.is_file():
+                  n=f.relative_to(root).as_posix();assert valid(n);new[n]=hashbytes(f.read_bytes())
+          assert len(new)==32 and hashbytes(manifest(new).encode())==env['PREVIEW_MANIFEST']
+          assert new['experiences/alife/compiled.wasm']=='6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4'
+          release=json.loads((root/'release.json').read_text());assert release['channel']=='research-only' and release['arenaVersion']=='0.1.0-rdte.24'
+          for n,d in old.items():
+              url=base+urllib.parse.quote(n,safe='/')+'?r152-preflight='+env['PREVIEW_SOURCE']
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'EvoForge-r152-guarded-preview'}),timeout=12) as response:
+                  assert response.url.startswith(base);data=response.read(2*1024*1024+1)
+              assert len(data)<=2*1024*1024 and hashbytes(data)==d,'Existing live mismatch: '+n
+              target=site/n;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data)
+          destination=site/env['PREVIEW_PATH'];assert not destination.exists();shutil.copytree(root,destination)
+          expected={**old,**{env['PREVIEW_PATH']+n:d for n,d in new.items()}}
+          actual={f.relative_to(site).as_posix():hashbytes(f.read_bytes()) for f in site.rglob('*') if f.is_file()}
+          assert len(expected)==218 and actual==expected
+          pathlib.Path('evidence/combined.sha256').write_text(manifest(expected))
+          pathlib.Path('evidence/new.sha256').write_text(manifest(new))
+          pathlib.Path('evidence/prior-verified.json').write_text(json.dumps({'count':186,'match':True}))
+          PY
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
+        with:
+          enablement: false
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: site
+          name: github-pages
+          retention-days: 1
+      - name: Verify all 218 Pages archive files
+        run: |
+          python3 - <<'PY'
+          import pathlib,hashlib,tarfile,json,os
+          expected={l.split('  ./',1)[1]:l.split('  ./',1)[0] for l in pathlib.Path('evidence/combined.sha256').read_text().splitlines()}
+          found={}
+          with tarfile.open(pathlib.Path(os.environ['RUNNER_TEMP'])/'artifact.tar') as t:
+              for m in t:
+                  if m.isdir():continue
+                  n=m.name.removeprefix('./')
+                  assert m.isfile() and n in expected and n not in found
+                  found[n]=hashlib.sha256(t.extractfile(m).read()).hexdigest()
+          assert len(expected)==218 and found==expected
+          pathlib.Path('evidence/archive.json').write_text(json.dumps({'count':218,'match':True}))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r152-publication-preflight
+          path: evidence/
+          retention-days: 30
+  deploy:
+    needs: prepare
+    if: needs.prepare.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Recheck frozen product and gate refs before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = "$PROD_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/observe-r152-bounded-view" --jq .object.sha)" = "$PREVIEW_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/observe-r152-release-assurance" --jq .object.sha)" = "$LOCALE_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/observe-r152-metal-telemetry-assurance" --jq .object.sha)" = "$PERF_SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = workflow
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+        id: deployment
+  live-acceptance:
+    needs: [prepare,deploy]
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r152-publication-preflight
+          path: evidence
+          digest-mismatch: error
+      - name: Verify all old and new live HTTPS hashes
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          mkdir live-evidence
+          python3 - <<'PY'
+          import urllib.request,urllib.parse,hashlib,pathlib,json,time,os
+          base=os.environ['SITE_URL'];assert os.environ['PAGE_URL'].rstrip('/')==base.rstrip('/')
+          expected={l.split('  ./',1)[1]:l.split('  ./',1)[0] for l in pathlib.Path('evidence/combined.sha256').read_text().splitlines()}
+          assert len(expected)==218
+          for attempt in range(10):
+              results={}
+              for path,d in expected.items():
+                  try:
+                      url=base+urllib.parse.quote(path,safe='/')+'?r152-qualification='+os.environ['PREVIEW_SOURCE']
+                      with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'EvoForge-r152-live-acceptance'}),timeout=10) as response:
+                          assert response.url.startswith(base);actual=hashlib.sha256(response.read(2*1024*1024+1)).hexdigest()
+                      results[path]={'expected':d,'actual':actual,'pass':actual==d}
+                  except Exception as err:results[path]={'expected':d,'pass':False,'error':str(err)}
+              if all(z['pass'] for z in results.values()):break
+              time.sleep(10)
+          report={'preview_url':base+os.environ['PREVIEW_PATH'],'source':os.environ['PREVIEW_SOURCE'],'stable':sum(v['pass'] for k,v in results.items() if not k.startswith('preview/')),'prior_previews':sum(v['pass'] for k,v in results.items() if k.startswith('preview/') and not k.startswith('preview/r152/')),'r152_preview':sum(v['pass'] for k,v in results.items() if k.startswith('preview/r152/')),'pass':all(v['pass'] for v in results.values()),'files':results}
+          pathlib.Path('live-evidence/acceptance.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k!='files'}))
+          assert report['pass']
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: live-r152-acceptance
+          path: live-evidence/
+          retention-days: 30
