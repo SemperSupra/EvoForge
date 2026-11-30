@@ -197,7 +197,7 @@ body.mobile-panel-left #viewport-tool-stack,body.mobile-panel-right #viewport-to
 .guild-pill>div{color:var(--text)!important;white-space:normal;font-size:11px}
 .guild-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--guild-ink);margin-right:4px;outline:1px solid #64748b}
 .guild-mix{display:flex;flex-wrap:wrap;gap:2px 4px;margin-top:4px;font:10px/1.25 system-ui;color:var(--muted)}
-.guild-mix span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}.guild-mix i{width:7px;height:7px;border-radius:2px;outline:1px solid #64748b;display:inline-block}
+.guild-mix span{display:inline-flex;align-items:center;gap:3px;white-space:normal;max-width:100%}.guild-mix i{width:7px;height:7px;border-radius:2px;outline:1px solid #64748b;display:inline-block}
 body[data-color-mode="guild"] .faction-card .dot{background:var(--muted)!important}body[data-color-mode="environment"] .faction-card .dot{background:var(--muted)!important}
 @media(max-width:1199px),(pointer:coarse){#hud-left,#hud-right,body.mobile-panel-left #hud-left,body.mobile-panel-right #hud-right{top:calc(var(--toolbar-height) + 66px)}.hud-section>summary,.collapse-sections,.color-mode-controls button{min-height:44px}}
 @media(max-width:999px){:root{--left-panel-width:min(46vw,390px);--right-panel-width:min(46vw,390px)}}
@@ -206,7 +206,7 @@ body[data-color-mode="guild"] .faction-card .dot{background:var(--muted)!importa
 @media(max-height:500px){#guardian-return{left:auto;right:calc(8px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));transform:none}}
 </style>
 </head>
-<body>
+<body data-color-mode="accents">
   <canvas id="canvas" tabindex="0" aria-label="Artificial life simulation arena" aria-describedby="navigation-help"></canvas>
   <button id="guardian-return" type="button" aria-label="Return to surface view">Return to surface</button>
   <canvas id="strike-overlay" aria-hidden="true"></canvas>
@@ -297,7 +297,7 @@ body[data-color-mode="guild"] .faction-card .dot{background:var(--muted)!importa
       <span>Guilds, Bonds & Autotomy</span>
       <span id="tick-label">Waiting for first measurement</span>
     </div>
-    <div id="color-mode-controls" class="color-mode-controls" role="group" aria-label="Creature color encoding"><button id="mode-species" aria-pressed="false">Species</button><button id="mode-accents" class="active" aria-pressed="true">Accents</button><button id="mode-guild" aria-pressed="false">Guilds</button><button id="mode-temp" aria-pressed="false">Environment</button></div><p id="color-mode-status" role="status">Guild accents · species body + diet-colored head</p><div class="guild-bar" aria-label="Trophic guild legend and measured counts">
+    <div id="color-mode-controls" class="color-mode-controls" role="group" aria-label="Creature color encoding"><button id="mode-species" aria-pressed="false">Species</button><button id="mode-accents" class="active" aria-pressed="true">Accents</button><button id="mode-guild" aria-pressed="false">Guilds</button><button id="mode-temp" aria-pressed="false">Environment</button></div><p id="color-mode-status" role="status">Guild accents · dietary tint + species morphology</p><div class="guild-bar" aria-label="Trophic guild legend and measured counts">
       <div class="guild-pill" data-guild="herbivore" style="--guild-ink:#3fb950"><div><span class="guild-swatch" aria-hidden="true"></span>Herbivore</div><b id="g-herb">--</b></div>
       <div class="guild-pill" data-guild="carnivore" style="--guild-ink:#ff5533"><div><span class="guild-swatch" aria-hidden="true"></span>Carnivore</div><b id="g-carn">--</b></div>
       <div class="guild-pill" data-guild="scavenger" style="--guild-ink:#f0b429"><div><span class="guild-swatch" aria-hidden="true"></span>Scavenger</div><b id="g-scav">--</b></div>
@@ -3490,6 +3490,7 @@ function setColorMode(value){
  const ids={species:'mode-species',guild:'mode-guild',environment:'mode-temp',accents:'mode-accents'};
  for(const [k,id] of Object.entries(ids)){const el=document.getElementById(id);el.classList.toggle('active',k===value);el.setAttribute('aria-pressed',String(k===value));}
  document.body?.setAttribute?.('data-color-mode',value);
+ const lite=document.querySelector?.('#lite-color-mode');if(lite)lite.value=value;
  document.getElementById('color-mode-status').textContent=({species:'Species colors · guild legend remains visible',guild:'Guild colors · current dietary category',environment:'Environmental heatmap · creatures use species colors',accents:'Guild accents · dietary tint + species morphology'})[value];
  document.getElementById('trend-label').textContent=value==='guild'||value==='accents'?'Guild population trend':'Species population trend';
  drawSparkline();
@@ -3505,7 +3506,7 @@ for(const [value,id] of Object.entries({species:'mode-species',guild:'mode-guild
 for(const side of ['life','world'])document.getElementById(side+'-collapse-all').addEventListener('click',()=>{for(const id of hudSectionIds)if(id.startsWith(side+'-'))setPanelSection(id,false);});
 
 // ARENA_STARTUP_BOUNDARY
-setColorMode('accents');
+if(innerWidth<1200||innerHeight<760)document.getElementById('life-populations').open=false;
 // Original, small SVG command symbols. No third-party font, network or icon library.
 // The same implementation is embedded in the standalone arena; contract test checks exact parity.
 const efPaths={

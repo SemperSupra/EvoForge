@@ -14,7 +14,7 @@ const types={
  mineralPotential:{float:'value r f',uint:'i',CraterRecord:'c'},
  ageFactor:{},ageColor:{float:'a'},square:{},terrainHeight:{},
  baseTerrainHeight:{float:'r s amp meander rimR sink normR dTrack',uint:'fam'},
- inspectColor:{uint:'kind',float:'gray'},speciesColor:{vec4:'d',float:'meat'},
+ inspectColor:{uint:'kind',float:'gray'},speciesBaseColor:{},guildTint:{},speciesColor:{},
  vsLink:{uint:'nodeIdx k linkA sp',Node:'n other',vec2:'uv',vec3:'direction middle side p',bool:'hybrid',float:'width'},
  fsLink:{float:'edge shade lum',vec3:'col'},
  vsNode:{vec2:'uv axes',Node:'n',vec3:'p forward right up d projected worldP',uint:'sp lid linkA',float:'taper'},
