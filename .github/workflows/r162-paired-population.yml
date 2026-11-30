@@ -68,7 +68,7 @@ jobs:
             const a=window.__ARENA_RPC__,s=a.getState(),t=s.telemetry;
             return {tick:s.tick,phase:s.phase,sampleTick:t.tick,sampled:t.sampled,fps:t.fps,
               population:Object.values(t.populations).reduce((a,b)=>a+(b??0),0),
-              initialCounts:s.knobs.state.popCounts,seed:s.knobs.state.seed,profile:s.knobs.state.deviceProfile,
+              initialCounts:s.knobs.state.popCounts,seed:s.knobs.state.seed,profile:a.getPresentationProfile().id,deviceProfile:s.knobs.state.deviceProfile,
               targetHz:s.knobs.state.targetHz,perf:document.getElementById('perf-line')?.textContent,
               backend:a.getCapabilities().activeBackend};
           });
@@ -102,7 +102,7 @@ jobs:
                   const initial=await sample(page);row.initial=initial;
                   assert.equal(initial.phase,'running');assert.equal(initial.backend,native?'webgpu':'cpu-wasm-webgl2');
                   assert.equal(initial.profile,profile);assert.equal(initial.seed,42);
-                  assert.ok(Array.isArray(initial.initialCounts)&&initial.initialCounts.reduce((a,b)=>a+b,0)>16,'not default full-population profile');
+                  assert.ok(Array.isArray(initial.initialCounts));const founders=initial.initialCounts.reduce((a,b)=>a+b,0);assert.ok(profile==='studio'?founders>16:founders===16,'unexpected default profile founder count '+founders);
                   const start=performance.now();
                   let last=initial.sampleTick,lastUpdate=start,maxQuiet=0,updates=0,maxLag=0;
                   while(performance.now()-start<60000){
