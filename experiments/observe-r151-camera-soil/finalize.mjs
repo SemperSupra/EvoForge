@@ -1,0 +1,20 @@
+// Distinct research-only candidate identity and honest display topology metadata.
+import assert from 'node:assert/strict';
+import {readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+const site='dist/experiences/alife',path=site+'/index.html';
+let html=await readFile(path,'utf8');
+const replace=(a,b)=>{assert.equal(html.split(a).length,2,'R151 anchor '+a);html=html.replace(a,()=>b);};
+replace("version: '0.1.0-rdte.22'","version: '0.1.0-rdte.23'");
+replace("revision:'r140-climate-guardian-lod'","revision:'r151-camera-closed-soil'");
+replace("terrainGrid:state.deviceProfile==='observe-lite'?32:64","terrainGrid:state.deviceProfile==='observe-lite'?null:64,terrainTopology:state.deviceProfile==='observe-lite'?'polar-64x16-closed-shell':'cartesian-64x64',soilThickness:state.deviceProfile==='observe-lite'?.16:null,topVertices:state.deviceProfile==='observe-lite'?6144:24576,closedShellAdditionalDrawCalls:state.deviceProfile==='observe-lite'?2:0");
+await writeFile(path,html);
+const swpath=site+'/sw.js',sw=await readFile(swpath,'utf8');
+assert.equal(sw.split("'0.1.0-rdte.22'").length,2);
+await writeFile(swpath,sw.replace("'0.1.0-rdte.22'","'0.1.0-rdte.23'"));
+const mpath='dist/release.json',m=JSON.parse(await readFile(mpath,'utf8'));
+assert.equal(m.version,'0.2.0-rc.13');assert.equal(m.arenaVersion,'0.1.0-rdte.22');
+Object.assign(m,{version:'0.2.0-rc.14',arenaVersion:'0.1.0-rdte.23',channel:'research-only',qualification:'r151-camera-soil-evaluation-not-release',notes:'R151 stabilization only: closed 64-sector by 16-band thin opaque Observe-lite shell, same top vertex count, additional underside and rim draws; boundary-aware camera and conservative eye clearance. R122 numerical WASM unchanged; physical and human acceptance pending.'});
+await writeFile(mpath,JSON.stringify(m,null,2)+'\n');
+assert.equal(createHash('sha256').update(await readFile(site+'/compiled.wasm')).digest('hex'),'6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4');
+console.log('R151 candidate metadata and numerical WASM identity verified');
