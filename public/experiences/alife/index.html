@@ -161,6 +161,18 @@
     @media(max-width:999px) and (min-height:501px){#hud-left,#hud-right,body.mobile-panel-left #hud-left,body.mobile-panel-right #hud-right{max-height:42dvh;bottom:auto}}
     @media(min-width:1000px) and (max-width:1399px){#hud-left,#hud-right{width:min(27vw,320px)}}
   </style>
+<style id="r155-direct-tools">
+#viewport-tool-stack #world-tool-dock{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:auto;max-height:min(48dvh,390px);overflow:hidden;padding:5px;background:var(--panel)}
+#direct-rail{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap}
+#direct-rail button{box-sizing:border-box;min-width:44px;min-height:44px;width:44px;height:44px;padding:8px;display:grid;place-items:center;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:7px}
+#direct-rail button svg{width:22px;height:22px;display:block}#direct-rail button[aria-pressed=true]{outline:2px solid #c4a653;outline-offset:-2px;background:#34485a;color:#fff}
+#direct-rail button:focus-visible{outline:3px solid #e6be5d;outline-offset:1px}
+#direct-rail button:disabled{opacity:.45}#tool-status{display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;font:13px/1.3 system-ui;text-align:center}
+#viewport-tool-stack #strike-panel{overflow:auto;max-height:min(36dvh,310px);width:100%;box-sizing:border-box;margin:0;padding:8px}
+#strike-panel button,#strike-panel select,#strike-panel input[type=number]{min-height:36px;box-sizing:border-box}#strike-panel summary{font-size:14px;min-height:36px;display:flex;align-items:center;cursor:pointer}#strike-panel label{font-size:13px}
+@media(pointer:coarse){#strike-panel button,#strike-panel select,#strike-panel input[type=number],#strike-panel summary{min-height:44px}}
+@media(max-height:500px){#viewport-tool-stack #world-tool-dock{max-height:45dvh}#viewport-tool-stack #strike-panel{max-height:20dvh}}
+</style>
 </head>
 <body>
   <canvas id="canvas" tabindex="0" aria-label="Artificial life simulation arena" aria-describedby="navigation-help"></canvas>
@@ -188,9 +200,10 @@
   </div>
 
   <div id="world-tool-dock" role="group" aria-label="Direct arena interaction">
-    <button id="cam-interact" aria-expanded="false" aria-controls="strike-panel">World tools</button>
-    <button id="tool-navigate" aria-pressed="true">Navigate</button>
-    <span id="tool-status" role="status">Navigation · no armed tool</span>
+    <div id="direct-rail" role="group" aria-label="Direct world actions">
+    <button id="tool-navigate" aria-pressed="true">Navigate</button><button id="direct-beacon" type="button" title="Place attraction beacon" aria-label="Place attraction beacon" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v6m0 8v6M2 12h6m8 0h6"/><circle cx="12" cy="12" r="2"/></svg></button><button id="direct-spawn" type="button" title="Place species spawn" aria-label="Place species spawn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-9m0 2c-7 0-9-4-9-9 6 0 9 3 9 9Zm0 0c0-6 3-9 9-9 0 5-2 9-9 9"/></svg></button><button id="direct-lightning" type="button" title="Lightning" aria-label="Lightning" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 10-12h-7Z"/></svg></button><button id="direct-meteor" type="button" title="Meteor" aria-label="Meteor" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="16" r="5"/><path d="m3 3 8 8M7 2l6 6M2 7l6 6"/></svg></button><button id="direct-stop" type="button" title="Stop beacon" aria-label="Stop beacon" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+    <button id="cam-interact" aria-label="World settings" title="World settings" aria-expanded="false" aria-controls="strike-panel"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg></button>
+    </div><span id="tool-status" role="status" aria-live="polite">Navigation · no armed tool</span>
       <div id="strike-panel" aria-label="Direct world tools" hidden>
         <div class="section-title">Direct world tools</div>
         <div class="btn-row"><button id="strike-meteor" aria-pressed="false">Meteor</button><button id="strike-lightning" aria-pressed="false">Lightning</button><button id="strike-cancel">Cancel meteor</button></div>
@@ -868,9 +881,11 @@ function strikeStatus(){
   for(const id of ['strike-meteor','strike-lightning','strike-place','strike-x','strike-z','strike-mineral','surp-meteor']){const el=strikeEl(id);if(el)el.disabled=mode!=='play'||below;}
  strikeEl('strike-cancel').disabled=mode!=='play'||p?.phase!=='countdown';
 }
-function showWorldTools(open){if(mode!=='play')return;strikeEl('strike-panel').hidden=!open;strikeEl('cam-interact').setAttribute('aria-expanded',String(open));viewDirty=true;}
-function disarmTool(){state.worldTool=null;strikeHover=null;canvasEl.style.cursor='grab';for(const id of ['spawn-aim','laser-aim'])document.getElementById(id).setAttribute('aria-pressed','false');for(const t of ['meteor','lightning'])strikeEl('strike-'+t).setAttribute('aria-pressed','false');strikeEl('tool-navigate').setAttribute('aria-pressed','true');strikeEl('tool-status').textContent='Navigation · no armed tool';viewDirty=true;}
-function chooseStrike(tool){assertPlay();if(state.camPitch<0){strikeMessage="Return to the surface view to arm a world tool.";strikeStatus();return;}if(!Object.hasOwn(strikeProfiles,tool))throw Error('Unknown strike');strikeTool=tool;state.worldTool=tool;for(const id of ['spawn-aim','laser-aim'])document.getElementById(id).setAttribute('aria-pressed','false');showWorldTools(true);canvasEl.style.cursor='crosshair';for(const t of ['meteor','lightning'])strikeEl('strike-'+t).setAttribute('aria-pressed',String(t===tool));strikeEl('tool-navigate').setAttribute('aria-pressed','false');strikeEl('tool-status').textContent=(tool==='meteor'?'Meteor':'Lightning')+' armed · tap terrain once';viewDirty=true;strikeStatus();}
+function showWorldTools(open,preserveTarget=false){if(mode!=='play')return;if(!preserveTarget&&state.worldTool)disarmTool();strikeEl('strike-panel').hidden=!open;strikeEl('cam-interact').setAttribute('aria-expanded',String(open));viewDirty=true;}
+function directToolFeedback(message){strikeEl('tool-status').textContent=message;viewDirty=true;}
+function syncDirectRail(){for(const [id,tool] of [['direct-beacon','laser'],['direct-spawn','spawn'],['direct-lightning','lightning'],['direct-meteor','meteor']]){const b=strikeEl(id);b.setAttribute('aria-pressed',String(state.worldTool===tool));b.disabled=mode!=='play';}strikeEl('direct-stop').disabled=mode!=='play';}
+function disarmTool(){state.worldTool=null;strikeHover=null;canvasEl.style.cursor='grab';for(const id of ['spawn-aim','laser-aim'])document.getElementById(id).setAttribute('aria-pressed','false');for(const t of ['meteor','lightning'])strikeEl('strike-'+t).setAttribute('aria-pressed','false');strikeEl('tool-navigate').setAttribute('aria-pressed','true');strikeEl('tool-status').textContent='Navigation · no armed tool';syncDirectRail();viewDirty=true;}
+function chooseStrike(tool){assertPlay();if(state.camPitch<0){strikeMessage="Return to the surface view to arm a world tool.";strikeStatus();return;}if(!Object.hasOwn(strikeProfiles,tool))throw Error('Unknown strike');strikeTool=tool;state.worldTool=tool;for(const id of ['spawn-aim','laser-aim'])document.getElementById(id).setAttribute('aria-pressed','false');showWorldTools(false,true);syncDirectRail();canvasEl.style.cursor='crosshair';for(const t of ['meteor','lightning'])strikeEl('strike-'+t).setAttribute('aria-pressed',String(t===tool));strikeEl('tool-navigate').setAttribute('aria-pressed','false');strikeEl('tool-status').textContent=(tool==='meteor'?'Meteor':'Lightning')+' armed · tap terrain once';viewDirty=true;strikeStatus();}
 function admitStrike(tool,x,z,nutrients=true){
  assertPlay();if(stopped||experience.phase!=='running'||paused)throw Error('Resume a running arena first');
  const p=strikeProfiles[tool];if(!p||!Number.isFinite(x)||!Number.isFinite(z))throw Error('Invalid target');
@@ -955,7 +970,7 @@ function paintInterventions(matrix,width,height){
  if(pending){strikeVisualFrame.pendingId=pending.id;strikeVisualFrame.phase=pending.phase;}
  const controls=worldControlModel.effective(worldControls,controlEnv());
  for(let i=0;i<6;i++){const a=controls.spawns[i];if(!a.active)continue;const colors=['#ff9374','#f5dc70','#8fdf78','#65c5ff','#f8a85d','#65e8d3'];ring(a.x,a.z,a.spread,colors[i],2);textAt('Spawn '+SPECIES_NAMES[i],proj(a.x,surface(a.x,a.z)+.1,a.z),colors[i]);}
- const l=controls.laser;if(l.active&&l.scope!=='legacy'){const p=proj(l.x,surface(l.x,l.z)+.08,l.z);ring(l.x,l.z,.65,l.heating>0?'#ff7733':'#f4ff80',2);line([proj(l.x,surface(l.x,l.z)+4,l.z),p],l.heating>0?'#ff7733':'#f4ff80',2);dot(p,4,l.heating>0?'#fff0b0':'#f4ff80');}
+ const l=controls.laser;if(l.active&&l.scope!=='legacy'){const p=proj(l.x,surface(l.x,l.z)+.08,l.z);ring(l.x,l.z,.65,l.heating>0?'#ff7733':'#f4ff80',2);line([proj(l.x,surface(l.x,l.z)+4,l.z),p],l.heating>0?'#ff7733':'#f4ff80',2);dot(p,5,l.heating>0?'#fff0b0':'#f4ff80');textAt(l.heating>0?'THERMAL':'BEACON',p,l.heating>0?'#ff7733':'#f4ff80');}
  if(strikeHover&&!pending&&mode==='play'&&state.worldTool)ring(strikeHover.x,strikeHover.z,state.worldTool==='spawn'?.45:state.worldTool==='laser'?.65:strikeProfiles[strikeTool].radius,'rgba(255,220,150,.55)',1);
  if(pending){
   const e=pending,h=surface(e.x,e.z),p=proj(e.x,h+.05,e.z),variant=Math.floor(strikeVisual(e.id)*4),az=strikeVisual(e.id,1)*Math.PI*2,dx=Math.cos(az),dz=Math.sin(az);
@@ -1012,21 +1027,46 @@ function syncWorldTools(){
  worldEl('day-enabled').checked=c.enabled;worldEl('day-frozen').checked=c.frozen;worldEl('day-phase').value=String(currentLight().phase??c.phase);worldEl('day-period').value=String(c.periodTicks);worldEl('day-amplitude').value=String(c.amplitude);updateClockLabel();
  const e=worldControlModel.effective(worldControls,controlEnv());worldEl('world-control-status').textContent=e.spawns.filter(s=>s.active).length+' active spawn anchors · '+(l.scope==='legacy'?'Legacy beacon':l.scope)+' · '+(e.laser.heating>0?'THERMAL ACTIVE':'Thermal safe')+'.';
 }
-function worldAction(fn){try{return fn()}catch(e){worldEl('world-control-status').textContent=String(e.message||e);return null;}}
+function worldAction(fn){try{return fn()}catch(e){const message=String(e.message||e);worldEl('world-control-status').textContent=message;directToolFeedback('Not applied · '+message);return null;}}
 function spawnPatch(x=Number(worldEl('spawn-x').value),z=Number(worldEl('spawn-z').value)){return {spawn:{species:Number(worldEl('spawn-species').value),enabled:worldEl('spawn-enabled').checked,x,z,spread:Number(worldEl('spawn-spread').value)}};}
 function laserPatch(x=Number(worldEl('laser-x').value),z=Number(worldEl('laser-z').value)){
  const scope=worldEl('laser-scope').value,patch={scope,x,z,species:Number(worldEl('laser-species').value),strength:Number(worldEl('laser-strength').value),power:Number(worldEl('laser-power').value),armed:worldEl('laser-armed').checked};
  if(scope==='individual'){const id=worldEl('laser-individual').value;if(!/^\d+:\d+$/.test(id))throw Error('Choose a living creature');[patch.slot,patch.birthTick]=id.split(':').map(Number);}
  return {laser:patch};
 }
-function chooseWorldControl(tool){assertPlay();if(state.camPitch<0)throw Error('Return to the surface');disarmTool();state.worldTool=tool;showWorldTools(true);canvasEl.style.cursor='crosshair';worldEl(tool==='spawn'?'spawn-aim':'laser-aim').setAttribute('aria-pressed','true');strikeEl('tool-navigate').setAttribute('aria-pressed','false');strikeEl('tool-status').textContent=(tool==='spawn'?'Spawn placement':'Laser aiming')+' · tap terrain';viewDirty=true;}
-function applyWorldTarget(tool,x,z){if(state.camPitch<0)return null;if(tool==='spawn')return worldAction(()=>{worldEl('spawn-enabled').checked=true;return setWorldControls(spawnPatch(x,z));});if(tool==='laser')return worldAction(()=>setWorldControls(laserPatch(x,z)));return attemptSurfaceStrike(tool,x,z,strikeEl('strike-mineral').checked);}
+function chooseWorldControl(tool){assertPlay();if(state.camPitch<0)throw Error('Return to the surface');disarmTool();state.worldTool=tool;showWorldTools(false,true);syncDirectRail();canvasEl.style.cursor='crosshair';worldEl(tool==='spawn'?'spawn-aim':'laser-aim').setAttribute('aria-pressed','true');strikeEl('tool-navigate').setAttribute('aria-pressed','false');if(tool==='laser'&&worldEl('laser-scope').value==='off')worldEl('laser-scope').value='all';directToolFeedback((tool==='spawn'?'Spawn placement':'Attraction beacon · '+worldEl('laser-scope').value+' · no heat')+' · select terrain or Escape');}
+let lastWorldAction=null;
+function actionCapabilities(){return {schema:'evoforge.world-actions.v1',requestedMode:launchQuery.get('mode')==='play'?'play':'observe',admittedMode:mode,deviceProfile:state.deviceProfile,reason:launchQuery.get('mode')==='play'&&mode!=='play'?'compact-profile-observation-only':null,features:{closedSediment:true,guardianEdgeView:true,physicalTilt:false,slosh:false},actions:{'beacon.place':{available:mode==='play',expectedRevision:true,thermal:false},'beacon.stop':{available:mode==='play',expectedRevision:true},'camera.guardian':{available:true},'camera.home':{available:true}},revision:worldControls.revision};}
+function dispatchWorldAction(command){
+ const fail=(code,message)=>lastWorldAction={schema:1,ok:false,code,message,action:command?.action??null,revision:worldControls.revision};
+ if(!command||typeof command!=='object'||Array.isArray(command))return fail('INVALID_COMMAND','Command object required');
+ const a=command.action;
+ if(a==='camera.guardian'||a==='camera.home'){document.getElementById(a==='camera.guardian'?'cam-under':'cam-home').click();return lastWorldAction={schema:1,ok:true,code:'VIEW_REQUESTED',action:a,revision:worldControls.revision};}
+ if(!['beacon.place','beacon.stop'].includes(a))return fail('UNSUPPORTED_ACTION','Unknown action');
+ if(mode!=='play')return fail('MODE_DENIED','Play mode required');
+ if(!['running','paused'].includes(experience.phase)||stopped)return fail('NOT_READY','Arena not ready');
+ if(!Number.isSafeInteger(command.expectedRevision)||command.expectedRevision!==worldControls.revision)return fail('STALE_REVISION','Refresh world control revision');
+ try{
+  let patch={scope:'off',armed:false,power:0};
+  if(a==='beacon.place'){
+   if(!['all','species','individual'].includes(command.scope)||!Number.isFinite(command.x)||!Number.isFinite(command.z)||!Number.isFinite(command.strength)||command.strength<=0)return fail('INVALID_TARGET','Choose a valid scope, coordinates and positive attraction');
+   patch={scope:command.scope,x:command.x,z:command.z,strength:command.strength,power:0,armed:false};
+   if(command.scope==='species')patch.species=command.species;
+   if(command.scope==='individual'){patch.slot=command.slot;patch.birthTick=command.birthTick;}
+  }
+  const result=setWorldControls({expectedRevision:command.expectedRevision,laser:patch}),effective=result.effective.laser;
+  if(a==='beacon.place'&&!effective.active)return fail('NO_EFFECT','Beacon was not activated');
+  return lastWorldAction={schema:1,ok:true,code:a==='beacon.place'?'BEACON_ACTIVE':'BEACON_STOPPED',action:a,revision:result.settings.revision,effective};
+ }catch(e){return fail('REJECTED',String(e.message||e));}
+}
+function reportAction(receipt){if(!receipt.ok){directToolFeedback('Not applied · '+receipt.message);return null;}disarmTool();directToolFeedback(receipt.code==='BEACON_ACTIVE'?'Beacon active · '+receipt.effective.scope+' · attraction '+Math.round(receipt.effective.strength*100)+'% · no heat':'Beacon stopped');return receipt;}
+function applyWorldTarget(tool,x,z){if(state.camPitch<0)return null;if(tool==='spawn')return worldAction(()=>{worldEl('spawn-enabled').checked=true;return setWorldControls(spawnPatch(x,z));});if(tool==='laser')return worldAction(()=>{const q=laserPatch(x,z).laser;return reportAction(dispatchWorldAction({action:'beacon.place',expectedRevision:worldControls.revision,scope:q.scope,x,z,strength:q.strength,species:q.species,slot:q.slot,birthTick:q.birthTick}));});return attemptSurfaceStrike(tool,x,z,strikeEl('strike-mineral').checked);}
 worldEl('spawn-species').onchange=syncSpawnTools;
 worldEl('spawn-apply').onclick=()=>worldAction(()=>setWorldControls(spawnPatch()));
 worldEl('spawn-aim').onclick=()=>worldAction(()=>chooseWorldControl('spawn'));
 worldEl('laser-apply').onclick=()=>worldAction(()=>setWorldControls(laserPatch()));
 worldEl('laser-aim').onclick=()=>worldAction(()=>chooseWorldControl('laser'));
-worldEl('laser-stop').onclick=()=>worldAction(()=>setWorldControls({laser:{scope:'off',armed:false}}));
+worldEl('laser-stop').onclick=()=>reportAction(dispatchWorldAction({action:'beacon.stop',expectedRevision:worldControls.revision}));
 worldEl('day-apply').onclick=()=>worldAction(()=>setWorldControls({cycle:{enabled:worldEl('day-enabled').checked,frozen:worldEl('day-frozen').checked,phase:Number(worldEl('day-phase').value),periodTicks:Number(worldEl('day-period').value),amplitude:Number(worldEl('day-amplitude').value)}}));
 const environmentFields=['edge-open','mineral-toxicity','weather-kind','weather-strength','weather-heading','weather-duration','weather-apply','weather-clear','eruption-strength','eruption-duration','eruption-start','eruption-stop'];
 worldEl('edge-open').onchange=()=>worldAction(()=>setWorldControls({environment:{edge:worldEl('edge-open').checked?'open':'closed'}}));
@@ -1041,8 +1081,13 @@ syncWorldTools();
 strikeEl('strike-meteor').onclick=()=>chooseStrike('meteor');
 strikeEl('strike-lightning').onclick=()=>chooseStrike('lightning');
 strikeEl('strike-cancel').onclick=()=>cancelStrike();
-strikeEl('strike-place').onclick=()=>{if(!state.worldTool){strikeMessage='Select a world tool first.';strikeStatus();return;}if(applyWorldTarget(state.worldTool,Number(strikeEl('strike-x').value),Number(strikeEl('strike-z').value)))disarmTool();};
+strikeEl('strike-place').onclick=()=>{if(!state.worldTool){strikeMessage='Select a world tool first.';strikeStatus();return;}const tool=state.worldTool;if(applyWorldTarget(tool,Number(strikeEl('strike-x').value),Number(strikeEl('strike-z').value))&&tool!=='laser')disarmTool();};
 strikeEl('tool-navigate').onclick=()=>disarmTool();
+strikeEl('direct-beacon').onclick=()=>worldAction(()=>chooseWorldControl('laser'));
+strikeEl('direct-spawn').onclick=()=>worldAction(()=>chooseWorldControl('spawn'));
+strikeEl('direct-lightning').onclick=()=>worldAction(()=>chooseStrike('lightning'));
+strikeEl('direct-meteor').onclick=()=>worldAction(()=>chooseStrike('meteor'));
+strikeEl('direct-stop').onclick=()=>worldEl('laser-stop').click();syncDirectRail();
 document.addEventListener?.('keydown',e=>{if(e.key==='Escape'&&mode==='play'){stopThermal();disarmTool();if(strikeWorld.pending?.phase==='countdown')cancelStrike();}});
 if(mode==='observe')for(const id of ['cam-interact','strike-meteor','strike-lightning','strike-place','strike-mineral','strike-x','strike-z','strike-cancel'])strikeEl(id).disabled=true;
 strikeStatus();
@@ -2802,6 +2847,9 @@ window.__ARENA_RPC__ = Object.freeze({
   getState: () => structuredClone({ ...experience, tick: state.simTick, telemetry: telemetry.latest, knobs: { state, speciesConfig }, interventions:interventionModel.snapshot(strikeWorld),visual:{...strikeVisualFrame,sceneOnly,submittedCamera:lastSubmittedCamera,requestedEye:cameraEye()} }),
   getDiagnostics: () => failureReport?structuredClone(failureReport):null,
   getWorldControls: () => controlSnapshot(),
+  getActionCapabilities: () => actionCapabilities(),
+  getActionState: () => structuredClone({schema:1,selectedTool:state.worldTool,receipt:lastWorldAction,revision:worldControls.revision,guardianPeek:state.guardianPeek,laser:controlSnapshot().effective.laser}),
+  dispatchWorldAction: command => structuredClone(dispatchWorldAction(command)),
   setWorldControls: patch => setWorldControls(patch),
   getCapabilities: () => structuredClone(graphics),
   checkGraphics: async () => {if(experience.phase==='awaiting-start'&&!stopped)await probeGraphics();return structuredClone(graphics);},
@@ -3303,8 +3351,9 @@ canvasEl.addEventListener('pointermove',e=>{
 });
 function endPointer(e,allowAction){
  const old=pointers.get(e.pointerId);pointers.delete(e.pointerId);gesture=null;
- if(old&&allowAction&&!moved&&old.button===0&&pointers.size===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&mode==='play'&&state.worldTool&&worldPointer(e)){
-   if(applyWorldTarget(state.worldTool,strikeHover.x,strikeHover.z))disarmTool();
+ if(old&&allowAction&&!moved&&old.button===0&&pointers.size===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&mode==='play'&&state.worldTool){
+   if(!worldPointer(e)){directToolFeedback('Not applied · select visible terrain');return;}
+   const tool=state.worldTool;if(applyWorldTarget(tool,strikeHover.x,strikeHover.z)&&tool!=='laser'){disarmTool();directToolFeedback(tool+' applied');}
  }
 }
 canvasEl.addEventListener('pointerup',e=>endPointer(e,true));
