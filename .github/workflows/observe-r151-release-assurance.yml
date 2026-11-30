@@ -1,7 +1,7 @@
 name: R151 precise actual tick-count paired performance
 on:
   push:
-    branches: [rdte/observe-r151-precise-precise]
+    branches: [rdte/observe-r151-perf-precise]
 permissions:
   contents: read
   actions: read
