@@ -2259,13 +2259,17 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
    let r:f32=mix(inner,cam.arena.radius+.2,f32(band)/16.0);
    return vec2<f32>(cos(a),sin(a))*r;
  }
+ fn reverseShellTriangle(i:u32)->u32{
+   let corner:u32=i%3u;
+   return i-corner+select(corner,3u-corner,corner>0u);
+ }
  fn liteShellXZ(i:u32)->vec2<f32>{
    let cell:u32=i/6u;let q:u32=foundationCorner(i);
    return liteShellPoint(cell%64u+q%2u,cell/64u+q/2u);
  }
  @vertex fn vsFoundation(@builtin(vertex_index) i:u32)->VSOut{
    if(cam.targetPos.z>0.5){
-     let xz:vec2<f32> = liteShellXZ(i);
+     let xz:vec2<f32> = liteShellXZ(reverseShellTriangle(i));
      return foundationVertex(vec3<f32>(xz.x,terrainHeight(xz)-.16,xz.y),xz,vec3<f32>(.29,.22,.16),0u);
    }
    let q=foundationCorner(i);let a=(f32(i/6u)+f32(q%2u))*6.2831853/128.0;
@@ -2276,8 +2280,9 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
  }
  @vertex fn vsFoundationRim(@builtin(vertex_index) i:u32,@builtin(instance_index) ring:u32)->VSOut{
    if(cam.targetPos.z>0.5){
-     let q:u32=foundationCorner(i);
-     let xz:vec2<f32> = liteShellPoint(i/6u+q%2u,select(16u,0u,ring==1u));
+     let j:u32=select(reverseShellTriangle(i),i,ring==1u);
+     let q:u32=foundationCorner(j);
+     let xz:vec2<f32> = liteShellPoint(j/6u+q%2u,select(16u,0u,ring==1u));
      let y:f32=terrainHeight(xz)-select(.16,0.0,q>=2u);
      return foundationVertex(vec3<f32>(xz.x,y,xz.y),vec2<f32>(f32(i/6u),y),vec3<f32>(.38,.27,.19),1u);
    }
@@ -3226,7 +3231,6 @@ function cameraPitchFloor(){
 }
 function cameraTargetY(){
  const t=clamp(-state.camPitch/.72,0,1),base=.4+(foundationBaseY()-state.arenaRadius*.12-.4)*t;
- if(state.camPitch<0)return base;
  const x=state.camCenterX+Math.cos(state.camYaw)*Math.cos(state.camPitch)*state.camDist;
  const z=state.camCenterZ+Math.sin(state.camYaw)*Math.cos(state.camPitch)*state.camDist;
  const eyeGap=Math.hypot(x,z)-(state.arenaRadius+.2);
