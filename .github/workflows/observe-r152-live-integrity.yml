@@ -1,0 +1,101 @@
+name: R152 independent live integrity audit (read only)
+on:
+  push:
+    branches: [rdte/observe-r152-live-integrity]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  live:
+    if: github.repository == 'SemperSupra/EvoForge'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact audit-only scope and deployment identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only dff0634247bd4c8bb1bc180a9dcca63d27664160 HEAD)" = '.github/workflows/observe-r152-live-integrity.yml'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/gh-pages" --jq .object.sha)" = 'dff0634247bd4c8bb1bc180a9dcca63d27664160'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = '02d587a0d684fb59af5d097ca6b81dfd5c87bf0a'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46394067902" > run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46394067902/attempts/2/jobs" > jobs.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15364623752" > artifact.json
+          python3 - <<'PY'
+          import json
+          r=json.load(open('run.json'));assert r['head_sha']=='dff0634247bd4c8bb1bc180a9dcca63d27664160'
+          j={v['name']:v for v in json.load(open('jobs.json'))['jobs']}
+          assert j['prepare']['id']==141764058100 and j['prepare']['conclusion']=='success'
+          assert j['deploy']['id']==141764457443 and j['deploy']['conclusion']=='success'
+          a=json.load(open('artifact.json'));assert a['id']==15364623752 and a['name']=='r152-publication-preflight' and not a['expired']
+          assert a['digest']=='sha256:6c930588a459e84ef9988b7868070788f409613c440a5b752f82cda4f2017a81'
+          PY
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: '15364623752'
+          run-id: '46394067902'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: evidence/
+      - name: Verify all 218 actual HTTPS files against the correct retry manifest
+        run: |
+          set -euo pipefail
+          mkdir -p live-evidence
+          python3 - <<'PY'
+          import pathlib,json,hashlib,re,urllib.request,urllib.parse,time,concurrent.futures
+          base='https://sempersupra.github.io/EvoForge/'
+          root=pathlib.Path('evidence')
+          manifests=list(root.rglob('combined.sha256'));assert len(manifests)==1
+          raw=manifests[0].read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=='c5e2ad8a7eb8d8f8befd3e95ffd46dad278b2246f05325b247c5559ab8c5ab2b'
+          assert json.loads((manifests[0].parent/'archive.json').read_text())=={'count':218,'match':True}
+          assert json.loads((manifests[0].parent/'prior-verified.json').read_text())=={'count':186,'match':True}
+          expected={}
+          for line in raw.decode().splitlines():
+              digest,path=line.split('  ./',1)
+              assert re.fullmatch('[0-9a-f]{64}',digest) and path not in expected and not path.startswith('/')
+              assert all(re.fullmatch('[A-Za-z0-9_.-]+',x) and x not in ('.','..') for x in pathlib.PurePosixPath(path).parts)
+              expected[path]=digest
+          assert len(expected)==218 and sum(p.startswith('preview/r152/') for p in expected)==32
+          def check(entry):
+              path,digest=entry
+              last=None
+              for n in range(5):
+                  try:
+                      url=base+urllib.parse.quote(path,safe='/')+'?r152-integrity=ba689709ec62ca8caccb2e861c3754401d7f5bb5'
+                      req=urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'EvoForge-R152-integrity'})
+                      with urllib.request.urlopen(req,timeout=15) as response:
+                          assert response.url.startswith(base) and response.status==200
+                          data=response.read(2*1024*1024+1)
+                      assert len(data)<=2*1024*1024
+                      actual=hashlib.sha256(data).hexdigest()
+                      last={'expected':digest,'actual':actual,'pass':actual==digest,'attempt':n+1}
+                      if last['pass']:break
+                  except Exception as e:
+                      last={'expected':digest,'pass':False,'error':str(e),'attempt':n+1}
+                  if n<4:time.sleep(2*(n+1))
+              return path,last
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+              results=dict(pool.map(check,expected.items()))
+          report={'preview_url':base+'preview/r152/','source':'ba689709ec62ca8caccb2e861c3754401d7f5bb5','preflight_artifact':15364623752,'stable':sum(v['pass'] for k,v in results.items() if not k.startswith('preview/')),'prior_previews':sum(v['pass'] for k,v in results.items() if k.startswith('preview/') and not k.startswith('preview/r152/')),'r152_preview':sum(v['pass'] for k,v in results.items() if k.startswith('preview/r152/')),'pass':all(v['pass'] for v in results.values()),'files':results}
+          pathlib.Path('live-evidence/acceptance.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k!='files'}))
+          assert report['pass']
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r152-live-integrity-${{ matrix.os }}
+          path: live-evidence/
+          if-no-files-found: error
+          retention-days: 30
