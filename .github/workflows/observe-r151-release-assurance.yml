@@ -1,0 +1,87 @@
+name: R151 immutable paired performance and five-world locale assurance
+on:
+  push:
+    branches: [rdte/observe-r151-release-assurance]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    if: github.repository == 'SemperSupra/EvoForge'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [paired, locales]
+        platform:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+          - {os: macos-15, lane: metal, browser: chromium}
+    runs-on: ${{ matrix.platform.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Test-only delta
+        run: |
+          set -euo pipefail
+          git diff --name-only 66f81969e7479e1af48c6d8d699757d51de87ab2 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/observe-r151-release-assurance.yml' 'experiments/observe-r151-release-assurance/locales.mjs' 'experiments/observe-r151-release-assurance/paired.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          node --check experiments/observe-r151-release-assurance/paired.mjs
+          node --check experiments/observe-r151-release-assurance/locales.mjs
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r140-climate-guardian-site
+          run-id: '46266634015'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: baseline/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r151-isolated-site
+          run-id: '46377183154'
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          path: candidate/
+      - name: Independently verified 32-file manifests and exact numerical identity
+        run: |
+          python3 - <<'PY'
+          import pathlib,hashlib,json
+          for root,expected,version in [('baseline','b09d5ba159eac67af3f7eddcd22867144d7b93410f7cc980a71cda455d1bec2e','0.1.0-rdte.22'),('candidate','91bd5e70ee3d856df765d34f1088f65f9b703064f28fb032b0798cd7be34ff68','0.1.0-rdte.23')]:
+              p=pathlib.Path(root)
+              files=sorted((f.relative_to(p).as_posix(),f) for f in p.rglob('*') if f.is_file())
+              assert len(files)==32 and not any(f.is_symlink() for _,f in files)
+              manifest=''.join(hashlib.sha256(f.read_bytes()).hexdigest()+'  ./'+n+'\n' for n,f in files)
+              assert hashlib.sha256(manifest.encode()).hexdigest()==expected
+              assert hashlib.sha256((p/'experiences/alife/compiled.wasm').read_bytes()).hexdigest()=='6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4'
+              r=json.loads((p/'release.json').read_text());assert r['arenaVersion']==version and r['channel']=='research-only'
+              print(root,len(files),expected)
+          PY
+      - run: npx playwright install --with-deps ${{ matrix.platform.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.platform.browser }}
+        if: runner.os == 'macOS'
+      - name: Run paired throughput or localized five-world regression
+        env:
+          SUITE: ${{ matrix.suite }}
+          LANE: ${{ matrix.platform.lane }}
+        run: |
+          set -euo pipefail
+          if [ "$SUITE" = locales ]; then cp -a candidate dist; fi
+          node "experiments/observe-r151-release-assurance/$SUITE.mjs" "$LANE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r151-assurance-${{ matrix.suite }}-${{ matrix.platform.lane }}
+          path: |
+            observe-r151-perf-${{ matrix.platform.lane }}/
+            observe-r151-locales-${{ matrix.platform.lane }}/
+          if-no-files-found: error
+          retention-days: 30
