@@ -6,9 +6,9 @@ EvoForge is a local-first browser laboratory for evolutionary art and artificial
 
 ## Start here
 
-The exact published R152 named review remains available at [Observe R152](https://sempersupra.github.io/EvoForge/preview/r152/experiences/alife/index.html?profile=observe-lite&mode=observe&backend=webgl2&lang=en). R157 is an isolated remediation candidate, not an accepted live version.
+The exact published R152 named review remains available at [Observe R152](https://sempersupra.github.io/EvoForge/preview/r152/experiences/alife/index.html?profile=observe-lite&mode=observe&backend=webgl2&lang=en). R158 is an isolated remediation candidate, not an accepted live version.
 
-The source branch `rdte/r155-experience-remediation` is built and tested by the pinned [R157 qualification workflow](https://github.com/SemperSupra/EvoForge/blob/rdte/r155-experience-remediation/.github/workflows/r155-experience-remediation.yml). Review that workflow for exact toolchain and projection order. Serve the qualified distribution over HTTP; do not open the HTML as a file URL. Use the Debian tooling container for canonical tests. See the [user and action-contract guide](docs/USAGE.md).
+The source branch `rdte/r158-guild-color-panels` is built and tested by the pinned [R158 qualification workflow](https://github.com/SemperSupra/EvoForge/blob/rdte/r158-guild-color-panels/.github/workflows/r158-guild-color-panels.yml). Review that workflow for exact toolchain and projection order. Serve the qualified distribution over HTTP; do not open the HTML as a file URL. Use the Debian tooling container for canonical tests. See the [user and action-contract guide](docs/USAGE.md).
 
 ## Experiences in this candidate
 
@@ -19,7 +19,7 @@ See [user guide](docs/USAGE.md) and [reproduction guide](docs/QUALIFICATION.md).
 
 ## Qualification
 
-R157 qualification uses the pinned public workflow, container tests and canonical goldens, exact dual assembly and numerical WASM identity, source-bound topology checks and real browser regression. Browser scenarios must demonstrate actual feature visibility and intent/effective-state feedback; screenshots and receipts are retained. The separately approved publisher preserves historical/stable bytes and verifies live hashes. No failed, missing or skipped required gate counts as acceptance. Mobile viewport emulation is not physical device qualification.
+R158 qualification uses the pinned public workflow, container tests and canonical goldens, exact dual assembly and numerical WASM identity, source-bound topology checks and real browser regression. Browser scenarios must demonstrate actual feature visibility and intent/effective-state feedback; screenshots and receipts are retained. The separately approved publisher preserves historical/stable bytes and verifies live hashes. No failed, missing or skipped required gate counts as acceptance. Mobile viewport emulation is not physical device qualification.
 
 ## Source and license
 

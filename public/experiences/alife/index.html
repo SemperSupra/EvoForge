@@ -176,6 +176,35 @@ body.guardian-peek #guardian-return{display:block}
 @media(pointer:coarse){#strike-panel button,#strike-panel select,#strike-panel input[type=number],#strike-panel summary{min-height:44px}}
 @media(max-height:500px){#viewport-tool-stack #world-tool-dock{max-height:45dvh}#viewport-tool-stack #strike-panel{max-height:20dvh}}
 </style>
+<style id="r158-panels-guilds">
+:root{--left-panel-width:clamp(255px,21vw,350px);--right-panel-width:clamp(255px,21vw,350px);--left-panel-space:var(--left-panel-width);--right-panel-space:var(--right-panel-width)}
+body.hud-hidden{--left-panel-space:0px;--right-panel-space:0px}
+body.mobile-panel-left{--right-panel-space:0px}body.mobile-panel-right{--left-panel-space:0px}
+#hud-left,#hud-right,body.mobile-panel-left #hud-left,body.mobile-panel-right #hud-right{top:calc(var(--toolbar-height) + 58px);bottom:8px;max-height:none;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px 10px;scrollbar-width:thin}
+#hud-left,body.mobile-panel-left #hud-left{left:8px;right:auto;width:var(--left-panel-width)}
+#hud-right,body.mobile-panel-right #hud-right{right:8px;left:auto;width:var(--right-panel-width)}
+#viewport-tool-stack{left:calc((100vw + var(--left-panel-space) - var(--right-panel-space))/2);right:auto;transform:translateX(-50%);width:min(580px,calc(100vw - var(--left-panel-space) - var(--right-panel-space) - 36px))}
+body.mobile-panel-left #viewport-tool-stack,body.mobile-panel-right #viewport-tool-stack{left:calc((100vw + var(--left-panel-space) - var(--right-panel-space))/2);right:auto;transform:translateX(-50%)}
+.hud-section{border:1px solid var(--border);border-radius:7px;margin-top:6px;overflow:visible}
+.hud-section>summary{font:600 13px/1.3 system-ui;padding:7px 8px;cursor:pointer;min-height:32px;list-style-position:inside;color:var(--text);background:rgba(128,145,160,.10);border-radius:6px}
+.hud-section>summary:focus-visible{outline:2px solid #9ce5ff;outline-offset:1px}
+.hud-content{padding:6px 8px 8px;min-width:0}.hud-content>.section-title:first-child{margin-top:0;border-top:0;padding-top:0}
+.collapse-sections{min-height:30px;width:100%;margin:5px 0;font:12px system-ui}
+.color-mode-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-bottom:5px}
+.color-mode-controls button{font-size:12px;min-height:32px;min-width:0}
+#color-mode-status,#trend-label{font:11px/1.35 system-ui;color:var(--muted);margin:4px 0}
+.guild-bar{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.guild-pill{padding:5px 3px;text-align:left;border-left:3px solid var(--guild-ink)}
+.guild-pill>div{color:var(--text)!important;white-space:normal;font-size:11px}
+.guild-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--guild-ink);margin-right:4px;outline:1px solid #64748b}
+.guild-mix{display:flex;flex-wrap:wrap;gap:2px 4px;margin-top:4px;font:10px/1.25 system-ui;color:var(--muted)}
+.guild-mix span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}.guild-mix i{width:7px;height:7px;border-radius:2px;outline:1px solid #64748b;display:inline-block}
+body[data-color-mode="guild"] .faction-card .dot{background:var(--muted)!important}body[data-color-mode="environment"] .faction-card .dot{background:var(--muted)!important}
+@media(max-width:1199px),(pointer:coarse){#hud-left,#hud-right,body.mobile-panel-left #hud-left,body.mobile-panel-right #hud-right{top:calc(var(--toolbar-height) + 66px)}.hud-section>summary,.collapse-sections,.color-mode-controls button{min-height:44px}}
+@media(max-width:999px){:root{--left-panel-width:min(46vw,390px);--right-panel-width:min(46vw,390px)}}
+@media(max-width:640px){:root{--left-panel-width:min(54vw,330px);--right-panel-width:min(54vw,330px)}}
+@media(max-height:500px) and (pointer:coarse){#hud-left,#hud-right,body.mobile-panel-left #hud-left,body.mobile-panel-right #hud-right{width:min(42vw,350px)!important} :root{--left-panel-width:min(42vw,350px);--right-panel-width:min(42vw,350px)}}
+@media(max-height:500px){#guardian-return{left:auto;right:calc(8px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));transform:none}}
+</style>
 </head>
 <body>
   <canvas id="canvas" tabindex="0" aria-label="Artificial life simulation arena" aria-describedby="navigation-help"></canvas>
@@ -258,24 +287,24 @@ body.guardian-peek #guardian-return{display:block}
       <span>ALIFE ARENA v7 — MULTIPHASE</span>
       <span id="backend-badge" class="badge">INIT</span>
     </h1>
-    <p id="graphics-status" style="font-size:12px;overflow-wrap:anywhere" role="status"></p>
+    <button id="life-collapse-all" class="collapse-sections" type="button">Collapse sections</button><p id="graphics-status" style="font-size:12px;overflow-wrap:anywhere" role="status"></p>
     <div style="display:flex; justify-content:space-between; color: var(--muted); font-size: 9px;">
       <span id="perf-line">Booting WebGPU...</span>
       <span id="env-telemetry" style="color:#38bdf8;">T_amb: 22°C | g: 1.00G</span>
     </div>
 
-    <div class="section-title">
+<details class="hud-section" id="life-guilds" open><summary>Trophic guilds & energy</summary><div class="hud-content">    <div class="section-title">
       <span>Guilds, Bonds & Autotomy</span>
       <span id="tick-label">Waiting for first measurement</span>
     </div>
-    <div class="guild-bar">
-      <div class="guild-pill"><div style="color:#3fb950">Herbivore</div><b id="g-herb">--</b></div>
-      <div class="guild-pill"><div style="color:#ff5533">Carnivore</div><b id="g-carn">--</b></div>
-      <div class="guild-pill"><div style="color:#f0b429">Scavenger</div><b id="g-scav">--</b></div>
-      <div class="guild-pill"><div style="color:#38bdf8">Omnivore</div><b id="g-omni">--</b></div>
+    <div id="color-mode-controls" class="color-mode-controls" role="group" aria-label="Creature color encoding"><button id="mode-species" aria-pressed="false">Species</button><button id="mode-accents" class="active" aria-pressed="true">Accents</button><button id="mode-guild" aria-pressed="false">Guilds</button><button id="mode-temp" aria-pressed="false">Environment</button></div><p id="color-mode-status" role="status">Guild accents · species body + diet-colored head</p><div class="guild-bar" aria-label="Trophic guild legend and measured counts">
+      <div class="guild-pill" data-guild="herbivore" style="--guild-ink:#3fb950"><div><span class="guild-swatch" aria-hidden="true"></span>Herbivore</div><b id="g-herb">--</b></div>
+      <div class="guild-pill" data-guild="carnivore" style="--guild-ink:#ff5533"><div><span class="guild-swatch" aria-hidden="true"></span>Carnivore</div><b id="g-carn">--</b></div>
+      <div class="guild-pill" data-guild="scavenger" style="--guild-ink:#f0b429"><div><span class="guild-swatch" aria-hidden="true"></span>Scavenger</div><b id="g-scav">--</b></div>
+      <div class="guild-pill" data-guild="omnivore" style="--guild-ink:#38bdf8"><div><span class="guild-swatch" aria-hidden="true"></span>Omnivore</div><b id="g-omni">--</b></div>
     </div>
 
-    <canvas id="sparkline" width="320" height="44"></canvas>
+    <div id="trend-label">Guild population trend</div><canvas id="sparkline" width="320" height="44"></canvas>
     <div class="energy-bar">
       <div id="bar-creatures" style="width:0%; background:#ff5533;"></div>
       <div id="bar-flora" style="width:0%; background:#2ea043;"></div>
@@ -287,30 +316,30 @@ body.guardian-peek #guardian-return{display:block}
       <span>Carcass: <b id="e-carcass" style="color:#f0b429">--</b></span>
     </div>
 
-    <div class="section-title">Creature populations · select to highlight and tune</div>
+</div></details>
+<details class="hud-section" id="life-populations" open><summary>Creature populations</summary><div class="hud-content">    <div class="section-title">Creature populations · select to highlight and tune</div>
     <div class="roster-grid">
-      <div class="faction-card" id="card-0" role="button" tabindex="0" aria-pressed="false" aria-label="Worms"><div class="faction-name"><span><span class="dot" style="background:var(--sp0)"></span>Worms</span><span id="gen-0">--</span></div><div class="faction-stat">Alive: <b id="cnt-0">--</b> | Amphibious</div></div>
-      <div class="faction-card" id="card-1" role="button" tabindex="0" aria-pressed="false" aria-label="Urchins"><div class="faction-name"><span><span class="dot" style="background:var(--sp1)"></span>Urchins</span><span id="gen-1">--</span></div><div class="faction-stat">Alive: <b id="cnt-1">--</b> | Heavy Sinker</div></div>
-      <div class="faction-card" id="card-2" role="button" tabindex="0" aria-pressed="false" aria-label="Centipedes"><div class="faction-name"><span><span class="dot" style="background:var(--sp2)"></span>Centipedes</span><span id="gen-2">--</span></div><div class="faction-stat">Alive: <b id="cnt-2">--</b> | Climber</div></div>
-      <div class="faction-card" id="card-3" role="button" tabindex="0" aria-pressed="false" aria-label="Amoebas"><div class="faction-name"><span><span class="dot" style="background:var(--sp3)"></span>Amoebas</span><span id="gen-3">--</span></div><div class="faction-stat">Alive: <b id="cnt-3">--</b> | Aquatic</div></div>
-      <div class="faction-card" id="card-4" role="button" tabindex="0" aria-pressed="false" aria-label="Anglers"><div class="faction-name"><span><span class="dot" style="background:var(--sp4)"></span>Anglers</span><span id="gen-4">--</span></div><div class="faction-stat">Alive: <b id="cnt-4">--</b> | Benthic Lure</div></div>
-      <div class="faction-card" id="card-5" role="button" tabindex="0" aria-pressed="false" aria-label="Jellies"><div class="faction-name"><span><span class="dot" style="background:var(--sp5)"></span>Jellies</span><span id="gen-5">--</span></div><div class="faction-stat">Alive: <b id="cnt-5">--</b> | Aero/Hydro</div></div>
+      <div class="faction-card" id="card-0" role="button" tabindex="0" aria-pressed="false" aria-label="Worms"><div class="faction-name"><span><span class="dot" style="background:var(--sp0)"></span>Worms</span><span id="gen-0">--</span></div><div class="faction-stat">Alive: <b id="cnt-0">--</b> | Amphibious</div><div id="guild-mix-0" class="guild-mix" aria-label="Sampled guild distribution">Awaiting sample</div></div>
+      <div class="faction-card" id="card-1" role="button" tabindex="0" aria-pressed="false" aria-label="Urchins"><div class="faction-name"><span><span class="dot" style="background:var(--sp1)"></span>Urchins</span><span id="gen-1">--</span></div><div class="faction-stat">Alive: <b id="cnt-1">--</b> | Heavy Sinker</div><div id="guild-mix-1" class="guild-mix" aria-label="Sampled guild distribution">Awaiting sample</div></div>
+      <div class="faction-card" id="card-2" role="button" tabindex="0" aria-pressed="false" aria-label="Centipedes"><div class="faction-name"><span><span class="dot" style="background:var(--sp2)"></span>Centipedes</span><span id="gen-2">--</span></div><div class="faction-stat">Alive: <b id="cnt-2">--</b> | Climber</div><div id="guild-mix-2" class="guild-mix" aria-label="Sampled guild distribution">Awaiting sample</div></div>
+      <div class="faction-card" id="card-3" role="button" tabindex="0" aria-pressed="false" aria-label="Amoebas"><div class="faction-name"><span><span class="dot" style="background:var(--sp3)"></span>Amoebas</span><span id="gen-3">--</span></div><div class="faction-stat">Alive: <b id="cnt-3">--</b> | Aquatic</div><div id="guild-mix-3" class="guild-mix" aria-label="Sampled guild distribution">Awaiting sample</div></div>
+      <div class="faction-card" id="card-4" role="button" tabindex="0" aria-pressed="false" aria-label="Anglers"><div class="faction-name"><span><span class="dot" style="background:var(--sp4)"></span>Anglers</span><span id="gen-4">--</span></div><div class="faction-stat">Alive: <b id="cnt-4">--</b> | Benthic Lure</div><div id="guild-mix-4" class="guild-mix" aria-label="Sampled guild distribution">Awaiting sample</div></div>
+      <div class="faction-card" id="card-5" role="button" tabindex="0" aria-pressed="false" aria-label="Jellies"><div class="faction-name"><span><span class="dot" style="background:var(--sp5)"></span>Jellies</span><span id="gen-5">--</span></div><div class="faction-stat">Alive: <b id="cnt-5">--</b> | Aero/Hydro</div><div id="guild-mix-5" class="guild-mix" aria-label="Sampled guild distribution">Awaiting sample</div></div>
     </div>
 
-    <div class="section-title">Inspect ecosystem</div>
+</div></details>
+<details class="hud-section" id="life-inspection"><summary>Inspect ecosystem</summary><div class="hud-content">    <div class="section-title">Inspect ecosystem</div>
     <div class="btn-row" role="group" aria-label="Ecosystem highlighting"><button id="inspect-all" aria-pressed="true">All</button><button id="inspect-fauna" aria-pressed="false">Fauna</button><button id="inspect-flora" aria-pressed="false">Flora</button><button id="inspect-carcass" aria-pressed="false">Remains</button><button id="inspect-hard" aria-pressed="false">Hard remains</button><button id="inspect-soft" aria-pressed="false">Soft remains</button></div>
     <output id="inspection-status">All life · no highlight</output>
-    <div class="btn-row">
-      <button id="mode-species" class="active" aria-pressed="true">Species</button>
-      <button id="mode-guild" aria-pressed="false">Guilds</button>
-      <button id="mode-temp" aria-pressed="false">Temp/Water</button>
-    </div>
-    <div class="section-title" id="species-knob-title">Morphology Knobs: Swarm Worms</div>
+
+</div></details>
+<details class="hud-section" id="life-morphology"><summary>Morphology & species settings</summary><div class="hud-content">    <div class="section-title" id="species-knob-title">Morphology Knobs: Swarm Worms</div>
     <div class="control"><label for="sl-sp-burn"><span>Basal Metabolic Burn</span><span id="lbl-sp-burn">0.35</span></label><input type="range" aria-label="Basal Metabolic Burn" aria-describedby="lbl-sp-burn" id="sl-sp-burn" min="0.05" max="1.50" step="0.05" value="0.35" /></div>
     <div class="control"><label for="sl-sp-speed"><span>Max Gait / Swim Speed</span><span id="lbl-sp-speed">0.55</span></label><input type="range" aria-label="Max Gait / Swim Speed" aria-describedby="lbl-sp-speed" id="sl-sp-speed" min="0.10" max="1.20" step="0.05" value="0.55" /></div>
     <div class="control"><label for="sl-sp-split"><span>Mitosis Threshold</span><span id="lbl-sp-split">1.80</span></label><input type="range" aria-label="Mitosis Threshold" aria-describedby="lbl-sp-split" id="sl-sp-split" min="1.20" max="3.00" step="0.10" value="1.80" /></div>
 
-    <div class="section-title"><span>Ecosystem director</span><span class="badge agent" id="director-badge">ADVISORY</span></div>
+</div></details>
+<details class="hud-section" id="life-director"><summary>Ecosystem director & sound</summary><div class="hud-content">    <div class="section-title"><span>Ecosystem director</span><span class="badge agent" id="director-badge">ADVISORY</span></div>
     <div class="director-box">
       <div style="color:#d2a8ff; margin-bottom:3px;" id="director-advice">Monitoring multiphase niches & thermal gradients...</div>
       <div class="btn-row">
@@ -324,11 +353,11 @@ body.guardian-peek #guardian-return{display:block}
       <label>Sound level <select id="audio-level" aria-label="Sound level"><option value="0.10">Quiet</option><option value="0.20" selected>Normal</option><option value="0.32">Higher</option></select></label>
       <div class="event-log" id="event-log">v7: 7 Parametric Arena Families + Land/Water/Air + Temp/Gravity + Autotomy.</div>
     </div>
-  </div>
+  </div></details></div>
 
   <div id="hud-right" role="region" aria-label="World panel">
-    <h2><span>7 PARAMETRIC ARENA FAMILIES</span><span id="seed-label" style="font-size:9px; color:#f0b429;">SEED #1337</span></h2>
-    <div class="btn-row">
+    <h2><span>7 PARAMETRIC ARENA FAMILIES</span><span id="seed-label" style="font-size:9px; color:#f0b429;">SEED #1337</span></h2><button id="world-collapse-all" class="collapse-sections" type="button">Collapse sections</button>
+<details class="hud-section" id="world-families" open><summary>Arena families</summary><div class="hud-content">    <div class="btn-row">
       <button id="fam-0" class="active" aria-pressed="true">1.Pillars</button>
       <button id="fam-1" aria-pressed="false">2.Atolls</button>
       <button id="fam-2" aria-pressed="false">3.Estuary</button>
@@ -340,7 +369,8 @@ body.guardian-peek #guardian-return{display:block}
       <button id="fam-6" aria-pressed="false">7.Ringworld</button>
     </div>
 
-    <div class="section-title">Environmental interventions</div><div id="aftermath-status" style="font-size:11px;line-height:1.4;margin-bottom:5px">Ecological effects pending</div>
+</div></details>
+<details class="hud-section" id="world-interventions"><summary>Environmental interventions</summary><div class="hud-content">    <div class="section-title">Environmental interventions</div><div id="aftermath-status" style="font-size:11px;line-height:1.4;margin-bottom:5px">Ecological effects pending</div>
       <div class="btn-row">
         <button class="surprise" id="surp-bloom">Bloom</button>
         <button class="surprise" id="surp-drought">Drought</button>
@@ -348,7 +378,8 @@ body.guardian-peek #guardian-return{display:block}
         <button class="surprise" id="surp-heatwave">Heatwave</button>
         <button class="surprise" id="surp-lowg">Low-G Tide</button>
       </div>
-    <div class="section-title">Land, water, air, temperature & gravity</div><p style="font-size:11px;opacity:.85;margin:2px 0 6px">Slider colors compare with the selected preset: teal near baseline, blue low/cool, amber changed, red extreme high or stress deviation. Geometry stays neutral. Focus a slider for its value and baseline.</p>
+</div></details>
+<details class="hud-section" id="world-climate"><summary>Land, water, air & gravity</summary><div class="hud-content">    <div class="section-title">Land, water, air, temperature & gravity</div><p style="font-size:11px;opacity:.85;margin:2px 0 6px">Slider colors compare with the selected preset: teal near baseline, blue low/cool, amber changed, red extreme high or stress deviation. Geometry stays neutral. Focus a slider for its value and baseline.</p>
     <div class="control"><label for="sl-water"><span>Water Level (Sea Table)</span><span id="lbl-water">-0.15</span></label><input type="range" aria-label="Water Level (Sea Table)" aria-describedby="lbl-water" id="sl-water" min="-1.20" max="1.60" step="0.05" value="-0.15" /></div>
     <div class="control"><label for="sl-tide"><span>Tidal Amplitude</span><span id="lbl-tide">0.25</span></label><input type="range" aria-label="Tidal Amplitude" aria-describedby="lbl-tide" id="sl-tide" min="0.00" max="0.90" step="0.05" value="0.25" /></div>
     <div class="control"><label for="sl-visc"><span>Water Viscosity & Current</span><span id="lbl-visc">0.22</span></label><input type="range" aria-label="Water Viscosity & Current" aria-describedby="lbl-visc" id="sl-visc" min="0.02" max="0.60" step="0.02" value="0.22" /></div>
@@ -356,24 +387,28 @@ body.guardian-peek #guardian-return{display:block}
     <div class="control"><label for="sl-temp"><span>Ambient Temperature (°C)</span><span id="lbl-temp">22.0</span></label><input type="range" aria-label="Ambient Temperature (°C)" aria-describedby="lbl-temp" id="sl-temp" min="0.0" max="45.0" step="1.0" value="22.0" /></div>
     <div class="control"><label for="sl-grav"><span>Gravity Scale (G)</span><span id="lbl-grav">1.00</span></label><input type="range" aria-label="Gravity Scale (G)" aria-describedby="lbl-grav" id="sl-grav" min="0.20" max="2.00" step="0.05" value="1.00" /></div>
 
-    <div class="section-title">Terrain geometry</div>
+</div></details>
+<details class="hud-section" id="world-terrain"><summary>Terrain geometry</summary><div class="hud-content">    <div class="section-title">Terrain geometry</div>
     <div class="control"><label for="sl-radius"><span>Arena Radius (R)</span><span id="lbl-radius">9.5</span></label><input type="range" aria-label="Arena Radius (R)" aria-describedby="lbl-radius" id="sl-radius" min="6.5" max="20.0" step="0.5" value="9.5" /></div>
     <div class="control"><label for="sl-pillars"><span>Radial Symmetry / Pillars (N)</span><span id="lbl-pillars">5</span></label><input type="range" aria-label="Radial Symmetry / Pillars (N)" aria-describedby="lbl-pillars" id="sl-pillars" min="0" max="12" step="1" value="5" /></div>
     <div class="control"><label for="sl-bowl"><span>Relief / Slope / Terrace Height</span><span id="lbl-bowl">0.35</span></label><input type="range" aria-label="Relief / Slope / Terrace Height" aria-describedby="lbl-bowl" id="sl-bowl" min="-0.75" max="0.95" step="0.05" value="0.35" /></div>
-    <div class="section-title">Ecology and evolution · global</div>
+</div></details>
+<details class="hud-section" id="world-ecology"><summary>Ecology and evolution</summary><div class="hud-content">    <div class="section-title">Ecology and evolution · global</div>
     <div class="control"><label for="sl-bend"><span>2-Hop Bending Posture Stiffness</span><span id="lbl-bend">0.25</span></label><input type="range" aria-label="2-Hop Bending Posture Stiffness" aria-describedby="lbl-bend" id="sl-bend" min="0.00" max="0.65" step="0.05" value="0.25" /></div>
     <div class="control"><label for="sl-regrow"><span>Flora Regrowth (Solar Input)</span><span id="lbl-regrow">0.52</span></label><input type="range" aria-label="Flora Regrowth (Solar Input)" aria-describedby="lbl-regrow" id="sl-regrow" min="0.00" max="1.50" step="0.05" value="0.52" /></div>
     <div class="control"><label for="sl-mut"><span>Heritable Mutation Rate (σ)</span><span id="lbl-mut">0.12</span></label><input type="range" aria-label="Heritable Mutation Rate (σ)" aria-describedby="lbl-mut" id="sl-mut" min="0.00" max="0.40" step="0.01" value="0.12" /></div>
     <div class="control"><label for="sl-bond"><span>Dynamic Kin Bond Rate</span><span id="lbl-bond">0.55</span></label><input type="range" aria-label="Dynamic Kin Bond Rate" aria-describedby="lbl-bond" id="sl-bond" min="0.00" max="1.00" step="0.05" value="0.55" /></div>
 
-    <div class="section-title">Device performance</div>
+</div></details>
+<details class="hud-section" id="world-performance"><summary>Device performance</summary><div class="hud-content">    <div class="section-title">Device performance</div>
     <label for="performance-mode">Rendering budget</label><select id="performance-mode" aria-label="Rendering budget"><option value="auto">Automatic</option><option value="reduced">Reduced load</option></select><output id="budget-status">Automatic device profile</output>
-    <div class="section-title">Session and evidence</div>
+</div></details>
+<details class="hud-section" id="world-session"><summary>Session and evidence</summary><div class="hud-content">    <div class="section-title">Session and evidence</div>
     <div class="btn-row">
       <button id="btn-export-json">Download snapshot</button>
       <button id="btn-respawn">Reset</button>
     </div>
-  </div>
+  </div></details></div>
 
 <script>
 if ('serviceWorker' in navigator && isSecureContext) {
@@ -515,6 +550,28 @@ const CELL_SIZE = 0.90;
 const SENSE_RADIUS = 0.87;
 const NODE_RADIUS = 0.16;
 
+// R158 trophic presentation contract; classification mirrors the unchanged compute telemetry.
+const guildPalette=Object.freeze({
+ herbivore:Object.freeze({label:'Herbivore',color:'#3fb950',rgb:[63,185,80],dash:[]}),
+ carnivore:Object.freeze({label:'Carnivore',color:'#ff5533',rgb:[255,85,51],dash:[7,3]}),
+ scavenger:Object.freeze({label:'Scavenger',color:'#f0b429',rgb:[240,180,41],dash:[2,3]}),
+ omnivore:Object.freeze({label:'Omnivore',color:'#38bdf8',rgb:[56,189,248],dash:[8,3,2,3]})
+});
+const colorModes=Object.freeze({species:0,guild:1,environment:2,accents:3});
+function classifyGuild(d){
+ if(!d||d.length!==4||!Array.from(d).every(Number.isFinite))return null;
+ const [flora,carcass,soft,hard]=Array.from(d,Math.fround),meat=Math.fround(soft+hard);
+ if(flora>Math.fround(.85)&&meat<Math.fround(.35))return 'herbivore';
+ if(meat>Math.fround(.85)&&flora<Math.fround(.35))return 'carnivore';
+ if(carcass>Math.fround(.75))return 'scavenger';
+ return 'omnivore';
+}
+let rosterSampleTick=null;
+function guildDistribution(rows){
+ const result=Array.from({length:6},()=>({herbivore:0,carnivore:0,scavenger:0,omnivore:0,unknown:0}));
+ for(const r of rows){if(result[r.species])result[r.species][r.guild??'unknown']++;}
+ return result;
+}
 const SPECIES_NAMES = ['Swarm Worms', 'Bramble Urchins', 'Wall Centipedes', 'Slime Amoebas', 'Mimic Anglers', 'Lantern-Jellies'];
 const speciesConfig = [
   { burn: 0.35, speed: 0.55, sense: 0.65, split: 1.80 },
@@ -531,7 +588,7 @@ const state = {
   targetHz:arenaProfile.hz, renderDpr:arenaProfile.dpr, performanceMode:'auto', panel:mobileBudget?'none':'both',
   popCounts: arenaProfile.counts.slice(),
   arenaFamily: 0, // 0:Pillars, 1:Atolls, 2:Estuary, 3:Volcano, 4:Karst, 5:Ziggurat, 6:Ringworld
-  renderMode: 0,  // 0:Species, 1:Guilds, 2:Temp/Water
+  renderMode: 3,  // 0:Species, 1:Guilds, 2:Temp/Water, 3:Guild accents
   waterLevel: -0.15,
   tidalAmp: 0.25,
   waterVisc: 0.22,
@@ -681,24 +738,26 @@ function currentEnvironment(){return worldControlModel.environmentAt(worldContro
 function currentLight(){const d=worldControlModel.light(worldControls.cycle,state.simTick),e=currentEnvironment();return {...d,irradiance:d.irradiance*(1-e.cloud),light:d.light*(1-.55*e.cloud)};}
 function stopThermal(){if(worldControls.laser.armed){worldControls={...worldControls,revision:worldControls.revision+1,laser:{...worldControls.laser,armed:false}};viewDirty=true;syncWorldTools();}}
 function setWorldControls(patch){assertPlay();if(stopped||!['running','paused'].includes(experience.phase))throw Error('Arena not ready');worldControls=worldControlModel.apply(worldControls,patch,controlEnv());viewDirty=true;syncWorldTools();return controlSnapshot();}
-function publishRoster(arr,count,nodeData=null){
- const rows=[];for(let i=0;i<count;i++){const o=i*8;if(arr[o]>0){const first=arr[o+4]*12,position=nodeData&&first+2<nodeData.length?Array.from(nodeData.subarray(first,first+3)):null;rows.push({slot:i,species:arr[o+1],generation:arr[o+2],lineage:arr[o+3],birthTick:arr[o+6],energy:arr[o],fallState:arr[o+7],position});}}
- const identity=r=>r.map(x=>x.slot+':'+x.birthTick).join(',');
+function publishRoster(arr,count,nodeData=null,genomeData=null,sampleTick=null){
+ const rows=[];for(let i=0;i<count;i++){const o=i*8;if(arr[o]>0){const first=arr[o+4]*12,position=nodeData&&first+2<nodeData.length?Array.from(nodeData.subarray(first,first+3)):null;const diet=genomeData&&i*32+8<=genomeData.length?Array.from(genomeData.subarray(i*32+4,i*32+8)):null;const guild=classifyGuild(diet);rows.push({slot:i,species:arr[o+1],generation:arr[o+2],lineage:arr[o+3],birthTick:arr[o+6],energy:arr[o],fallState:arr[o+7],position,diet,guild,guildColor:guild?guildPalette[guild].color:null,guildSampleTick:sampleTick});}}
+ rosterSampleTick=sampleTick;
+ const identity=r=>r.map(x=>x.slot+':'+x.birthTick+':'+(x.guild??'unknown')).join(',');
  if(identity(rows)!==identity(creatureRoster)){
   const select=document.getElementById('laser-individual'),old=select.value;
   if(typeof select.replaceChildren==='function'){
    const option=document.createElement('option');option.value='';option.textContent='Choose a living creature';select.replaceChildren(option);
-   for(const r of rows){const opt=document.createElement('option');opt.value=r.slot+':'+r.birthTick;opt.textContent=SPECIES_NAMES[r.species]+' #'+r.slot+' · G'+r.generation+' · birth '+r.birthTick;select.append(opt);}
+   for(const r of rows){const opt=document.createElement('option');opt.value=r.slot+':'+r.birthTick;opt.textContent=SPECIES_NAMES[r.species]+' #'+r.slot+' · '+(r.guild?guildPalette[r.guild].label:'Guild unknown')+' · G'+r.generation+' · birth '+r.birthTick;if(r.guild)opt.dataset.guild=r.guild;select.append(opt);}
    if(rows.some(r=>r.slot+':'+r.birthTick===old))select.value=old;
   }
  }
  creatureRoster=rows;
+ updateGuildCards();
  // Never follow a newborn that reuses a selected slot.
  if(worldControls.laser.scope==='individual'&&!rows.some(r=>r.slot===worldControls.laser.slot&&r.birthTick===worldControls.laser.birthTick)){
   worldControls={...worldControls,revision:worldControls.revision+1,laser:{...worldControls.laser,scope:'off',armed:false}};syncWorldTools();viewDirty=true;
  }
 }
-function resetWorldControls(){creatureRoster=[];const l=worldControls.laser;worldControls={...worldControls,revision:worldControls.revision+1,laser:{...l,scope:l.scope==='individual'?'off':l.scope,armed:false},cycle:{...worldControls.cycle,anchorTick:0},environment:{...worldControls.environment,weather:{...worldControls.environment.weather,startTick:0,strength:0},eruption:{...worldControls.environment.eruption,startTick:0,strength:0}}};syncWorldTools();}
+function resetWorldControls(){creatureRoster=[];rosterSampleTick=null;updateGuildCards();const l=worldControls.laser;worldControls={...worldControls,revision:worldControls.revision+1,laser:{...l,scope:l.scope==='individual'?'off':l.scope,armed:false},cycle:{...worldControls.cycle,anchorTick:0},environment:{...worldControls.environment,weather:{...worldControls.environment.weather,startTick:0,strength:0},eruption:{...worldControls.environment.eruption,startTick:0,strength:0}}};syncWorldTools();}
 // WORLD_CONTROLS_END
 
 document.getElementById('seed-label').textContent = 'SEED #' + state.seed;
@@ -1053,7 +1112,7 @@ function laserPatch(x=Number(worldEl('laser-x').value),z=Number(worldEl('laser-z
 }
 function chooseWorldControl(tool){assertPlay();if(state.camPitch<0)throw Error('Return to the surface');disarmTool();state.worldTool=tool;showWorldTools(false,true);syncDirectRail();canvasEl.style.cursor='crosshair';worldEl(tool==='spawn'?'spawn-aim':'laser-aim').setAttribute('aria-pressed','true');strikeEl('tool-navigate').setAttribute('aria-pressed','false');if(tool==='laser'&&worldEl('laser-scope').value==='off')worldEl('laser-scope').value='all';directToolFeedback((tool==='spawn'?'Spawn placement':'Attraction beacon · '+worldEl('laser-scope').value+' · no heat')+' · select terrain or Escape');}
 let lastWorldAction=null;
-function actionCapabilities(){return {schema:'evoforge.world-actions.v1',requestedMode:launchQuery.get('mode')==='play'?'play':'observe',admittedMode:mode,deviceProfile:state.deviceProfile,reason:launchQuery.get('mode')==='play'&&mode!=='play'?'compact-profile-observation-only':null,features:{closedSediment:true,guardianEdgeView:true,physicalTilt:false,slosh:false},actions:{'beacon.place':{available:mode==='play',expectedRevision:true,thermal:false},'beacon.stop':{available:mode==='play',expectedRevision:true},'camera.guardian':{available:true},'camera.home':{available:true}},revision:worldControls.revision};}
+function actionCapabilities(){return {schema:'evoforge.world-actions.v1',requestedMode:launchQuery.get('mode')==='play'?'play':'observe',admittedMode:mode,deviceProfile:state.deviceProfile,reason:launchQuery.get('mode')==='play'&&mode!=='play'?'compact-profile-observation-only':null,features:{closedSediment:true,guardianEdgeView:true,physicalTilt:false,slosh:false,guildColors:true,collapsiblePanels:true},actions:{'beacon.place':{available:mode==='play',expectedRevision:true,thermal:false},'beacon.stop':{available:mode==='play',expectedRevision:true},'camera.guardian':{available:true},'camera.home':{available:true}},revision:worldControls.revision};}
 function dispatchWorldAction(command){
  const fail=(code,message)=>lastWorldAction={schema:1,ok:false,code,message,action:command?.action??null,revision:worldControls.revision};
  if(!command||typeof command!=='object'||Array.isArray(command))return fail('INVALID_COMMAND','Command object required');
@@ -2176,17 +2235,9 @@ fn inspectColor(col:vec3<f32>,sp:u32)->vec3<f32>{
  if((kind<6u&&kind==sp)||(kind==8u&&sp<6u)||(kind==6u&&(sp==6u||sp==8u))||(kind==10u&&sp==8u)||(kind==11u&&sp==6u)){return mix(col,vec3<f32>(0.95,0.82,0.38),0.38)+vec3<f32>(0.12);}
  let gray=dot(col,vec3<f32>(0.2126,0.7152,0.0722));return mix(col,vec3<f32>(gray),0.75)*0.32;
 }
-fn speciesColor(sp: u32, lid: u32, cid: u32) -> vec3<f32> {
+fn speciesBaseColor(sp: u32, lid: u32, cid: u32) -> vec3<f32> {
   if(sp==8u){return vec3<f32>(0.98,0.91,0.76);}
   if(sp==6u){return vec3<f32>(0.56,0.25,0.12);}
-  if (cam.renderMode == 1u) {
-    let d = genomes[cid].diet;
-    let meat = d.z + d.w;
-    if (d.x > 0.85 && meat < 0.35) { return vec3<f32>(0.25, 0.85, 0.45); }
-    if (meat > 0.85 && d.x < 0.35) { return vec3<f32>(0.95, 0.25, 0.20); }
-    if (d.y > 0.75) { return vec3<f32>(0.95, 0.75, 0.20); }
-    return vec3<f32>(0.25, 0.75, 0.98);
-  }
   if (sp == 0u) { return select(vec3<f32>(0.92, 0.28, 0.18), vec3<f32>(1.0, 0.65, 0.35), lid == 0u); }
   if (sp == 1u) { return select(vec3<f32>(0.95, 0.72, 0.15), vec3<f32>(1.0, 0.92, 0.55), lid == 0u); }
   if (sp == 2u) { return select(vec3<f32>(0.22, 0.76, 0.34), vec3<f32>(0.55, 0.95, 0.45), lid >= 6u); }
@@ -2194,6 +2245,22 @@ fn speciesColor(sp: u32, lid: u32, cid: u32) -> vec3<f32> {
   if (sp == 4u) { return select(vec3<f32>(0.42, 0.26, 0.48), vec3<f32>(0.95, 0.68, 0.22), lid == 0u); }
   if (sp == 5u) { return vec3<f32>(0.18, 0.88, 0.78); }
   return vec3<f32>(0.68, 0.52, 0.24);
+}
+
+fn guildTint(cid:u32)->vec3<f32>{
+ let d:vec4<f32>=genomes[cid].diet;
+ let meat:f32=d.z+d.w;
+ if(d.x>0.85 && meat<0.35){return vec3<f32>(63.0,185.0,80.0)/255.0;}
+ if(meat>0.85 && d.x<0.35){return vec3<f32>(255.0,85.0,51.0)/255.0;}
+ if(d.y>0.75){return vec3<f32>(240.0,180.0,41.0)/255.0;}
+ return vec3<f32>(56.0,189.0,248.0)/255.0;
+}
+fn speciesColor(sp:u32,lid:u32,cid:u32)->vec3<f32>{
+ let base:vec3<f32>=speciesBaseColor(sp,lid,cid);
+ if(sp>=6u){return base;}
+ if(cam.renderMode==1u){return guildTint(cid);}
+ if(cam.renderMode==3u){return mix(base,guildTint(cid),select(.60,1.0,lid==0u));}
+ return base;
 }
 
 // Render-only phenotypes: tapered body ribbons and species-specific surface silhouettes.
@@ -2769,17 +2836,19 @@ function drawSparkline() {
   if (!sc || telemetry.history.length < 2) return;
   const ctx = sc.getContext('2d');
   ctx.clearRect(0, 0, sc.width, sc.height);
-  const colors = ['#ff5533', '#f0b429', '#3fb950', '#38bdf8', '#d946ef', '#2dd4bf'];
-  const keys = ['worms', 'urchins', 'centipedes', 'amoebas', 'anglers', 'jellies'];
+  const guilds=state.renderMode===1||state.renderMode===3;
+  const colors=guilds?Object.values(guildPalette).map(p=>p.color):['#ff5533','#f0b429','#3fb950','#38bdf8','#d946ef','#2dd4bf'];
+  const keys=guilds?Object.keys(guildPalette):['worms','urchins','centipedes','amoebas','anglers','jellies'];
+  const maxCount=Math.max(1,...telemetry.history.map(pt=>Math.max(0,...keys.map(k=>(guilds?pt.guilds?.[k]:pt.populations[k])??0))));
   keys.forEach((k, idx) => {
-    ctx.strokeStyle = colors[idx]; ctx.lineWidth = 1.4; ctx.beginPath();
+    ctx.strokeStyle = colors[idx]; ctx.setLineDash?.(guilds?guildPalette[k].dash:[]);ctx.lineWidth = 1.4; ctx.beginPath();
     telemetry.history.forEach((pt, i) => {
       const x = (i / (telemetry.history.length - 1)) * sc.width;
-      const y = sc.height - Math.min(1, pt.populations[k] / 120) * (sc.height - 6) - 3;
+      const y = sc.height - Math.min(1, ((guilds?pt.guilds?.[k]:pt.populations[k])??0) / maxCount) * (sc.height - 6) - 3;
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
-  });
+  });ctx.setLineDash?.([]);
 }
 
 function evaluateEcosystemDirector() {
@@ -2877,6 +2946,10 @@ window.__ARENA_RPC__ = Object.freeze({
   getDiagnostics: () => failureReport?structuredClone(failureReport):null,
   getWorldControls: () => controlSnapshot(),
   getActionCapabilities: () => actionCapabilities(),
+  getColorPresentation: () => structuredClone(colorPresentation()),
+  setColorMode: value => structuredClone(setColorMode(value)),
+  getPanelPresentation: () => structuredClone(panelPresentation()),
+  setPanelSection: (id,open) => structuredClone(setPanelSection(id,open)),
   getActionState: () => structuredClone({schema:1,selectedTool:state.worldTool,receipt:lastWorldAction,revision:worldControls.revision,guardianPeek:state.guardianPeek,laser:controlSnapshot().effective.laser}),
   dispatchWorldAction: command => structuredClone(dispatchWorldAction(command)),
   setWorldControls: patch => setWorldControls(patch),
@@ -2927,7 +3000,7 @@ async function init() {
   const nodeBuffer = device.createBuffer({ size: MAX_NODES * 48 * 3, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   const headPtrBuffer = device.createBuffer({ size: HASH_BUCKETS * 4, usage: GPUBufferUsage.STORAGE });
   const nextPtrBuffer = device.createBuffer({ size: MAX_NODES * 8, usage: GPUBufferUsage.STORAGE });
-  const genomeBuffer = device.createBuffer({ size: MAX_CREATURES * 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  const genomeBuffer = device.createBuffer({ size: MAX_CREATURES * 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   const creatureBuffer = device.createBuffer({ size: MAX_CREATURES * 32, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
   const floraBuffer = device.createBuffer({ size: GRID_DIM * GRID_DIM * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   const scentBuffer = device.createBuffer({ size: GRID_DIM * GRID_DIM * 4 * 5, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -2935,6 +3008,7 @@ async function init() {
   const statsReadBuffer = device.createBuffer({ size: 184, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   const creatureReadBuffer=device.createBuffer({size:MAX_CREATURES*32,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
   const nodeReadBuffer=device.createBuffer({size:MAX_NODES*48,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
+  const genomeReadBuffer=device.createBuffer({size:MAX_CREATURES*128,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});
   const simParamBuffer = device.createBuffer({ size: 752, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const camParamBuffer = device.createBuffer({ size: 432, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   floraBufferRef = floraBuffer;
@@ -3033,7 +3107,7 @@ async function init() {
     }
     device.queue.writeBuffer(genomeBuffer, 0, packed);
     device.queue.writeBuffer(creatureBuffer, 0, eco.creatureBuf);
-    publishRoster(new Uint32Array(eco.creatureBuf),eco.totalCreatures,new Float32Array(eco.nodeBuf));
+    publishRoster(new Uint32Array(eco.creatureBuf),eco.totalCreatures,new Float32Array(eco.nodeBuf),new Float32Array(packed.buffer),null);
     device.queue.writeBuffer(floraBuffer, 0, eco.initialFlora);
     device.queue.writeBuffer(scentBuffer, 0, new Uint32Array(GRID_DIM * GRID_DIM * 5));
     rebuildRenderBundle(); viewDirty = true; audioPrevious = null;
@@ -3146,7 +3220,7 @@ async function init() {
     cpass.setPipeline(collectPipe);cpass.dispatchWorkgroups(256);
     cpass.end();
 
-    if (!readingStats && state.simTick % 15 === 0){encoder.copyBufferToBuffer(statsBuffer, 0, statsReadBuffer, 0, 184);encoder.copyBufferToBuffer(creatureBuffer,0,creatureReadBuffer,0,eco.totalCreatures*32);encoder.copyBufferToBuffer(nodeBuffer,0,nodeReadBuffer,0,eco.activeNodes*48);}
+    if (!readingStats && state.simTick % 15 === 0){encoder.copyBufferToBuffer(statsBuffer, 0, statsReadBuffer, 0, 184);encoder.copyBufferToBuffer(creatureBuffer,0,creatureReadBuffer,0,eco.totalCreatures*32);encoder.copyBufferToBuffer(nodeBuffer,0,nodeReadBuffer,0,eco.activeNodes*48);encoder.copyBufferToBuffer(genomeBuffer,0,genomeReadBuffer,0,eco.totalCreatures*128);}
     }
 
     const rpass = encoder.beginRenderPass({
@@ -3178,10 +3252,10 @@ async function init() {
     if (stepping && !readingStats && state.simTick % 15 === 0) {
       readingStats = true;
       const sampleEpoch = resetEpoch, sampleTick = state.simTick;
-      Promise.all([statsReadBuffer.mapAsync(GPUMapMode.READ),creatureReadBuffer.mapAsync(GPUMapMode.READ),nodeReadBuffer.mapAsync(GPUMapMode.READ)]).then(() => {
-        if (sampleEpoch !== resetEpoch || stopped) { statsReadBuffer.unmap();creatureReadBuffer.unmap();nodeReadBuffer.unmap(); readingStats=false; return; }
+      Promise.all([statsReadBuffer.mapAsync(GPUMapMode.READ),creatureReadBuffer.mapAsync(GPUMapMode.READ),nodeReadBuffer.mapAsync(GPUMapMode.READ),genomeReadBuffer.mapAsync(GPUMapMode.READ)]).then(() => {
+        if (sampleEpoch !== resetEpoch || stopped) { statsReadBuffer.unmap();creatureReadBuffer.unmap();nodeReadBuffer.unmap();genomeReadBuffer.unmap(); readingStats=false; return; }
         const arr = new Uint32Array(statsReadBuffer.getMappedRange());
-        publishRoster(new Uint32Array(creatureReadBuffer.getMappedRange()),eco.totalCreatures,new Float32Array(nodeReadBuffer.getMappedRange()));creatureReadBuffer.unmap();nodeReadBuffer.unmap();
+        publishRoster(new Uint32Array(creatureReadBuffer.getMappedRange()),eco.totalCreatures,new Float32Array(nodeReadBuffer.getMappedRange()),new Float32Array(genomeReadBuffer.getMappedRange()),sampleTick);creatureReadBuffer.unmap();nodeReadBuffer.unmap();genomeReadBuffer.unmap();
         const keys = ['worms', 'urchins', 'centipedes', 'amoebas', 'anglers', 'jellies'];
         for (let s = 0; s < 6; s++) {
           const alive = arr[s];
@@ -3223,7 +3297,7 @@ async function init() {
 
         ecologyAudio(telemetry.latest);
 
-        telemetry.history.push({ tick: sampleTick, populations: { ...telemetry.latest.populations } });
+        telemetry.history.push({ tick: sampleTick, populations: { ...telemetry.latest.populations }, guilds:{...telemetry.latest.guilds} });
         if (telemetry.history.length > 100) telemetry.history.shift();
         drawSparkline();
         if (state.simTick % 90 === 0) evaluateEcosystemDirector();
@@ -3395,16 +3469,43 @@ canvasEl.addEventListener('dblclick',e=>{if(!state.worldTool){state.camDist*=.82
 canvasEl.addEventListener('keydown',e=>{const k=e.key;if(k==='Escape'){disarmTool();return;}if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','Home'].includes(k)){e.preventDefault();if(k==='+'||k==='=')state.camDist*=.82;else if(k==='-')state.camDist/=.82;else if(k==='Home'){document.getElementById('cam-home').onclick();return;}else{const dx=k==='ArrowLeft'?-36:k==='ArrowRight'?36:0,dy=k==='ArrowUp'?-36:k==='ArrowDown'?36:0;if(e.shiftKey)orbit(dx,dy);else panView(dx,dy);}updateCamera();}});
 updateCamera();
 
-['mode-species', 'mode-guild', 'mode-temp'].forEach((id, idx) => {
-  document.getElementById(id).addEventListener('click', () => {
-    state.renderMode = idx; viewDirty=true;
-    ['mode-species', 'mode-guild', 'mode-temp'].forEach(k => document.getElementById(k).classList.remove('active'));
-    document.getElementById(id).classList.add('active');
-    for(const k of ['mode-species','mode-guild','mode-temp'])document.getElementById(k).setAttribute('aria-pressed',String(k===id));
-  });
-});
+function colorPresentation(){
+ return {schema:'evoforge.creature-colors.v1',mode:Object.keys(colorModes).find(k=>colorModes[k]===state.renderMode)??'species',modes:{...colorModes},palette:guildPalette,classification:{basis:'current genome diet',order:['herbivore','carnivore','scavenger','omnivore'],herbivore:'flora > .85 and meat < .35',carnivore:'meat > .85 and flora < .35',scavenger:'carcass > .75',omnivore:'otherwise',meat:'soft + hard (float32)'},sampleTick:rosterSampleTick,source:rosterSampleTick===null?'initial-or-unavailable':'sampled',bySpecies:guildDistribution(creatureRoster),guildCounts:telemetry.latest.guilds};
+}
+function updateGuildCards(){
+ const dist=guildDistribution(creatureRoster);
+ for(let i=0;i<6;i++){
+  const el=document.getElementById('guild-mix-'+i);
+  if(!el||typeof el.replaceChildren!=='function')continue;
+  el.replaceChildren();
+  for(const [k,p] of Object.entries(guildPalette)){const n=dist[i][k];if(!n)continue;const s=document.createElement('span'),dot=document.createElement('i');dot.style.background=p.color;dot.setAttribute('aria-hidden','true');s.append(dot,document.createTextNode(p.label+' '+n));el.append(s);}
+  if(dist[i].unknown)el.append(document.createTextNode('Unknown '+dist[i].unknown));
+  if(!el.childNodes.length)el.textContent=rosterSampleTick===null?'Awaiting sample':'No living creatures';
+  el.dataset.sampleTick=rosterSampleTick===null?'initial':String(rosterSampleTick);
+ }
+}
+function setColorMode(value){
+ if(!Object.hasOwn(colorModes,value))throw new RangeError('Unknown creature color mode');
+ state.renderMode=colorModes[value];viewDirty=true;
+ const ids={species:'mode-species',guild:'mode-guild',environment:'mode-temp',accents:'mode-accents'};
+ for(const [k,id] of Object.entries(ids)){const el=document.getElementById(id);el.classList.toggle('active',k===value);el.setAttribute('aria-pressed',String(k===value));}
+ document.body?.setAttribute?.('data-color-mode',value);
+ document.getElementById('color-mode-status').textContent=({species:'Species colors · guild legend remains visible',guild:'Guild colors · current dietary category',environment:'Environmental heatmap · creatures use species colors',accents:'Guild accents · dietary tint + species morphology'})[value];
+ document.getElementById('trend-label').textContent=value==='guild'||value==='accents'?'Guild population trend':'Species population trend';
+ drawSparkline();
+ return colorPresentation();
+}
+const hudSectionIds=['life-guilds','life-populations','life-inspection','life-morphology','life-director','world-families','world-interventions','world-climate','world-terrain','world-ecology','world-performance','world-session'];
+function panelPresentation(){return {schema:'evoforge.panels.v1',visible:state.panel,sections:Object.fromEntries(hudSectionIds.map(id=>[id,document.getElementById(id).open===true]))};}
+function setPanelSection(id,open){
+ if(!hudSectionIds.includes(id)||typeof open!=='boolean')throw new RangeError('Unknown panel section or invalid open state');
+ document.getElementById(id).open=open;return panelPresentation();
+}
+for(const [value,id] of Object.entries({species:'mode-species',guild:'mode-guild',environment:'mode-temp',accents:'mode-accents'}))document.getElementById(id).addEventListener('click',()=>setColorMode(value));
+for(const side of ['life','world'])document.getElementById(side+'-collapse-all').addEventListener('click',()=>{for(const id of hudSectionIds)if(id.startsWith(side+'-'))setPanelSection(id,false);});
 
 // ARENA_STARTUP_BOUNDARY
+setColorMode('accents');
 // Original, small SVG command symbols. No third-party font, network or icon library.
 // The same implementation is embedded in the standalone arena; contract test checks exact parity.
 const efPaths={
