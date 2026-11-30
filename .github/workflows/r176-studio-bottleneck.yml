@@ -126,8 +126,7 @@ jobs:
                   }
                   const end=await sample(page),elapsed=(performance.now()-start)/1000;
                   row.metrics={elapsed,ticksPerSecond:(end.tick-initial.tick)/elapsed,updates,maxQuiet:Math.max(maxQuiet,(performance.now()-lastUpdate)/1000),maxLag,end};
-                  const png=await page.screenshot({path:resolve(root,'receipts',version+'-'+profile+'.png')});
-                  row.screenshotSha256=createHash('sha256').update(png).digest('hex');
+                  if(version==='r170'){const png=await page.screenshot({path:resolve(root,'receipts',version+'-'+profile+'.png')});row.screenshotSha256=createHash('sha256').update(png).digest('hex');}else{row.screenshotOmittedReason='No-draw diagnostic deliberately omits WebGL presentation; numerical receipt only';}
                   assert.deepEqual(row.errors,[]);assert.deepEqual(row.httpErrors,[]);
                   assert.ok(row.metrics.ticksPerSecond>0&&updates>=3,'simulation or telemetry stalled');
                   row.status='PASS';
