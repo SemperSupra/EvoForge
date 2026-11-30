@@ -21,7 +21,7 @@ const types={
  fsNode:{vec2:'uv',float:'r angle limit z shade luminance sensor',bool:'boneCore shaft ends',vec3:'normal color'},
  foundationY:{float:'r'},foundationVertex:{},foundationCorner:{},
  vsFoundation:{uint:'q',float:'a inner r',vec2:'xz'},
- vsFoundationRim:{uint:'q',float:'a r y',vec2:'xz'},
+ vsFoundationRim:{uint:'q',float:'a r y bottom',vec2:'xz'},
  fsFoundation:{float:'strata grain'},
  vsWorldTurtle:{uint:'q cell',float:'phi theta lighting',vec3:'n p normal color'},
  fsWorldTurtle:{vec3:'col',float:'u v'},
