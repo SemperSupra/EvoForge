@@ -1,0 +1,172 @@
+name: R163 Metal coalesced readback experiment
+on:
+  push:
+    branches: [rdte/r163-metal-readback]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r163-metal-readback'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-15, lane: metal-forward, browser: chromium}
+          - {os: macos-15, lane: metal-reverse, browser: chromium}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Confirm test-only scope and retrieve exact public artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only f56952fb451c69ddcb55b6f7a2ad26878f2438a9 HEAD)" = '.github/workflows/r163-metal-readback.yml'
+          mkdir -p paired/r157/dist paired/r161/dist receipts
+          fetch() {
+            local label="$1" id="$2" digest="$3"
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$id/zip" -o "paired/$label.zip"
+            echo "$digest  paired/$label.zip" | shasum -a 256 -c -
+            unzip -q "paired/$label.zip" -d "paired/$label/dist"
+            test "$(find "paired/$label/dist" -type f | wc -l | tr -d ' ')" = 32
+            echo "6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  paired/$label/dist/experiences/alife/compiled.wasm" | shasum -a 256 -c -
+          }
+          fetch r157 15372340660 56d7d6a2d53f8a463230ce652ac843d0b1866017fa93d81f9f1da131345329b5
+          fetch r161 15376640949 fc044ab0866f838116042a0d560e373d1f859b53c65625e76886c9c9a0aaf2ac
+          cp -R paired/r161 paired/r163
+      - name: Isolate coalesced GPU staging experiment (not a release build)
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const path='paired/r163/dist/experiences/alife/webgpu-backend.js';
+          const original=await readFile(path,'utf8');let s=original;
+          const replace=(a,b,n=1)=>{assert.equal(s.split(a).length-1,n,'anchor '+a);s=s.replaceAll(a,b);};
+          replace('const creatureReadBuffer=device.createBuffer({size:MAX_CREATURES*32,','const creatureReadBuffer=device.createBuffer({size:MAX_CREATURES*160,');
+          replace('const genomeReadBuffer=device.createBuffer({size:MAX_CREATURES*128,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});','const genomeReadOffset=MAX_CREATURES*32;');
+          replace('genomeBuffer,0,genomeReadBuffer,0,eco.totalCreatures*128','genomeBuffer,0,creatureReadBuffer,genomeReadOffset,eco.totalCreatures*128');
+          replace(',genomeReadBuffer.mapAsync(GPUMapMode.READ)','');
+          replace('genomeReadBuffer.unmap();','',2);
+          replace('creatureReadBuffer.getMappedRange()','creatureReadBuffer.getMappedRange(0,genomeReadOffset)');
+          replace('genomeReadBuffer.getMappedRange()','creatureReadBuffer.getMappedRange(genomeReadOffset,MAX_CREATURES*128)');
+          assert.ok(!s.includes('genomeReadBuffer'));assert.ok(s.includes('genomeReadOffset'));
+          // Confirm the entire compute/render shader prefix is byte-identical.
+          const marker='export async function initWebGPU';assert.equal(original.split(marker)[0],s.split(marker)[0]);
+          const hash=v=>createHash('sha256').update(v).digest('hex');
+          await writeFile(path,s);await writeFile('receipts/patch.json',JSON.stringify({variant:'experimental-coalesced-readback',original:hash(original),modified:hash(s),shaderPrefix:hash(s.split(marker)[0]),stagingBytes:512*160,creatureBytes:512*32,genomeBytes:512*128},null,2));
+          JS
+          node --check paired/r163/dist/experiences/alife/webgpu-backend.js
+          test "$(diff -qr paired/r161/dist paired/r163/dist | wc -l | tr -d ' ')" = 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Actual paired browser runs
+        env:
+          LANE: ${{ matrix.lane }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium,webkit} from '@playwright/test';
+          import {serve} from './experiments/human-ux-r58/server.mjs';
+          import {writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          import {resolve} from 'node:path';
+          const lane=process.env.LANE,native=true,root=process.cwd();
+          const servers={};let browser;
+          const rows=[],pairs=[];
+          const save=()=>writeFile(resolve(root,'receipts/receipt.json'),JSON.stringify({lane,physicalDevice:false,rows,pairs},null,2));
+          const sample=page=>page.evaluate(()=>{
+            const a=window.__ARENA_RPC__,s=a.getState(),t=s.telemetry;
+            const c=a.getColorPresentation?.(),r=c?a.getWorldControls().roster:null;let parity=null;if(c&&c.sampleTick===t.tick){const counts={herbivore:0,carnivore:0,scavenger:0,omnivore:0};parity=r.every(x=>{if(!Object.hasOwn(counts,x.guild)||x.guildSampleTick!==t.tick||x.diet?.length!==4||x.guildColor!==c.palette[x.guild]?.color)return false;counts[x.guild]++;return true;})&&Object.keys(counts).every(k=>counts[k]===t.guilds[k]);}
+            return {tick:s.tick,phase:s.phase,sampleTick:t.tick,sampled:t.sampled,fps:t.fps,parity,
+              population:Object.values(t.populations).reduce((a,b)=>a+(b??0),0),
+              initialCounts:s.knobs.state.popCounts,seed:s.knobs.state.seed,profile:a.getPresentationProfile().id,deviceProfile:s.knobs.state.deviceProfile,
+              targetHz:s.knobs.state.targetHz,perf:document.getElementById('perf-line')?.textContent,
+              backend:a.getCapabilities().activeBackend};
+          });
+          try {
+            for(const version of ['r157','r161','r163']){process.chdir(resolve(root,'paired',version));servers[version]=await serve();}
+            process.chdir(root);
+            browser=await(lane==='webkit'?webkit:chromium).launch(native?{channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']}:lane==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:undefined);
+            for(const profile of ['studio','observe-lite']){
+              // Counterbalance order by profile and lane; no sceneLab founder cap.
+              const order=(profile==='studio')===(lane==='metal-forward')?['r157','r161','r163']:['r163','r161','r157'];
+              for(const version of order){
+                const row={version,profile,lane,status:'NOT_RUN',samples:[],errors:[],httpErrors:[]};
+                const ctx=await browser.newContext({viewport:profile==='studio'?{width:1440,height:900}:{width:390,height:844},deviceScaleFactor:1,hasTouch:profile!=='studio',serviceWorkers:'block'});
+                let page;
+                try{
+                  page=await ctx.newPage();page.setDefaultTimeout(20000);
+                  page.on('pageerror',e=>row.errors.push(e.message));
+                  page.on('response',r=>{if(r.status()>=400)row.httpErrors.push({url:r.url(),status:r.status()});});
+                  await page.goto(servers[version].base+'experiences/alife/index.html?profile='+profile+'&mode='+(profile==='studio'?'play':'observe')+'&backend='+(native?'webgpu':'webgl2')+'&lang=en&seed=42');
+                  await page.waitForFunction(()=>window.__ARENA_RPC__||document.getElementById('mobile-start')?.getClientRects().length,null,{timeout:120000});
+                  const entry=page.locator('#mobile-start');
+                  if(await entry.isVisible()){
+                    const check=page.locator('#mobile-check-graphics');
+                    if(await check.isVisible()&&await check.isEnabled()){
+                      await check.click();
+                      await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled,null,{timeout:60000});
+                    }
+                    await page.locator('#mobile-start-button').click();
+                  }
+                  await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||(s?.telemetry?.sampled&&s.telemetry.tick>=30);},null,{timeout:180000});
+                  const initial=await sample(page);row.initial=initial;
+                  assert.equal(initial.phase,'running');assert.equal(initial.backend,native?'webgpu':'cpu-wasm-webgl2');
+                  assert.equal(initial.profile,profile);assert.equal(initial.seed,42);
+                  assert.ok(Array.isArray(initial.initialCounts));const founders=initial.initialCounts.reduce((a,b)=>a+b,0);assert.ok(profile==='studio'?founders>16:founders===16,'unexpected default profile founder count '+founders);
+                  const start=performance.now();
+                  let last=initial.sampleTick,lastUpdate=start,maxQuiet=0,updates=0,maxLag=0;
+                  while(performance.now()-start<60000){
+                    await page.waitForTimeout(1000);
+                    const x=await sample(page),now=performance.now();row.samples.push({...x,elapsed:(now-start)/1000});
+                    assert.equal(x.phase,'running');if(version!=='r157')assert.equal(x.parity,true,'roster/telemetry parity');
+                    if(x.sampleTick!==last){maxQuiet=Math.max(maxQuiet,(now-lastUpdate)/1000);last=x.sampleTick;lastUpdate=now;updates++;}
+                    maxLag=Math.max(maxLag,x.tick-x.sampleTick);
+                  }
+                  const end=await sample(page),elapsed=(performance.now()-start)/1000;
+                  row.metrics={elapsed,ticksPerSecond:(end.tick-initial.tick)/elapsed,updates,maxQuiet:Math.max(maxQuiet,(performance.now()-lastUpdate)/1000),maxLag,end};
+                  const png=await page.screenshot({path:resolve(root,'receipts',version+'-'+profile+'.png')});
+                  row.screenshotSha256=createHash('sha256').update(png).digest('hex');
+                  assert.deepEqual(row.errors,[]);assert.deepEqual(row.httpErrors,[]);
+                  assert.ok(row.metrics.ticksPerSecond>0&&updates>=3,'simulation or telemetry stalled');
+                  row.status='PASS';
+                }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:resolve(root,'receipts',version+'-'+profile+'-failure.png')}).catch(()=>{});}
+                finally{rows.push(row);await save();await ctx.close();}
+              }
+              const a=rows.find(x=>x.version==='r157'&&x.profile===profile),b=rows.find(x=>x.version==='r163'&&x.profile===profile),control=rows.find(x=>x.version==='r161'&&x.profile===profile);
+              const pair={profile,status:'FAIL'};
+              if(a.status==='PASS'&&b.status==='PASS'&&control.status==='PASS'){
+                pair.unmodifiedRatio=control.metrics.ticksPerSecond/a.metrics.ticksPerSecond;pair.patchVsControl=b.metrics.ticksPerSecond/control.metrics.ticksPerSecond;
+                pair.rateRatio=b.metrics.ticksPerSecond/a.metrics.ticksPerSecond;
+                pair.sameInitialCounts=JSON.stringify(a.initial.initialCounts)===JSON.stringify(b.initial.initialCounts);
+                pair.sameTarget=a.initial.targetHz===b.initial.targetHz;
+                pair.status=pair.sameInitialCounts&&pair.sameTarget&&pair.rateRatio>=.90&&b.metrics.maxQuiet<=Math.max(5,a.metrics.maxQuiet*1.5)&&b.metrics.maxLag<=Math.max(30,a.metrics.maxLag*1.5)?'PASS':'FAIL';
+              }
+              pairs.push(pair);await save();
+            }
+            console.log(JSON.stringify({lane,pairs,rows:rows.map(r=>({version:r.version,profile:r.profile,status:r.status,error:r.error,metrics:r.metrics}))}));
+            assert.ok(pairs.length===2&&pairs.every(p=>p.status==='PASS'),'paired screening gate failed');
+          }finally{await browser?.close();for(const s of Object.values(servers))await s.close();await save();}
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r163-readback-${{ matrix.lane }}
+          path: receipts/
+          if-no-files-found: error
+          retention-days: 30
