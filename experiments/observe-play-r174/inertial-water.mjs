@@ -5,10 +5,11 @@ import {writeFile,mkdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import {basinFromHeightfield,profileHeights,initialState,wetMap,CONFIG} from '../observe-play-r139/water.mjs';
-const dt=1/(12*8),g=9.81,drag=1.5,maxVelocity=3,substeps=8,area=CONFIG.radius*2/(CONFIG.resolution-1);
+const dt=1/(12*8),g=9.81,drag=1.5,maxVelocity=3,substeps=8,area=CONFIG.radius*2/(CONFIG.resolution-1),terrainQuantum=1e-9;
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
 function mesh(height){
- const b=basinFromHeightfield(height),lookup=new Map(b.cells.map((c,i)=>[Math.round(c.x/b.dx)+','+Math.round(c.z/b.dx),i])),edges=[];
+ // Quantize only analytic terrain initialization; JS transcendentals may differ by ULP across engines/architectures.
+ const b=basinFromHeightfield((x,z)=>{const v=height(x,z),q=Math.round(v/terrainQuantum)*terrainQuantum;assert.ok(Math.abs(q-v)<=terrainQuantum*.500001);return q;}),lookup=new Map(b.cells.map((c,i)=>[Math.round(c.x/b.dx)+','+Math.round(c.z/b.dx),i])),edges=[];
  for(const [i,c] of b.cells.entries())for(const [dx,dz] of [[1,0],[0,1]]){
   const j=lookup.get((Math.round(c.x/b.dx)+dx)+','+(Math.round(c.z/b.dx)+dz));
   if(j!==undefined)edges.push({i,j,dx,dz});
@@ -66,7 +67,7 @@ for(const [name,level] of [['coastal',.12],['atoll',.18],['karst',.10]]){
  // SVGs depict the actual sampled depth field (not production graphics).
  const n=CONFIG.resolution,px=22,images=a.frames.map((frame,index)=>'<g transform="translate('+(index*390)+',0)"><text x="10" y="16" fill="white">tick '+frame.tick+'</text>'+m.cells.map((c,i)=>{const d=frame.depth[i],x=Math.round((c.x+CONFIG.radius)/m.dx),z=Math.round((c.z+CONFIG.radius)/m.dx),blue=Math.round(55+180*Math.min(1,d/Math.max(a.maxDepth,1e-9)));return '<rect x="'+(x*px)+'" y="'+(22+z*px)+'" width="'+(px-1)+'" height="'+(px-1)+'" fill="'+(d>1e-5?'rgb(20,95,'+blue+')':'#806b4e')+'"/>';}).join('')+'</g>').join('');
  await writeFile('r174-evidence/'+name+'.svg','<svg xmlns="http://www.w3.org/2000/svg" width="1950" height="410" viewBox="0 0 1950 410"><rect width="1950" height="410" fill="#19222c"/>'+images+'</svg>');
- rows.push({name,cells:m.cells.length,edges:m.edges.length,volume:v0,maxVolumeError:a.maxLoss,idleDrift,minDepth:a.minDepth,maxDepth:a.maxDepth,maxFlux:a.maxQ,wet:a.wet,dry:a.dry,positions:a.positions,meanCpuMsPerTick:elapsed/600,checksum:hash(a.s)});
+ rows.push({name,cells:m.cells.length,edges:m.edges.length,terrainChecksum:createHash('sha256').update(JSON.stringify(m.cells)).digest('hex'),volume:v0,maxVolumeError:a.maxLoss,idleDrift,minDepth:a.minDepth,maxDepth:a.maxDepth,maxFlux:a.maxQ,wet:a.wet,dry:a.dry,positions:a.positions,meanCpuMsPerTick:elapsed/600,checksum:hash(a.s)});
 }
 // Finite propagation check on a fully wet flat basin; perturb exactly one cell,
 // then check the first substep does not update non-adjacent cells.
@@ -79,5 +80,5 @@ let pulse=first;for(let k=0;k<substeps*12;k++)pulse=substep(flat,pulse,0,0);
 assert.ok([...pulse.h].some((x,k)=>k!==i&&!adjacent.has(k)&&Math.abs(x-f.h[k])>1e-8),'no propagating perturbation');
 assert.ok(Math.abs(volume(flat,pulse)-volume(flat,f))<1e-7);
 assert.throws(()=>step(flat,f,2,0),/bounded/);
-const receipt={scope:'standalone local-inertia reference only, closed basin, no biological or renderer coupling; not full SWE/momentum or calibrated physical model',hz:12,substeps,dt,gravity:g,drag,maxVelocity,rows,propagation:{firstChanged:changed.length,adjacent:adjacent.size,farCellsAffected:true},pass:true};
+const receipt={scope:'standalone local-inertia reference only, closed basin, no biological or renderer coupling; not full SWE/momentum or calibrated physical model',hz:12,substeps,dt,gravity:g,drag,maxVelocity,terrainQuantum,rows,propagation:{firstChanged:changed.length,adjacent:adjacent.size,farCellsAffected:true},pass:true};
 await writeFile('r174-evidence/receipt.json',JSON.stringify(receipt,null,2));console.log('R174_REFERENCE '+JSON.stringify(receipt));
