@@ -6,12 +6,10 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {serve} from '../human-ux-r58/server.mjs';
 import {configureNativeInput} from '../native-input-r107.mjs';
-const lane=process.argv[2],native=lane==='metal',out='r154-qa-'+lane;
+const lane=process.argv[2],native=lane==='metal',out='r154-compact-qa-'+lane;
 const cases=[
- {name:'desktop',profile:'studio',mode:'play',viewport:{width:1440,height:900},touch:false,sceneLab:false},
  {name:'studio-compact',profile:'studio',mode:'play',viewport:{width:960,height:720},touch:false,sceneLab:true},
- {name:'lite-portrait',profile:'observe-lite',mode:'observe',viewport:{width:390,height:844},touch:true,sceneLab:true},
- {name:'lite-landscape',profile:'observe-lite',mode:'play',viewport:{width:730,height:245},touch:true,sceneLab:true}
+ {name:'studio-tablet',profile:'studio',mode:'play',viewport:{width:1024,height:768},touch:true,sceneLab:true}
 ];
 await mkdir(out,{recursive:true});const {base,close}=await serve();let browser;const rows=[];
 const read=page=>page.evaluate(()=>{
@@ -50,6 +48,10 @@ try{
    await page.goto(base+'experiences/alife/index.html?profile='+c.profile+'&mode='+c.mode+'&backend='+(native?'webgpu':'webgl2')+'&lang=en&seed=42'+(c.sceneLab?'&sceneLab=1':''));
    await page.waitForFunction(()=>window.__ARENA_RPC__&&['awaiting-start','running','error'].includes(window.__ARENA_RPC__.getState().phase),null,{timeout:60000});
    if(await page.locator('#mobile-start').isVisible()){
+    if(c.profile==='studio'){
+     await snap('before-graphics-probe');await click('mobile-check-graphics');
+     await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled,null,{timeout:30000});
+    }
     if(await page.locator('#scene-starter').isVisible())await page.locator('#scene-starter').selectOption('coastal/aquatic/lean');
     await snap('start');await click('mobile-start-button');
    }
@@ -64,7 +66,12 @@ try{
     await click('laser-stop');await snap('stop');await click('laser-aim');await snap('aim-off-armed');
     const second=await targets(page);if(second.length){await page.mouse.click(second[0].px,second[0].py);await snap('aim-while-off');}
     row.observations.api=await page.evaluate(()=>{const a=window.__ARENA_RPC__,r=a.getWorldControls().settings.revision,out={};const attempt=(k,f)=>{try{const v=f();out[k]={ok:true,value:v?.effective?.laser??v}}catch(e){out[k]={ok:false,error:String(e)}}};attempt('valid',()=>a.setWorldControls({expectedRevision:r,laser:{scope:'all',x:3,z:0,strength:.55,power:0,armed:false}}));attempt('stale',()=>a.setWorldControls({expectedRevision:r,laser:{scope:'off'}}));attempt('invalid',()=>a.setWorldControls({laser:{scope:'all',x:20,z:20}}));attempt('stop',()=>a.setWorldControls({laser:{scope:'off',armed:false}}));return out;});
-    await snap('api-stop');await page.keyboard.press('Escape');await click('cam-interact');await click('cam-under');await snap('low-view');
+    await snap('api-stop');
+    // Re-arm valid attraction and close its settings drawer; inspect hidden
+    // pending targeting. Escape is a separate action from stopping a beacon.
+    await page.locator('#laser-scope').selectOption('all');await click('laser-aim');await click('cam-interact');await snap('drawer-closed-armed');
+    await page.keyboard.press('Escape');await snap('escape');
+    await click('cam-under');await snap('low-view');
    }else{
     await click('lite-controls-toggle');await snap('controls');await click('lite-controls-toggle');
     const {width:w,height:h}=c.viewport;await page.mouse.move(w*.5,h*.76);await page.mouse.down();await page.mouse.move(w*.5,h*.32,{steps:12});await page.mouse.up();await snap('low-view');

@@ -1,7 +1,7 @@
-name: R154 three-audience exact R152 UI UX DX audit
+name: R154 compact Studio QA probe and targeting
 on:
   push:
-    branches: [rdte/r154-three-audience-qa]
+    branches: [rdte/r154-compact-studio-qa]
 permissions:
   contents: read
   actions: read
@@ -29,7 +29,7 @@ jobs:
       - name: Positive audit-only diff
         run: |
           set -euo pipefail
-          git diff --name-only ba689709ec62ca8caccb2e861c3754401d7f5bb5 HEAD | LC_ALL=C sort > /tmp/actual
+          git diff --name-only 55bc08333b2c5f43a401f875fc8efc69cfff3f1e HEAD | LC_ALL=C sort > /tmp/actual
           printf '%s\n' '.github/workflows/r154-three-audience-qa.yml' 'experiments/r154-three-audience-qa/browser.mjs' | LC_ALL=C sort > /tmp/expected
           cmp /tmp/actual /tmp/expected
           node --check experiments/r154-three-audience-qa/browser.mjs
@@ -59,7 +59,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: r154-qa-${{ matrix.lane }}
-          path: r154-qa-${{ matrix.lane }}/
+          name: r154-compact-qa-${{ matrix.lane }}
+          path: r154-compact-qa-${{ matrix.lane }}/
           if-no-files-found: error
           retention-days: 30
