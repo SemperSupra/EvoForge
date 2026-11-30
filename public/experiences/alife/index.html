@@ -189,10 +189,10 @@ body.mobile-panel-left #viewport-tool-stack,body.mobile-panel-right #viewport-to
 .hud-section>summary{font:600 13px/1.3 system-ui;padding:7px 8px;cursor:pointer;min-height:32px;list-style-position:inside;color:var(--text);background:rgba(128,145,160,.10);border-radius:6px}
 .hud-section>summary:focus-visible{outline:2px solid #9ce5ff;outline-offset:1px}
 .hud-content{padding:6px 8px 8px;min-width:0}.hud-content>.section-title:first-child{margin-top:0;border-top:0;padding-top:0}
-.collapse-sections{min-height:30px;width:100%;margin:5px 0;font:12px system-ui}
+.collapse-sections{min-height:32px;width:auto;margin:0 0 0 auto;flex:0 0 auto;font:11px system-ui;padding:4px 6px}#hud-left h1,#hud-right h2{gap:6px;min-height:34px;align-items:center;flex-wrap:wrap;font-size:15px}
 .color-mode-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-bottom:5px}
 .color-mode-controls button{font-size:12px;min-height:32px;min-width:0}
-#color-mode-status,#trend-label{font:11px/1.35 system-ui;color:var(--muted);margin:4px 0}
+#color-mode-status,#trend-label{font:11px/1.35 system-ui;color:var(--muted);margin:4px 0}#hud-left #graphics-status{font:12px/1.4 system-ui}
 .guild-bar{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.guild-pill{padding:5px 3px;text-align:left;border-left:3px solid var(--guild-ink)}
 .guild-pill>div{color:var(--text)!important;white-space:normal;font-size:11px}
 .guild-swatch{display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--guild-ink);margin-right:4px;outline:1px solid #64748b}
@@ -284,19 +284,10 @@ body[data-color-mode="guild"] .faction-card .dot{background:var(--muted)!importa
   </div>
   <div id="hud-left" role="region" aria-label="Life panel">
     <h1>
-      <span>ALIFE ARENA v7 — MULTIPHASE</span>
+      <span>Life</span>
       <span id="backend-badge" class="badge">INIT</span>
-    </h1>
-    <button id="life-collapse-all" class="collapse-sections" type="button">Collapse sections</button><p id="graphics-status" style="font-size:12px;overflow-wrap:anywhere" role="status"></p>
-    <div style="display:flex; justify-content:space-between; color: var(--muted); font-size: 9px;">
-      <span id="perf-line">Booting WebGPU...</span>
-      <span id="env-telemetry" style="color:#38bdf8;">T_amb: 22°C | g: 1.00G</span>
-    </div>
-
-<details class="hud-section" id="life-guilds" open><summary>Trophic guilds & energy</summary><div class="hud-content">    <div class="section-title">
-      <span>Guilds, Bonds & Autotomy</span>
-      <span id="tick-label">Waiting for first measurement</span>
-    </div>
+      <button id="life-collapse-all" class="collapse-sections" type="button" aria-label="Collapse all Life sections">Collapse</button>
+    </h1><details class="hud-section" id="life-guilds" open><summary>Trophic guilds & energy</summary><div class="hud-content">
     <div id="color-mode-controls" class="color-mode-controls" role="group" aria-label="Creature color encoding"><button id="mode-species" aria-pressed="false">Species</button><button id="mode-accents" class="active" aria-pressed="true">Accents</button><button id="mode-guild" aria-pressed="false">Guilds</button><button id="mode-temp" aria-pressed="false">Environment</button></div><p id="color-mode-status" role="status">Guild accents · dietary tint + species morphology</p><div class="guild-bar" aria-label="Trophic guild legend and measured counts">
       <div class="guild-pill" data-guild="herbivore" style="--guild-ink:#3fb950"><div><span class="guild-swatch" aria-hidden="true"></span>Herbivore</div><b id="g-herb">--</b></div>
       <div class="guild-pill" data-guild="carnivore" style="--guild-ink:#ff5533"><div><span class="guild-swatch" aria-hidden="true"></span>Carnivore</div><b id="g-carn">--</b></div>
@@ -304,7 +295,11 @@ body[data-color-mode="guild"] .faction-card .dot{background:var(--muted)!importa
       <div class="guild-pill" data-guild="omnivore" style="--guild-ink:#38bdf8"><div><span class="guild-swatch" aria-hidden="true"></span>Omnivore</div><b id="g-omni">--</b></div>
     </div>
 
-    <div id="trend-label">Guild population trend</div><canvas id="sparkline" width="320" height="44"></canvas>
+    </div></details>
+<details class="hud-section" id="life-trends"><summary>Trends & energy</summary><div class="hud-content">    <div class="section-title">
+      <span>Guilds, Bonds & Autotomy</span>
+      <span id="tick-label">Waiting for first measurement</span>
+    </div><div id="trend-label">Guild population trend</div><canvas id="sparkline" width="320" height="44"></canvas>
     <div class="energy-bar">
       <div id="bar-creatures" style="width:0%; background:#ff5533;"></div>
       <div id="bar-flora" style="width:0%; background:#2ea043;"></div>
@@ -317,7 +312,7 @@ body[data-color-mode="guild"] .faction-card .dot{background:var(--muted)!importa
     </div>
 
 </div></details>
-<details class="hud-section" id="life-populations" open><summary>Creature populations</summary><div class="hud-content">    <div class="section-title">Creature populations · select to highlight and tune</div>
+<details class="hud-section" id="life-populations"><summary>Creature populations</summary><div class="hud-content">    <div class="section-title">Creature populations · select to highlight and tune</div>
     <div class="roster-grid">
       <div class="faction-card" id="card-0" role="button" tabindex="0" aria-pressed="false" aria-label="Worms"><div class="faction-name"><span><span class="dot" style="background:var(--sp0)"></span>Worms</span><span id="gen-0">--</span></div><div class="faction-stat">Alive: <b id="cnt-0">--</b> | Amphibious</div><div id="guild-mix-0" class="guild-mix" aria-label="Sampled guild distribution">Awaiting sample</div></div>
       <div class="faction-card" id="card-1" role="button" tabindex="0" aria-pressed="false" aria-label="Urchins"><div class="faction-name"><span><span class="dot" style="background:var(--sp1)"></span>Urchins</span><span id="gen-1">--</span></div><div class="faction-stat">Alive: <b id="cnt-1">--</b> | Heavy Sinker</div><div id="guild-mix-1" class="guild-mix" aria-label="Sampled guild distribution">Awaiting sample</div></div>
@@ -353,10 +348,17 @@ body[data-color-mode="guild"] .faction-card .dot{background:var(--muted)!importa
       <label>Sound level <select id="audio-level" aria-label="Sound level"><option value="0.10">Quiet</option><option value="0.20" selected>Normal</option><option value="0.32">Higher</option></select></label>
       <div class="event-log" id="event-log">v7: 7 Parametric Arena Families + Land/Water/Air + Temp/Gravity + Autotomy.</div>
     </div>
-  </div></details></div>
+  </div></details><details class="hud-section" id="life-runtime"><summary>Runtime & graphics</summary><div class="hud-content"><p id="graphics-status" style="font-size:12px;overflow-wrap:anywhere" role="status"></p>
+    <div style="display:flex; justify-content:space-between; color: var(--muted); font-size: 9px;">
+      <span id="perf-line">Booting WebGPU...</span>
+      <span id="env-telemetry" style="color:#38bdf8;">T_amb: 22°C | g: 1.00G</span>
+    </div>
+
+</div></details>
+</div>
 
   <div id="hud-right" role="region" aria-label="World panel">
-    <h2><span>7 PARAMETRIC ARENA FAMILIES</span><span id="seed-label" style="font-size:9px; color:#f0b429;">SEED #1337</span></h2><button id="world-collapse-all" class="collapse-sections" type="button">Collapse sections</button>
+    <h2><span>World</span><span id="seed-label" style="font-size:9px; color:#f0b429;">SEED #1337</span><button id="world-collapse-all" class="collapse-sections" type="button" aria-label="Collapse all World sections">Collapse</button></h2>
 <details class="hud-section" id="world-families" open><summary>Arena families</summary><div class="hud-content">    <div class="btn-row">
       <button id="fam-0" class="active" aria-pressed="true">1.Pillars</button>
       <button id="fam-1" aria-pressed="false">2.Atolls</button>
@@ -3496,7 +3498,7 @@ function setColorMode(value){
  drawSparkline();
  return colorPresentation();
 }
-const hudSectionIds=['life-guilds','life-populations','life-inspection','life-morphology','life-director','world-families','world-interventions','world-climate','world-terrain','world-ecology','world-performance','world-session'];
+const hudSectionIds=['life-guilds','life-trends','life-runtime','life-populations','life-inspection','life-morphology','life-director','world-families','world-interventions','world-climate','world-terrain','world-ecology','world-performance','world-session'];
 function panelPresentation(){return {schema:'evoforge.panels.v1',visible:state.panel,sections:Object.fromEntries(hudSectionIds.map(id=>[id,document.getElementById(id).open===true]))};}
 function setPanelSection(id,open){
  if(!hudSectionIds.includes(id)||typeof open!=='boolean')throw new RangeError('Unknown panel section or invalid open state');
@@ -3506,7 +3508,6 @@ for(const [value,id] of Object.entries({species:'mode-species',guild:'mode-guild
 for(const side of ['life','world'])document.getElementById(side+'-collapse-all').addEventListener('click',()=>{for(const id of hudSectionIds)if(id.startsWith(side+'-'))setPanelSection(id,false);});
 
 // ARENA_STARTUP_BOUNDARY
-if(innerWidth<1200||innerHeight<760)document.getElementById('life-populations').open=false;
 // Original, small SVG command symbols. No third-party font, network or icon library.
 // The same implementation is embedded in the standalone arena; contract test checks exact parity.
 const efPaths={

@@ -22,6 +22,6 @@ for(const [k,p] of Object.entries(guildPalette)){
 }
 for(const rule of ['d.x>0.85 && meat<0.35','meat>0.85 && d.x<0.35','d.y>0.75'])assert.ok(shader.includes(rule)&&stats.includes(rule));
 assert.deepEqual(guildDistribution([{species:0,guild:'herbivore'},{species:0,guild:'carnivore'},{species:2,guild:null}])[0],{herbivore:1,carnivore:1,scavenger:0,omnivore:0,unknown:0});
-const ids=['life-guilds','life-populations','life-inspection','life-morphology','life-director','world-families','world-interventions','world-climate','world-terrain','world-ecology','world-performance','world-session'];
+const ids=['life-guilds','life-trends','life-runtime','life-populations','life-inspection','life-morphology','life-director','world-families','world-interventions','world-climate','world-terrain','world-ecology','world-performance','world-session'];
 for(const id of ids)assert.equal(h.split('id="'+id+'"').length,2);
 console.log('R158_CONTRACT '+JSON.stringify({classifications:65536+rules.length,paletteEntries:4,sections:ids.length,pass:true}));
