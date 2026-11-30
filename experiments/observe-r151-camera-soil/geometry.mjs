@@ -5,27 +5,29 @@ import {runInNewContext} from 'node:vm';
 const html=readFileSync('public/experiences/alife/index.html','utf8');
 const block=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert.ok(i>=0&&j>i,a);return html.slice(i,j);};
 const shell=block(' fn liteShellPoint(', ' @vertex fn vsFoundation(');
-assert.ok(shell.includes('sector%64u')&&shell.includes('f32(band)/16.0')&&shell.includes('cell/64u+q/2u'));
+assert.ok(shell.includes('sector%sectors')&&shell.includes('f32(band)/f32(bands)')&&shell.includes('cell/sectors+q/2u')&&shell.includes('select(128u,64u')&&shell.includes('select(32u,16u'));
 assert.ok(html.includes('liteShellXZ(reverseShellTriangle(i))'));
 assert.ok(html.includes('select(reverseShellTriangle(i),i,ring==1u)'));
-assert.ok(html.includes('liteShellPoint(j/6u+q%2u,select(16u,0u,ring==1u))'));
+assert.ok(html.includes('liteShellPoint(j/6u+q%2u,select(bands,0u,ring==1u))'));
 assert.ok(html.includes('terrainHeight(xz)-.16')&&html.includes('terrainHeight(xz)-select(.16,0.0,q>=2u)'));
-assert.ok(html.includes('xz=liteShellXZ(vIdx)'));
-assert.ok(html.includes('under:()=>{state.camPitch=cameraPitchFloor();}')&&html.includes('Low surface view; no underside orbit'));
+assert.ok(html.includes('let xz:vec2<f32> = liteShellXZ(vIdx);'));
+assert.ok(html.includes('state.guardianPeek=true;state.camCenterX=0;state.camCenterZ=0;state.camYaw=0;state.camPitch=.14')&&html.includes('Guardian edge view; never below the horizon'));
 const corner=[0,1,2,2,1,3],rev=i=>i-i%3+(i%3===0?0:3-i%3);
-const vertex=(i,face,ring)=>{const q=corner[i%6],cell=Math.floor(i/6),band=Math.floor(cell/64)+Math.floor(q/2),sector=(cell%64+q%2)%64;return key(sector,band,face,ring)};
+let sectors=64,bands=16;
+const vertex=(i,face,ring)=>{const q=corner[i%6],cell=Math.floor(i/6),band=Math.floor(cell/sectors)+Math.floor(q/2),sector=(cell%sectors+q%2)%sectors;return key(sector,band,face,ring)};
 const key=(sector,band,face,ring)=>[!ring&&band===0?0:sector,band,face].join(':');
 let triangles=0;
-for(const ring of [false,true]){
+for(const quality of [[64,16],[128,32]])for(const ring of [false,true]){
+ [sectors,bands]=quality;
  const faces=[],push=tri=>{if(new Set(tri).size===3)faces.push(tri);};
- for(let i=0;i<64*16*6;i+=3){
+ for(let i=0;i<sectors*bands*6;i+=3){
   push([i,i+1,i+2].map(j=>vertex(j,'top',ring)));
   push([i,i+1,i+2].map(j=>vertex(rev(j),'bottom',ring)));
  }
  for(const inner of ring?[false,true]:[false]){
-  const band=inner?0:16;
-  for(let i=0;i<64*6;i+=3){
-   push([i,i+1,i+2].map(j=>{if(!inner)j=rev(j);const q=corner[j%6],sector=(Math.floor(j/6)+q%2)%64;return key(sector,band,q>=2?'top':'bottom',ring);}));
+  const band=inner?0:bands;
+  for(let i=0;i<sectors*6;i+=3){
+   push([i,i+1,i+2].map(j=>{if(!inner)j=rev(j);const q=corner[j%6],sector=(Math.floor(j/6)+q%2)%sectors;return key(sector,band,q>=2?'top':'bottom',ring);}));
   }
  }
  const edges=new Map();
@@ -37,7 +39,7 @@ for(const ring of [false,true]){
  triangles+=faces.length;
 }
 const src=block('function foundationBaseY()','let lastSurfaceView');
-const state={deviceProfile:'observe-lite',arenaRadius:9.5,bowlSlope:.3,arenaFamily:0,camCenterX:0,camCenterZ:0,camPitch:0,camYaw:0,camDist:3.5};
+const state={guardianPeek:false,deviceProfile:'observe-lite',arenaRadius:9.5,bowlSlope:.3,arenaFamily:0,camCenterX:0,camCenterZ:0,camPitch:0,camYaw:0,camDist:3.5};
 const strikeWorld={craters:[{rim:.24},{rim:.24}]};
 const terrain=runInNewContext(block('function baseSurface(','function surface(')+';baseSurface',{state});
 let aspect=390/844;
@@ -65,4 +67,5 @@ for(const profile of ['observe-lite','studio'])for(const family of [0,1,2,3,4,5,
   }
  }
 }
+for(const family of [0,1,2,3,4,5,6])for(const view of [390/844,730/245,1440/900]){aspect=view;Object.assign(state,{arenaFamily:family,guardianPeek:true,camCenterX:0,camCenterZ:0,camYaw:0,camDist:9.5*2.9,camPitch:.14});assert.equal(camera.cameraPitchFloor(),.14);const [x,y,z]=camera.cameraEye();assert.ok(Math.hypot(x,z)>9.7&&y>=camera.cameraTerrainCeiling()+.25-1e-9);samples++;}
 console.log(JSON.stringify({shellOrientedClosedTriangles:triangles,terrainSamples,cameraSamples:samples,scope:'source-bound topology and numerical state; not GPU or physical-device evidence'}));

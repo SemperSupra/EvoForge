@@ -1,0 +1,112 @@
+name: R155 experience remediation and three-audience visual regression
+on:
+  push:
+    branches: [rdte/r155-experience-remediation]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r155-experience-remediation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Positive source allowlist and exact geometry regression
+        run: |
+          set -euo pipefail
+          git diff --name-only ba689709ec62ca8caccb2e861c3754401d7f5bb5 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r155-experience-remediation.yml' 'experiments/arena-webgl-render-r117/renderer.js' 'experiments/ecosystem-meta-r124/generate-organisms.mjs' 'experiments/observe-r151-camera-soil/finalize.mjs' 'experiments/observe-r151-camera-soil/geometry.mjs' 'experiments/r155-experience-remediation/browser.mjs' 'public/experiences/alife/index.html' 'src/ui/chrome.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: node experiments/observe-r151-camera-soil/geometry.mjs
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - name: Exact dual-backend build and unchanged numerical WASM
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends emscripten=3.1.6~dfsg-7 libglm-dev=0.9.9.8+ds-7
+          mkdir -p "$RUNNER_TEMP/arena-wasm-include"
+          cp -a /usr/include/glm "$RUNNER_TEMP/arena-wasm-include/glm"
+          export ARENA_GLM_INCLUDE="$RUNNER_TEMP/arena-wasm-include"
+          npm run build:dual
+          node experiments/ecosystem-meta-r124/generate-organisms.mjs
+          node experiments/scene-picker-r125/project.mjs
+          node experiments/mobile-observe-r130/project.mjs
+          node experiments/mobile-daylight-r132/project.mjs
+          node experiments/mobile-localization-r135/project.mjs
+          node experiments/guardian-biomes-r140/finalize.mjs
+          node experiments/observe-r151-camera-soil/finalize.mjs
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  dist/experiences/alife/compiled.wasm' | sha256sum -c -
+          test "$(find dist -type f | wc -l)" -eq 32
+          node --check dist/experiences/alife/webgpu-backend.js
+          node --check dist/experiences/alife/arena-cpu-backend.js
+          node --check dist/experiences/alife/webgl-renderer.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: r155-isolated-site
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+  container:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r155-experience-remediation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: bash scripts/container-npm.sh ci --ignore-scripts
+      - run: bash scripts/container-npm.sh test
+      - run: bash scripts/container-npm.sh run build
+      - run: bash scripts/container-golden.sh test
+  browser:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            lane: chromium
+            browser: chromium
+          - os: ubuntu-24.04
+            lane: webkit
+            browser: webkit
+          - os: macos-15
+            lane: metal
+            browser: chromium
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r155-isolated-site
+          path: dist/
+          digest-mismatch: error
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - run: node experiments/r155-experience-remediation/browser.mjs ${{ matrix.lane }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r155-qa-${{ matrix.lane }}
+          path: r155-qa-${{ matrix.lane }}/
+          if-no-files-found: error
+          retention-days: 30
