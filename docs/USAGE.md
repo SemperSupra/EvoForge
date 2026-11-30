@@ -11,12 +11,37 @@ Start at the launcher. Select a Mosaic experience or the experimental ALife aren
 
 ## Artificial life
 
-Observe mode displays the simulation without interventions. Play mode allows validated changes. Pause before major adjustments and use reset to restart a seeded simulation. The arena requires functional WebGPU, not merely a browser that exposes its API. A failure should provide a route back to the launcher. State is session-local; there is no promise of persistent simulation saves or exact cross-device trajectories.
+Observe mode displays the simulation without interventions. Play mode allows validated changes. Pause before major adjustments and use reset to restart a seeded simulation. The Arena requires a qualified WebGPU adapter or the CPU/WASM–WebGL2 compatibility renderer. The actual backend and support diagnostics are shown by the application. A failure should provide a route back to the launcher. State is session-local; there is no promise of persistent simulation saves or exact cross-device trajectories.
 
-The mobile start screen is a keyboard-accessible modal decision: start the reduced-load session or return to the launcher. It does not start WebGPU automatically after a reload. If WebGPU is unavailable, the return route remains available.
+The mobile start screen is a keyboard-accessible modal decision: start the reduced-load session or return to the launcher. It does not start WebGPU automatically after a reload. If neither backend is usable, the return route remains available. Compact Observe admits read-only observation even if Play was requested; the start screen reports that downgrade.
 
-Population, generation, guild and energy readings display `--` until the first actual GPU measurement. The API reports `telemetry.sampled: false` and null readings until then; configured founder counts remain available separately in `knobs.state.popCounts`. After sampling, `telemetry.sampled` is true and `telemetry.tick` identifies the measured tick. Reset invalidates the old readings. A stopped simulation may retain its last measured readings for diagnosis; check `phase` and `error` before treating them as current.
+Population, generation, guild and energy readings display `--` until the first actual backend measurement. The API reports `telemetry.sampled: false` and null readings until then; configured founder counts remain available separately in `knobs.state.popCounts`. After sampling, `telemetry.sampled` is true and `telemetry.tick` identifies the measured tick. Reset invalidates the old readings. A stopped simulation may retain its last measured readings for diagnosis; check `phase` and `error` before treating them as current.
 
 ## Compatibility
 
 Desktop Chromium is the initial qualification target. Other browser and device support depends on recorded native tests. A simulated mobile viewport does not establish physical mobile performance, memory or thermal behavior. Do not interpret experimental behavior as physical or biological validation.
+
+## R155 evaluation controls and machine contract
+
+This branch is an unqualified research candidate, not a published stable release. Camera navigation never changes the physical world. Guardian selects a bounded centered edge view, Home resets the view. Both tier renderers submit the sediment/rim and Guardian; visual acceptance is still required.
+
+Studio Play provides an icon rail: navigate, place attraction beacon, spawn anchor, lightning, meteor, stop beacon, world settings. Aim collapses settings; click valid terrain, or press Escape to cancel targeting. Attraction is separate from thermal exposure. A successful beacon placement must report an active nonthermal beacon, not merely a coordinate update; Stop clears it. An invalid target remains uncommitted. Advanced configuration still resides in the settings drawer. Compact Observe has no Play actions, physical tilt, or sloshing in this candidate.
+
+Browser automation and agents can discover the admitted mode/profile, action availability and revision from `window.__ARENA_RPC__.getActionCapabilities()`; inspect the selected tool, last receipt, effective laser and peek state via `getActionState()`. The new narrow dispatcher shares the validated beacon operations with the UI. Existing validated `setWorldControls` and intervention methods remain available under their previous contracts.
+
+```js
+const arena = window.__ARENA_RPC__;
+const capabilities = arena.getActionCapabilities();
+if (capabilities.actions["beacon.place"].available) {
+  const result = arena.dispatchWorldAction({
+    action: "beacon.place", expectedRevision: capabilities.revision,
+    scope: "all", x: 3, z: 0, strength: .55
+  });
+  if (!result.ok) console.warn(result.code, result.message);
+  else console.log(result.revision, result.effective);
+}
+```
+
+The narrow dispatcher requires the current revision for beacon placement and stop. Valid scopes are all, species (integer species index), or individual (living slot and birthTick). Position uses world-local X/Z units; footprints must clear the playable boundary. Positive strength is bounded by 1, thermal power is always zero in this dispatcher. Rejections include INVALID_COMMAND, UNSUPPORTED_ACTION, MODE_DENIED, NOT_READY, STALE_REVISION, INVALID_TARGET, REJECTED and NO_EFFECT. Camera commands camera.guardian and camera.home report VIEW_REQUESTED, not completion of a rendered frame. For actual submission, check the next getState().visual.submittedCamera revision. The schema does not yet provide event-level idempotency keys, complete typed intervention dispatch, or visible pixel evidence. Do not equate capability with actual human-visible result.
+
+The exact qualification workflow builds the dual backend through the reviewed projection chain and tests it in real cloud browsers. Never claim physical iOS/Android, native VoiceOver, human translation, calibration, cross-platform bit-exact simulation, or live slosh from these tests.
