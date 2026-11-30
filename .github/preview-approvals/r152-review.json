@@ -1,0 +1,20 @@
+{
+  "action": "publish-online-evaluation-preview",
+  "scope": "preview/r152/",
+  "production_source": "02d587a0d684fb59af5d097ca6b81dfd5c87bf0a",
+  "previous_run": 46267996045,
+  "previous_artifact": 15311794897,
+  "previous_digest": "sha256:c7eae92d5245bff4b3862abc5874e08a9d09364b47c4f38d16c1b53fef758fed",
+  "previous_manifest": "258d8ae3ab189bf64f8492846c96e70373952d9e112e4bbeaf8abb7c4f4883fc",
+  "source": "ba689709ec62ca8caccb2e861c3754401d7f5bb5",
+  "qualified_run": 46383310919,
+  "site_artifact": 15360380066,
+  "site_digest": "sha256:6dcb3f7ec0191ee4b558643ae24eeb94f1b354d1b7c4f10407feb917d4e3e41b",
+  "manifest": "782f1751bed90f8ad6ef70f1c1a9381296709b4661708faaa3fee1be7915f24b",
+  "locale_source": "b7ded3d3805e45f59eaad45ca296c26b084d5c3e",
+  "locale_run": 46384545258,
+  "performance_source": "6dd11280e1bbc463d067f095f6c7b106019417d7",
+  "performance_run": 46389186397,
+  "metal_artifact": 15362552033,
+  "metal_digest": "sha256:03147c5204efc19d23b9c6de6fc870756feb7a51e7bacc2072adad85aac57e93"
+}
