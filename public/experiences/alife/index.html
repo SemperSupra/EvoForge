@@ -165,7 +165,7 @@
 #viewport-tool-stack #world-tool-dock{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:auto;max-height:min(48dvh,390px);overflow:hidden;padding:5px;background:var(--panel)}
 #direct-rail{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap}
 #direct-rail button{box-sizing:border-box;min-width:44px;min-height:44px;width:44px;height:44px;padding:8px;display:grid;place-items:center;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:7px}
-#direct-rail button svg{width:22px;height:22px;display:block}#direct-rail button[aria-pressed=true]{outline:2px solid #c4a653;outline-offset:-2px;background:#34485a;color:#fff}
+#beacon-overlay{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9}#direct-rail button svg{width:22px;height:22px;display:block}#direct-rail button[aria-pressed=true]{outline:2px solid #c4a653;outline-offset:-2px;background:#34485a;color:#fff}
 #direct-rail button:focus-visible{outline:3px solid #e6be5d;outline-offset:1px}
 #direct-rail button:disabled{opacity:.45}#tool-status{display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;font:13px/1.3 system-ui;text-align:center}
 #viewport-tool-stack #strike-panel{overflow:auto;max-height:min(36dvh,310px);width:100%;box-sizing:border-box;margin:0;padding:8px}
@@ -177,6 +177,7 @@
 <body>
   <canvas id="canvas" tabindex="0" aria-label="Artificial life simulation arena" aria-describedby="navigation-help"></canvas>
   <canvas id="strike-overlay" aria-hidden="true"></canvas>
+  <svg id="beacon-overlay" aria-hidden="true" style="display:none" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><g id="beacon-stem" fill="none" stroke-linecap="round"><path id="beacon-shadow" stroke="#0a1119" stroke-width="5"/><path id="beacon-ray" stroke="#f5ee72" stroke-width="2.5"/></g><g id="beacon-marker"><circle r="13" fill="#0a1119" fill-opacity=".36" stroke="#0a1119" stroke-width="5"/><circle r="12" fill="none" stroke="#f5ee72" stroke-width="2.5"/><path d="M-17 0h9M8 0h9M0 -17v9M0 8v9" stroke="#f5ee72" stroke-width="2.5"/><circle r="3" fill="#f5ee72"/><text id="beacon-label" y="-20" text-anchor="middle" font-family="system-ui" font-size="13" font-weight="700" fill="#f5ee72" stroke="#0a1119" stroke-width="3" paint-order="stroke">BEACON</text></g></svg>
   <nav id="experience-toolbar" aria-label="EvoForge experience controls">
     <a href="../../">All experiences</a>
     <span id="experience-mode"></span>
@@ -210,13 +211,13 @@
         <label><input type="checkbox" id="strike-mineral" checked> Mineral-bearing impact</label>
         <div class="btn-row"><label for="strike-x">X <input aria-label="Target X" id="strike-x" type="number" value="3" step=".1"></label><label for="strike-z">Z <input aria-label="Target Z" id="strike-z" type="number" value="0" step=".1"></label><button id="strike-place">Apply coordinates</button></div>
         <div id="strike-status" role="status">Select Meteor or Lightning, then tap terrain. Drag to navigate.</div>
-<details id="world-control-panel"><summary>Spawn points, laser and daylight</summary>
-<div class="section-title">Species spawn anchors</div><p>Enabled anchors place founders on reset and future offspring nearby. Disabled anchors return to natural placement; existing creatures are not moved.</p>
+<details id="world-control-panel"><summary>Advanced world controls</summary>
+<details id="spawn-settings"><summary>Species spawn anchors</summary><p>Enabled anchors place founders on reset and future offspring nearby. Disabled anchors return to natural placement; existing creatures are not moved.</p>
 <label>Species <select id="spawn-species"><option value="0">Swarm Worms</option><option value="1">Bramble Urchins</option><option value="2">Wall Centipedes</option><option value="3">Slime Amoebas</option><option value="4">Mimic Anglers</option><option value="5">Lantern-Jellies</option></select></label>
 <label><input id="spawn-enabled" type="checkbox"> Enabled</label>
 <div class="btn-row"><label>X <input id="spawn-x" type="number" step=".1" value="3"></label><label>Z <input id="spawn-z" type="number" step=".1" value="0"></label><label>Spread <input id="spawn-spread" type="number" min=".1" max="1.5" step=".1" value=".35"></label></div>
 <div class="btn-row"><button id="spawn-apply">Apply spawn point</button><button id="spawn-aim" aria-pressed="false">Place spawn on terrain</button></div>
-<div class="section-title">Laser designator</div><p>Steer a selected population. Thermal exposure affects the whole footprint, regardless of steering scope. Thermal power requires explicit arming.</p>
+</details><details id="laser-settings"><summary>Beacon and thermal designator</summary><p>Steer a selected population. Thermal exposure affects the whole footprint, regardless of steering scope. Thermal power requires explicit arming.</p>
 <label>Target scope <select id="laser-scope"><option value="off">Off</option><option value="all">All creatures</option><option value="species">One species</option><option value="individual">One creature</option></select></label>
 <label>Species <select id="laser-species"><option value="0">Swarm Worms</option><option value="1">Bramble Urchins</option><option value="2">Wall Centipedes</option><option value="3">Slime Amoebas</option><option value="4">Mimic Anglers</option><option value="5">Lantern-Jellies</option></select></label>
 <label>Living individual <select id="laser-individual"><option value="">Choose a living creature</option></select></label>
@@ -225,13 +226,13 @@
 <label>Thermal power <input id="laser-power" type="range" min="0" max="1" step=".05" value="0"></label>
 <label><input type="checkbox" id="laser-armed"> Arm thermal exposure</label>
 <div class="btn-row"><button id="laser-apply">Apply designator</button><button id="laser-aim" aria-pressed="false">Aim on terrain</button><button id="laser-stop">Stop designator</button></div>
-<div class="section-title">Day and night</div>
+</details><details id="day-settings"><summary>Day and night</summary>
 <label><input type="checkbox" id="day-enabled"> Enable cycle</label><label><input type="checkbox" id="day-frozen"> Freeze clock</label>
 <label>Time of day <input id="day-phase" type="range" min="0" max="1" step=".01" value=".5"></label>
 <label>Day length (simulation ticks) <input id="day-period" type="number" min="120" max="216000" step="120" value="1800"></label>
 <label>Temperature amplitude (°C) <input id="day-amplitude" type="number" min="0" max="15" step=".5" value="4.5"></label>
 <button id="day-apply">Apply cycle settings</button><output id="day-clock">Legacy environment</output>
-<p id="world-control-status" role="status">Configure an intervention or clock.</p></details>
+</details><p id="world-control-status" role="status">Configure an intervention or clock.</p></details>
 <details id="environment-panel"><summary>Weather, volcano and world boundary</summary>
 <p>Normalized environmental research model. Events ramp in and out on the simulation clock, not a calibrated weather forecast.</p>
 <label><input id="edge-open" type="checkbox"> Open outer cliff (creatures can fall off)</label>
@@ -970,7 +971,19 @@ function paintInterventions(matrix,width,height){
  if(pending){strikeVisualFrame.pendingId=pending.id;strikeVisualFrame.phase=pending.phase;}
  const controls=worldControlModel.effective(worldControls,controlEnv());
  for(let i=0;i<6;i++){const a=controls.spawns[i];if(!a.active)continue;const colors=['#ff9374','#f5dc70','#8fdf78','#65c5ff','#f8a85d','#65e8d3'];ring(a.x,a.z,a.spread,colors[i],2);textAt('Spawn '+SPECIES_NAMES[i],proj(a.x,surface(a.x,a.z)+.1,a.z),colors[i]);}
- const l=controls.laser;if(l.active&&l.scope!=='legacy'){const p=proj(l.x,surface(l.x,l.z)+.08,l.z);ring(l.x,l.z,.65,l.heating>0?'#ff7733':'#f4ff80',2);line([proj(l.x,surface(l.x,l.z)+4,l.z),p],l.heating>0?'#ff7733':'#f4ff80',2);dot(p,5,l.heating>0?'#fff0b0':'#f4ff80');textAt(l.heating>0?'THERMAL':'BEACON',p,l.heating>0?'#ff7733':'#f4ff80');}
+ const l=controls.laser,beacon=document.getElementById('beacon-overlay');
+ beacon.style.display='none';
+ if(l.active&&l.scope!=='legacy'){
+  const p=proj(l.x,surface(l.x,l.z)+.08,l.z),tip=proj(l.x,surface(l.x,l.z)+4,l.z);
+  if(p&&tip){
+   const sx=innerWidth/width,sy=innerHeight/height,x=p[0]*sx,y=p[1]*sy;
+   beacon.setAttribute('viewBox','0 0 '+innerWidth+' '+innerHeight);
+   const path='M'+(tip[0]*sx)+' '+(tip[1]*sy)+' L'+x+' '+y;
+   document.getElementById('beacon-shadow').setAttribute('d',path);const ray=document.getElementById('beacon-ray');ray.setAttribute('d',path);ray.setAttribute('stroke',l.heating>0?'#ff7733':'#f5ee72');
+   document.getElementById('beacon-marker').setAttribute('transform','translate('+x+' '+y+')');document.getElementById('beacon-label').textContent=l.heating>0?'THERMAL':'BEACON';
+   beacon.dataset.x=String(x);beacon.dataset.y=String(y);beacon.style.display='';
+  }
+ }
  if(strikeHover&&!pending&&mode==='play'&&state.worldTool)ring(strikeHover.x,strikeHover.z,state.worldTool==='spawn'?.45:state.worldTool==='laser'?.65:strikeProfiles[strikeTool].radius,'rgba(255,220,150,.55)',1);
  if(pending){
   const e=pending,h=surface(e.x,e.z),p=proj(e.x,h+.05,e.z),variant=Math.floor(strikeVisual(e.id)*4),az=strikeVisual(e.id,1)*Math.PI*2,dx=Math.cos(az),dz=Math.sin(az);
@@ -2331,11 +2344,11 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
    if(cam.targetPos.z>0.5){
      if(cam.multi.ambientTemp<8.0){return vec4<f32>(in.color*vec3<f32>(.80,.90,1.03)*cam.targetPos.y,1.0);}
      if(cam.multi.ambientTemp>34.0&&cam.multi.waterLevel<-.55){return vec4<f32>(in.color*vec3<f32>(1.16,1.02,.82)*cam.targetPos.y,1.0);}
-     return vec4<f32>(in.color*cam.targetPos.y,1.0);
+     return vec4<f32>(in.color*max(.38,cam.targetPos.y),1.0);
    }
    let strata=0.82+0.18*sin(in.worldPos.y*5.0+in.worldPos.x*.35+in.worldPos.z*.42);
    let grain=0.93+0.07*cos(in.worldPos.x*7.0)*sin(in.worldPos.z*5.0);
-   return vec4<f32>(in.color*strata*grain*cam.targetPos.y,1.0);
+   return vec4<f32>(in.color*strata*grain*max(.38,cam.targetPos.y),1.0);
  }
  // Eight original low-poly ellipsoids: shell, plastron, head, four feet and tail.
  @vertex fn vsWorldTurtle(@builtin(vertex_index) i:u32,@builtin(instance_index) part:u32)->VSOut{
@@ -2349,11 +2362,17 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
    let phi=(f32(cell%16u)+f32(q%2u))*6.2831853/16.0;
    let theta=(f32(cell/16u)+f32(q/2u))*3.14159265/8.0;
    let n=vec3<f32>(cos(phi)*sin(theta),cos(theta),sin(phi)*sin(theta));
-   let anchor:f32=terrainHeight(vec2<f32>(0.0))-.16;
-   let p=vec3<f32>(0.0,anchor,0.0)+(centers[part]+n*axes[part])*cam.arena.radius;
+   let anchorPoint:vec2<f32>=select(vec2<f32>(0.0),vec2<f32>(cam.arena.radius*.26,0.0),cam.multi.arenaFamily==6u);
+   let anchor:f32=terrainHeight(anchorPoint)-.16;
+   var p:vec3<f32>=vec3<f32>(0.0,anchor,0.0)+(centers[part]+n*axes[part])*cam.arena.radius;
+   // Broaden the dorsal contact surface; preserve a continuous lower shell.
+   if(part==0u&&n.y>0.0){
+     let ground:f32=select(terrainHeight(p.xz),terrainHeight(anchorPoint),cam.multi.arenaFamily==6u&&length(p.xz)<cam.arena.radius*.26)-.18;
+     p.y=min(ground,mix(p.y,ground,smoothstep(0.0,.65,n.y)));
+   }
    let normal=normalize(n/axes[part]);
-   let lighting=.38+.62*max(0.0,dot(normal,normalize(vec3<f32>(.4,-.8,.35))));
-   var color=vec3<f32>(.30,.47,.24);
+   let lighting=.60+.40*max(0.0,dot(normal,normalize(vec3<f32>(.65,.60,.45))));
+   var color=vec3<f32>(.30,.57,.22);
    if(part==0u){color=vec3<f32>(.45,.35,.17);}
    if(part==1u){color=vec3<f32>(.70,.55,.30);}
    return foundationVertex(p,vec2<f32>(phi,theta),color*lighting,part);
@@ -2369,10 +2388,16 @@ fn fsNode(in:VSOut)->@location(0) vec4<f32>{
      col=mix(col,vec3<f32>(.38,.29,.17),.26);
      if(cam.targetPos.z<.5){col*=.90+.10*cos(in.localUV.y*19.0+in.localUV.x*7.0);}
    }else if(in.part==1u){col=mix(col,vec3<f32>(.60,.48,.30),.20);}
-   else{col=mix(col,vec3<f32>(.19,.30,.18),.15);}
+   else{col=mix(col,vec3<f32>(.22,.37,.16),.12);}
+   if(in.part==2u){
+     let eyeA:f32=min(abs(in.localUV.x-.52),abs(in.localUV.x-5.7631853));
+     let eyeD:f32=length(vec2<f32>(eyeA/.17,(in.localUV.y-1.14)/.16));
+     col=mix(col,vec3<f32>(.82,.80,.49),1.0-smoothstep(.72,1.05,eyeD));
+     col=mix(col,vec3<f32>(.04,.045,.025),1.0-smoothstep(.24,.52,eyeD));
+   }
    if(cam.multi.ambientTemp<8.0){col*=vec3<f32>(.86,.96,1.06);}
    else if(cam.multi.ambientTemp>34.0&&cam.multi.waterLevel<-.55){col*=vec3<f32>(1.07,.98,.83);}
-   return vec4<f32>(col*cam.targetPos.y,1.0);
+   return vec4<f32>(col*max(.48,cam.targetPos.y),1.0);
  }
 
 @vertex
@@ -3249,12 +3274,12 @@ function cameraInsidePivot(){return Math.hypot(state.camCenterX,state.camCenterZ
 function cameraPitchFloor(){
  const gap=Math.max(0,Math.hypot(state.camCenterX,state.camCenterZ)-state.arenaRadius-.2);
  const t=clamp(gap/Math.max(.5,state.arenaRadius*.18),0,1);
- return state.guardianPeek?.14:.38-.13*t*t*(3-2*t);
+ return state.guardianPeek?.22:.38-.13*t*t*(3-2*t);
 }
 function cameraViewDistance(){
  if(!state.guardianPeek)return state.camDist;
- const lens=arenaViewLens(viewportAspect()),half=Math.min(1,lens.aspect)*lens.verticalHalfTan;
- return Math.max(state.camDist,state.arenaRadius*1.22*Math.sqrt(1+1/(half*half)));
+ const lens=arenaViewLens(viewportAspect()),half=lens.aspect*lens.verticalHalfTan;
+ return Math.max(state.camDist,state.arenaRadius*2.42,state.arenaRadius*1.22*Math.sqrt(1+1/(half*half)));
 }
 function cameraTargetY(){
  const base=state.guardianPeek?surface(0,0)-state.arenaRadius*.10:.4,distance=cameraViewDistance();
@@ -3317,7 +3342,7 @@ for(const [id,fn] of Object.entries({
   down:()=>{if(state.camMode==='pan')panView(0,36);else state.camPitch-=0.12;},
   in:()=>state.camDist*=0.82,out:()=>state.camDist/=0.82,
   top:()=>{state.guardianPeek=false;state.camPitch=1.50;},
-   under:()=>{disarmTool();state.guardianPeek=true;state.camCenterX=0;state.camCenterZ=0;state.camYaw=0;state.camPitch=.14;state.camDist=state.arenaRadius*2.9;},
+   under:()=>{disarmTool();state.guardianPeek=true;state.camCenterX=0;state.camCenterZ=0;state.camYaw=0;state.camPitch=.22;state.camDist=state.arenaRadius*2.42;},
   home:()=>{state.guardianPeek=false;state.camYaw=0.65;state.camPitch=0.72;state.camDist=homeCameraDistance(state.arenaRadius,viewportAspect(),arenaProfile.name==='smoke');state.camCenterX=0;state.camCenterZ=0;}
 }))document.getElementById('cam-'+id).onclick=()=>{fn();updateCamera();};
 const pointers=new Map();let moved=false,gesture=null;

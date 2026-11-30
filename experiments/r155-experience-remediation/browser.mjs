@@ -32,7 +32,7 @@ try{
    page=await ctx.newPage();page.setDefaultTimeout(15000);if(native&&c.touch)await configureNativeInput(ctx,page,true,'r155-qa');
    page.on('pageerror',e=>row.errors.push(e.message));
    const click=id=>page.locator('#'+id).click();
-   const shot=async label=>{await page.waitForTimeout(450);const data=await page.screenshot({path:out+'/'+c.id+'-'+label+'.png'});const state=await read(page);row.screens[label]={sha256:createHash('sha256').update(data).digest('hex'),state};return state;};
+   const shot=async label=>{await page.waitForFunction(()=>{const s=window.__ARENA_RPC__.getState(),v=s.visual,c=v.submittedCamera;return c&&Math.abs(c.pitch-s.knobs.state.camPitch)<1e-8&&c.eye.every((x,i)=>Math.abs(x-v.requestedEye[i])<1e-6);},null,{timeout:10000});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))));await page.waitForTimeout(250);const data=await page.screenshot({path:out+'/'+c.id+'-'+label+'.png'});const state=await read(page);row.screens[label]={sha256:createHash('sha256').update(data).digest('hex'),state};return state;};
    await page.goto(base+'experiences/alife/index.html?sceneLab=1&profile='+c.profile+'&mode='+c.mode+'&backend='+(native?'webgpu':'webgl2')+'&lang=en&seed=42');
    await page.locator('#mobile-start').waitFor({state:'visible'});
    if(c.profile==='studio'){await click('mobile-check-graphics');await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled,null,{timeout:30000});}
@@ -40,6 +40,7 @@ try{
    if(c.id==='landscape')assert.ok(await page.locator('#r155-mode-notice').isVisible(),'explicit mode downgrade missing');
    await click('mobile-start-button');
    await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||s?.tick>=30;},null,{timeout:120000});
+   if(c.profile==='studio'){await page.evaluate(()=>window.__ARENA_RPC__.setWorldControls({cycle:{enabled:true,frozen:true,phase:.5}}));await click('btn-pause');}else await click('lite-pause');
    const s=await shot('home');assert.equal(s.phase,'running');assert.ok(s.draws.guardian>0&&s.draws.rim>0,'missing Guardian or rim draw');assert.equal(s.profile.renderDetail.soilThickness,.16);assert.equal(s.profile.renderDetail.terrainTopology,c.profile==='studio'?'polar-128x32-closed-shell':'polar-64x16-closed-shell');
    if(c.profile==='studio'){
     const buttons=await page.locator('#direct-rail button').evaluateAll(es=>es.map(e=>{const b=e.getBoundingClientRect();return {id:e.id,label:e.getAttribute('aria-label')||e.textContent,w:b.width,h:b.height};}));
@@ -47,8 +48,8 @@ try{
     await click('direct-stop');await click('direct-beacon');let armed=await shot('armed');assert.equal(armed.action.selectedTool,'laser');assert.equal(await page.locator('#strike-panel').isVisible(),false);
     const ts=await targets(page);row.targets=ts;assert.ok(ts.length>0,'no unobstructed target');
     await page.mouse.move(ts[0].px,ts[0].py);await shot('hover');await page.mouse.click(ts[0].px,ts[0].py);
-    const placed=await shot('placed');assert.equal(placed.action.receipt?.code,'BEACON_ACTIVE');assert.ok(placed.action.laser.active&&placed.action.laser.scope==='all'&&placed.action.laser.heating===0);assert.ok(placed.status.includes('Beacon active'));
-    await click('direct-stop');const stopped=await shot('stopped');assert.equal(stopped.action.laser.active,false);assert.equal(stopped.action.receipt.code,'BEACON_STOPPED');
+    const placed=await shot('placed');assert.equal(placed.action.receipt?.code,'BEACON_ACTIVE');assert.ok(placed.action.laser.active&&placed.action.laser.scope==='all'&&placed.action.laser.heating===0);assert.ok(placed.status.includes('Beacon active'));assert.ok(await page.locator('#beacon-overlay').isVisible(),'visible SVG beacon required');
+    await click('direct-stop');const stopped=await shot('stopped');assert.equal(stopped.action.laser.active,false);assert.equal(stopped.action.receipt.code,'BEACON_STOPPED');assert.ok(!(await page.locator('#beacon-overlay').isVisible()));
     await click('direct-beacon');const re=await targets(page);assert.ok(re.length);await page.mouse.click(re[0].px,re[0].py);assert.equal((await shot('rearmed')).action.receipt.code,'BEACON_ACTIVE');
     await click('direct-beacon');await click('cam-interact');const settings=await shot('settings');assert.equal(settings.action.selectedTool,null);await click('cam-interact');
     row.rpc=await page.evaluate(()=>{const a=window.__ARENA_RPC__,r=a.getActionCapabilities().revision;const invalid=a.dispatchWorldAction({action:'beacon.place',expectedRevision:r,scope:'off',x:3,z:0,strength:.5});const valid=a.dispatchWorldAction({action:'beacon.place',expectedRevision:r,scope:'all',x:3,z:0,strength:.7});const stale=a.dispatchWorldAction({action:'beacon.stop',expectedRevision:r});const stop=a.dispatchWorldAction({action:'beacon.stop',expectedRevision:valid.revision});return {invalid,valid,stale,stop};});
@@ -59,7 +60,8 @@ try{
     const denied=await page.evaluate(()=>window.__ARENA_RPC__.dispatchWorldAction({action:'beacon.place',expectedRevision:0,scope:'all',x:3,z:0,strength:.5}));assert.equal(denied.code,'MODE_DENIED');row.denied=denied;
     await click('lite-controls-toggle');await click('lite-guardian');
    }
-   const peek=await shot('guardian');assert.ok(peek.peek&&peek.pitch>=.14&&peek.pitch<.3&&peek.draws.guardian>0);assert.ok(peek.view.eye.every(Number.isFinite));
+   const peek=await shot('guardian');assert.ok(peek.peek&&peek.pitch>=.22&&peek.pitch<.3&&peek.draws.guardian>0);assert.ok(peek.view.eye.every(Number.isFinite));
+   if(c.profile==='studio'){await page.evaluate(()=>window.__ARENA_RPC__.setWorldControls({cycle:{enabled:true,frozen:true,phase:0}}));await shot('guardian-night');}
    assert.deepEqual(row.errors,[]);row.status='PASS';
   }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:out+'/'+c.id+'-failure.png'}).catch(()=>{});}
   finally{rows.push(row);await writeFile(out+'/receipt.json',JSON.stringify({lane,rows,scope:'real browser regression, not physical device or human translation acceptance'},null,2));await ctx.close();}

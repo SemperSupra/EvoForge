@@ -11,7 +11,7 @@ assert.ok(html.includes('select(reverseShellTriangle(i),i,ring==1u)'));
 assert.ok(html.includes('liteShellPoint(j/6u+q%2u,select(bands,0u,ring==1u))'));
 assert.ok(html.includes('terrainHeight(xz)-.16')&&html.includes('terrainHeight(xz)-select(.16,0.0,q>=2u)'));
 assert.ok(html.includes('let xz:vec2<f32> = liteShellXZ(vIdx);'));
-assert.ok(html.includes('state.guardianPeek=true;state.camCenterX=0;state.camCenterZ=0;state.camYaw=0;state.camPitch=.14')&&html.includes('Guardian edge view; never below the horizon'));
+assert.ok(html.includes('state.guardianPeek=true;state.camCenterX=0;state.camCenterZ=0;state.camYaw=0;state.camPitch=.22')&&html.includes('Guardian edge view; never below the horizon'));
 const corner=[0,1,2,2,1,3],rev=i=>i-i%3+(i%3===0?0:3-i%3);
 let sectors=64,bands=16;
 const vertex=(i,face,ring)=>{const q=corner[i%6],cell=Math.floor(i/6),band=Math.floor(cell/sectors)+Math.floor(q/2),sector=(cell%sectors+q%2)%sectors;return key(sector,band,face,ring)};
@@ -67,5 +67,5 @@ for(const profile of ['observe-lite','studio'])for(const family of [0,1,2,3,4,5,
   }
  }
 }
-for(const family of [0,1,2,3,4,5,6])for(const view of [390/844,730/245,1440/900]){aspect=view;Object.assign(state,{arenaFamily:family,guardianPeek:true,camCenterX:0,camCenterZ:0,camYaw:0,camDist:9.5*2.9,camPitch:.14});assert.equal(camera.cameraPitchFloor(),.14);const [x,y,z]=camera.cameraEye();assert.ok(Math.hypot(x,z)>9.7&&y>=camera.cameraTerrainCeiling()+.25-1e-9);samples++;}
+for(const family of [0,1,2,3,4,5,6])for(const view of [390/844,730/245,1440/900]){aspect=view;Object.assign(state,{arenaFamily:family,guardianPeek:true,camCenterX:0,camCenterZ:0,camYaw:0,camDist:9.5*2.42,camPitch:.22});assert.equal(camera.cameraPitchFloor(),.22);const [x,y,z]=camera.cameraEye();assert.ok(Math.hypot(x,z)>9.7&&y>=camera.cameraTerrainCeiling()+.25-1e-9);samples++;}
 console.log(JSON.stringify({shellOrientedClosedTriangles:triangles,terrainSamples,cameraSamples:samples,scope:'source-bound topology and numerical state; not GPU or physical-device evidence'}));
