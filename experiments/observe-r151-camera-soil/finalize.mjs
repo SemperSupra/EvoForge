@@ -5,8 +5,8 @@ import {createHash} from 'node:crypto';
 const site='dist/experiences/alife',path=site+'/index.html';
 let html=await readFile(path,'utf8');
 const replace=(a,b)=>{assert.equal(html.split(a).length,2,'R155 anchor '+a);html=html.replace(a,()=>b);};
-replace("version: '0.1.0-rdte.22'","version: '0.1.0-rdte.34'");
-replace("revision:'r140-climate-guardian-lod'","revision:'r175-combined-guardian'");
+replace("version: '0.1.0-rdte.22'","version: '0.1.0-rdte.35'");
+replace("revision:'r140-climate-guardian-lod'","revision:'r185-framing-candidate'");
 replace("terrainGrid:state.deviceProfile==='observe-lite'?32:64","terrainGrid:null,terrainTopology:state.deviceProfile==='observe-lite'?'polar-64x16-closed-shell':'polar-128x32-closed-shell',soilThickness:.16,topVertices:state.deviceProfile==='observe-lite'?6144:24576,closedShellAdditionalDrawCalls:3");
 // Add compact Guardian command after localization; preserve the existing top toolbar.
 replace('<label id="lite-side-label"','<button id="lite-guardian" type="button" aria-label="Guardian edge view" title="Guardian edge view">Guardian</button><label id="lite-side-label"');
@@ -20,13 +20,19 @@ const css='<style id="r165-landscape-dock">#lite-color-toggle{display:none}@medi
 const script="{const dock=document.getElementById('lite-docks'),b=document.createElement('button'),l=document.documentElement.lang,labels=l==='de'?['Farben','Kamera']:l==='th'?['สี','กล้อง']:['Colors','Camera'];b.id='lite-color-toggle';b.type='button';b.setAttribute('aria-controls','lite-color-controls');function showColor(on){dock.dataset.disclosure=on?'color':'camera';b.textContent=labels[on?1:0];b.setAttribute('aria-expanded',String(on));}showColor(false);dock.append(b);b.onclick=()=>showColor(dock.dataset.disclosure!=='color');document.getElementById('lite-controls-toggle').addEventListener('click',()=>showColor(false));matchMedia('(orientation:landscape)').addEventListener('change',()=>showColor(false));}";
 replace('</head>',css+'</head>');
 replace('</script>','\n'+script+'\n</script>');
+// R185 exact R184-qualified desktop framing; compact Observe unchanged.
+const desktopFramingCss='<style id="r185-desktop-side-dock">@media(min-width:1200px) and (min-height:600px) and (pointer:fine){body:not(.observe-lite) #viewport-tool-stack{left:auto;right:8px;transform:none;width:min(320px,24vw);max-height:50dvh}body:not(.observe-lite) #hud-right{bottom:calc(var(--tool-stack-height,158px) + 16px)}} </style>';
+replace('</head>',desktopFramingCss+'</head>');
+replace("if(state.deviceProfile==='observe-lite'&&innerHeight<=500&&viewportAspect()>1)state.camDist=Math.max(state.camDist,state.arenaRadius*4.4);","if(state.deviceProfile==='observe-lite'&&innerHeight<=500&&viewportAspect()>1)state.camDist=Math.max(state.camDist,state.arenaRadius*4.4);else if(state.deviceProfile!=='observe-lite'&&innerWidth>=1200&&innerHeight>=600)state.camDist=Math.max(state.camDist,state.arenaRadius*3.3);");
+replace('const base=smoke?21:radius*2.4;','const desktopFit=!observeLite&&innerWidth>=1200&&innerHeight>=600&&matchMedia(\'(pointer: fine)\').matches;const base=desktopFit?radius*3.2:smoke?21:radius*2.4;');
+
 await writeFile(path,html);
 const swpath=site+'/sw.js',sw=await readFile(swpath,'utf8');
 assert.equal(sw.split("'0.1.0-rdte.22'").length,2);
-await writeFile(swpath,sw.replace("'0.1.0-rdte.22'","'0.1.0-rdte.34'"));
+await writeFile(swpath,sw.replace("'0.1.0-rdte.22'","'0.1.0-rdte.35'"));
 const mpath='dist/release.json',m=JSON.parse(await readFile(mpath,'utf8'));
 assert.equal(m.version,'0.2.0-rc.13');assert.equal(m.arenaVersion,'0.1.0-rdte.22');
-Object.assign(m,{version:'0.2.0-rc.25',arenaVersion:'0.1.0-rdte.34',channel:'research-only',qualification:'r175-combined-guardian-not-release',notes:'R158 guild color and panel remediation: closed opaque shell across both tiers, bounded centered Guardian edge view, icon rail and explicit beacon action receipts and mode admission. No physical tipping or slosh; research-only. R122 numerical WASM unchanged; physical and human acceptance pending.'});
+Object.assign(m,{version:'0.2.0-rc.26',arenaVersion:'0.1.0-rdte.35',channel:'research-only',qualification:'r185-framing-candidate-not-release',notes:'R158 guild color and panel remediation: closed opaque shell across both tiers, bounded centered Guardian edge view, icon rail and explicit beacon action receipts and mode admission. No physical tipping or slosh; research-only. R122 numerical WASM unchanged; physical and human acceptance pending.'});
 await writeFile(mpath,JSON.stringify(m,null,2)+'\n');
 assert.equal(createHash('sha256').update(await readFile(site+'/compiled.wasm')).digest('hex'),'6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4');
 console.log('R155 candidate metadata and numerical WASM identity verified');
