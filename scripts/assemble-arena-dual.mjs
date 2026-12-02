@@ -17,7 +17,12 @@ function cut(s,a,z,from=0){const start=s.indexOf(a,from),end=s.indexOf(z,start+a
 function replace(a,b){assert.equal(shell.split(a).length,2,'shell anchor '+a.slice(0,110));shell=shell.replace(a,()=>b);}
 const init=cut(raw,'async function init() {','\nconst canvasEl =');
 const sim=cut(init,'const simBuf = new ArrayBuffer(752);','device.queue.writeBuffer(simParamBuffer');
-const camera=cut(init,'const eye = cameraEye();','device.queue.writeBuffer(camParamBuffer');
+const cameraSource=cut(init,'    eye = cameraEye();','device.queue.writeBuffer(camParamBuffer');
+// WebGPU now scopes the camera pack to actual presentation attempts. The CPU
+// shared pack remains a standalone function, with local declarations and the
+// exact original parameter expressions. Do not copy scheduling into this ABI.
+const cameraAnchors=['eye = cameraEye();','lens=arenaViewLens(canvas.width/canvas.height);','viewProj = multiplyMat4('];
+let camera=cameraSource;for(const anchor of cameraAnchors){assert.equal(camera.split(anchor).length,2,'camera declaration '+anchor);camera=camera.replace(anchor,'const '+anchor);}
 const sample=cut(init,"const keys = ['worms', 'urchins'","statsReadBuffer.unmap();\n        readingStats = false;",init.indexOf('statsReadBuffer.mapAsync'));
 const dispatch=cut(init,'const cpass = encoder.beginComputePass();','cpass.end();');
 const names={clearPipe:'clearGrid',firePipe:'spreadFire',ecoPipe:'updateEcology',reproducePipe:'reproduce',snapshotPipe:'snapshotNodes',integratePipe:'integrateVerlet',claimPipe:'initCarrionClaims',clearHashPipe:'clearHash',buildHashPipe:'buildSpatialHash',relaxPipe:'relaxConstraints',finalizePipe:'finalizeCarrion',collectPipe:'collectStats'};
