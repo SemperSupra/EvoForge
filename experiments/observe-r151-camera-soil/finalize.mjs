@@ -5,8 +5,8 @@ import {createHash} from 'node:crypto';
 const site='dist/experiences/alife',path=site+'/index.html';
 let html=await readFile(path,'utf8');
 const replace=(a,b)=>{assert.equal(html.split(a).length,2,'R155 anchor '+a);html=html.replace(a,()=>b);};
-replace("version: '0.1.0-rdte.22'","version: '0.1.0-rdte.35'");
-replace("revision:'r140-climate-guardian-lod'","revision:'r185-framing-candidate'");
+replace("version: '0.1.0-rdte.22'","version: '0.1.0-rdte.37'");
+replace("revision:'r140-climate-guardian-lod'","revision:'r193-select-contrast'");
 replace("terrainGrid:state.deviceProfile==='observe-lite'?32:64","terrainGrid:null,terrainTopology:state.deviceProfile==='observe-lite'?'polar-64x16-closed-shell':'polar-128x32-closed-shell',soilThickness:.16,topVertices:state.deviceProfile==='observe-lite'?6144:24576,closedShellAdditionalDrawCalls:3");
 // Add compact Guardian command after localization; preserve the existing top toolbar.
 replace('<label id="lite-side-label"','<button id="lite-guardian" type="button" aria-label="Guardian edge view" title="Guardian edge view">Guardian</button><label id="lite-side-label"');
@@ -26,13 +26,15 @@ replace('</head>',desktopFramingCss+'</head>');
 replace("if(state.deviceProfile==='observe-lite'&&innerHeight<=500&&viewportAspect()>1)state.camDist=Math.max(state.camDist,state.arenaRadius*4.4);","if(state.deviceProfile==='observe-lite'&&innerHeight<=500&&viewportAspect()>1)state.camDist=Math.max(state.camDist,state.arenaRadius*4.4);else if(state.deviceProfile!=='observe-lite'&&innerWidth>=1200&&innerHeight>=600)state.camDist=Math.max(state.camDist,state.arenaRadius*3.3);");
 replace('const base=smoke?21:radius*2.4;','const desktopFit=!observeLite&&innerWidth>=1200&&innerHeight>=600&&matchMedia(\'(pointer: fine)\').matches;const base=desktopFit?radius*3.2:smoke?21:radius*2.4;');
 
+// Explicit select presentation avoids native WebKit light control chrome with inherited white text. Native select semantics remain intact.
+replace('</head>',"<style id=\"r193-select-contrast\">body.observe-lite #lite-docks select,body.observe-lite #mobile-start select{-webkit-appearance:none;appearance:none;color-scheme:dark;color:#f4f7fa;-webkit-text-fill-color:#f4f7fa;background-color:#253f50;background-image:linear-gradient(45deg,transparent 50%,#dce7ee 50%),linear-gradient(135deg,#dce7ee 50%,transparent 50%);background-position:calc(100% - 13px) 50%,calc(100% - 8px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;border:1px solid #87aabd;border-radius:6px;padding:5px 23px 5px 6px;min-height:44px;box-sizing:border-box;font-family:system-ui,sans-serif}body.observe-lite #lite-docks select:focus-visible,body.observe-lite #mobile-start select:focus-visible{outline:2px solid #f3cf83;outline-offset:2px}body.observe-lite select option{background:#253f50;color:#f4f7fa;-webkit-text-fill-color:#f4f7fa}</style>"+'</head>');
 await writeFile(path,html);
 const swpath=site+'/sw.js',sw=await readFile(swpath,'utf8');
 assert.equal(sw.split("'0.1.0-rdte.22'").length,2);
-await writeFile(swpath,sw.replace("'0.1.0-rdte.22'","'0.1.0-rdte.35'"));
+await writeFile(swpath,sw.replace("'0.1.0-rdte.22'","'0.1.0-rdte.37'"));
 const mpath='dist/release.json',m=JSON.parse(await readFile(mpath,'utf8'));
 assert.equal(m.version,'0.2.0-rc.13');assert.equal(m.arenaVersion,'0.1.0-rdte.22');
-Object.assign(m,{version:'0.2.0-rc.26',arenaVersion:'0.1.0-rdte.35',channel:'research-only',qualification:'r185-framing-candidate-not-release',notes:'R158 guild color and panel remediation: closed opaque shell across both tiers, bounded centered Guardian edge view, icon rail and explicit beacon action receipts and mode admission. No physical tipping or slosh; research-only. R122 numerical WASM unchanged; physical and human acceptance pending.'});
+Object.assign(m,{version:'0.2.0-rc.28',arenaVersion:'0.1.0-rdte.37',channel:'research-only',qualification:'r193-select-contrast-not-release',notes:'R158 guild color and panel remediation: closed opaque shell across both tiers, bounded centered Guardian edge view, icon rail and explicit beacon action receipts and mode admission. No physical tipping or slosh; research-only. R122 numerical WASM unchanged; physical and human acceptance pending.'});
 await writeFile(mpath,JSON.stringify(m,null,2)+'\n');
 assert.equal(createHash('sha256').update(await readFile(site+'/compiled.wasm')).digest('hex'),'6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4');
 console.log('R155 candidate metadata and numerical WASM identity verified');
