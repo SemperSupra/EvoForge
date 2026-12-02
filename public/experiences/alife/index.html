@@ -3128,7 +3128,7 @@ async function init() {
   document.getElementById('performance-mode').addEventListener('change',e=>{state.performanceMode=e.target.value;slowMs=0;if(state.performanceMode==='reduced')applyBudget(Math.min(24,arenaProfile.hz),Math.min(.75,arenaProfile.dpr));else applyBudget(arenaProfile.hz,arenaProfile.dpr);});
 
   let lastTime = performance.now(), smoothDt = 16.6, readingStats = false;
-  let cadenceHz = state.targetHz, nextStepAt = lastTime + 1000 / cadenceHz;
+  let cadenceHz = state.targetHz, nextStepAt = lastTime + 1000 / cadenceHz, lastPresentedTick=-1,lastPresentedAt=0,lastPresentedEpoch=-1,computeSubmissions=0;
 
   await closeScopes();
   gpuStage='runtime';gpuEntryPoint=null;graphics.activeBackend='webgpu';graphics.webgpu.arenaStatus='running';updateGraphics();
@@ -3142,7 +3142,7 @@ async function init() {
     if (document.hidden) { stopThermal();lastTime=now; nextStepAt=now+period; requestAnimationFrame(frame); return; }
     if (arenaProfile.name!=='smoke' && !paused && now<nextStepAt-1) { requestAnimationFrame(frame); return; }
     if (paused && !viewDirty) { lastTime=now; nextStepAt=now+period; requestAnimationFrame(frame); return; }
-    const stepping = !paused;
+    const stepping = !paused, forcePresent=viewDirty;
     viewDirty = false;
     if (stepping) {
     const rawDt = Math.max(1,now-lastTime);
@@ -3161,7 +3161,7 @@ async function init() {
       triggerSurprise(pool[Math.floor(seededRandom() * pool.length)]);
     }
 
-    document.getElementById('perf-line').textContent = `${eco.activeNodes.toLocaleString()} Nodes | ${Math.round(1000 / smoothDt)} FPS · ${state.deviceProfile} / ${state.targetHz} Hz`;
+    document.getElementById('perf-line').textContent = `${eco.activeNodes.toLocaleString()} Nodes | ${Math.round(1000 / smoothDt)} ticks/s · ${state.deviceProfile} / ${state.targetHz} Hz`;
     document.getElementById('env-telemetry').textContent = `T_amb: ${state.ambientTemp.toFixed(0)}°C | g: ${state.gravityScale.toFixed(2)}G`;
 
     const simBuf = new ArrayBuffer(752);
@@ -3186,9 +3186,12 @@ async function init() {
     device.queue.writeBuffer(simParamBuffer, 0, simBuf);
     } else { lastTime=now; nextStepAt=now+period; }
 
-    const eye = cameraEye();
-    const lens=arenaViewLens(canvas.width/canvas.height);
-    const viewProj = multiplyMat4(perspective(lens.fovy, lens.aspect, 0.1, 120.0), lookAt(eye, [state.camCenterX, cameraTargetY(), state.camCenterZ], [0, 1, 0]));
+    const present=state.deviceProfile==='observe-lite'||!stepping||forcePresent||viewDirty||lastPresentedEpoch!==resetEpoch||state.simTick-lastPresentedTick>=4||performance.now()-lastPresentedAt>=250;
+    let eye,lens,viewProj,guardianDrawn;
+    if(present){
+    eye = cameraEye();
+    lens=arenaViewLens(canvas.width/canvas.height);
+    viewProj = multiplyMat4(perspective(lens.fovy, lens.aspect, 0.1, 120.0), lookAt(eye, [state.camCenterX, cameraTargetY(), state.camCenterZ], [0, 1, 0]));
     const camBuf = new ArrayBuffer(432);const envNow=currentEnvironment();
     const cf32 = new Float32Array(camBuf), cu32 = new Uint32Array(camBuf);
     cf32.set(viewProj, 0);
@@ -3201,6 +3204,7 @@ async function init() {
     cf32[40] = Math.min(65,Math.max(-25,state.ambientTemp+envNow.temperature)); cf32[41] = state.gravityScale; cf32[42] = state.bendStiff; cu32[43] = state.arenaFamily;
     packCraters(cf32,44);
     device.queue.writeBuffer(camParamBuffer, 0, camBuf);
+    }
 
     const encoder = device.createCommandEncoder();
     if (stepping) {
@@ -3227,6 +3231,7 @@ async function init() {
     if (!readingStats && state.simTick % 15 === 0){encoder.copyBufferToBuffer(statsBuffer, 0, statsReadBuffer, 0, 184);encoder.copyBufferToBuffer(creatureBuffer,0,creatureReadBuffer,0,eco.totalCreatures*32);encoder.copyBufferToBuffer(nodeBuffer,0,nodeReadBuffer,0,eco.activeNodes*48);encoder.copyBufferToBuffer(genomeBuffer,0,creatureReadBuffer,genomeReadOffset,eco.totalCreatures*128);}
     }
 
+    if(present){
     const rpass = encoder.beginRenderPass({
       colorAttachments: [{ view: context.getCurrentTexture().createView(), clearValue: { r: 0.028, g: 0.035, b: 0.047, a: 1.0 }, loadOp: 'clear', storeOp: 'store' }],
       depthStencilAttachment: { view: depthTex.createView(), depthClearValue: 1.0, depthLoadOp: 'clear', depthStoreOp: 'store' }
@@ -3236,7 +3241,7 @@ async function init() {
     rpass.setBindGroup(0,renderBG);
     rpass.setPipeline(foundationPipe);rpass.draw(liteShell?64*16*6:128*32*6);
     rpass.setPipeline(rimPipe);rpass.draw(liteShell?64*6:128*6,state.arenaFamily===6?2:1);
-    const guardianDrawn=state.camPitch<=.50; if(guardianDrawn){rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);}
+    guardianDrawn=state.camPitch<=.50; if(guardianDrawn){rpass.setPipeline(turtlePipe);rpass.draw(16*8*6,8);}
     if(state.camPitch>=0 && renderBundle) rpass.executeBundles([renderBundle]);
     else if(state.camPitch>=0) {
       rpass.setBindGroup(0, renderBG);
@@ -3245,13 +3250,16 @@ async function init() {
       rpass.setPipeline(nodePipe);    rpass.draw(6, eco.activeNodes, 0, 0);
     }
     rpass.end();
+    }
 
-    const workStarted=performance.now();device.queue.submit([encoder.finish()]); canvas.dataset.guardianDrawn=String(guardianDrawn);canvas.dataset.guardianPitch=String(state.camPitch);
+    const workStarted=performance.now();device.queue.submit([encoder.finish()]);if(stepping){computeSubmissions++;canvas.dataset.computeSubmissions=String(computeSubmissions);}
+    if(present){canvas.dataset.guardianDrawn=String(guardianDrawn);canvas.dataset.guardianPitch=String(state.camPitch);
     paintInterventions(viewProj,canvas.width,canvas.height);
     // Match screen rays to the exact camera uniform submitted for this backing
     // surface, rather than a newly edited pose or an orientation not yet drawn.
     lastSubmittedCamera={eye:eye.slice(),yaw:state.camYaw,pitch:state.camPitch,aspect:lens.aspect,width:canvas.width,height:canvas.height,cssWidth:canvas.clientWidth||window.innerWidth||canvas.width,cssHeight:canvas.clientHeight||window.innerHeight||canvas.height,revision:state.viewRevision+1};
-    state.viewRevision++;
+    state.viewRevision++;lastPresentedTick=state.simTick;lastPresentedAt=performance.now();lastPresentedEpoch=resetEpoch;canvas.dataset.presentedTick=String(lastPresentedTick);
+    }
 
     if (stepping && !readingStats && state.simTick % 15 === 0) {
       readingStats = true;
