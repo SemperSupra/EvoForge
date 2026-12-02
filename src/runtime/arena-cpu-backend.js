@@ -5,7 +5,7 @@ export async function initCPUWebGL(host){
  const {graphics,state,experience,arenaProfile,telemetry,initialTelemetry,clearTelemetryPresentation,resetInterventions,buildEcosystem,stepInterventions,seededRandom,triggerSurprise,paintInterventions,failArena,updateGraphics,publishRoster,stopThermal}=host;
  const canvas=document.getElementById('canvas'),badge=document.getElementById('backend-badge');
  let renderer,worker,disposed=false,pending=null,sequence=0,eco,snapshot,resetPending=true,bloomPending=false;
- let lastTime=performance.now(),nextAt=lastTime,smoothed=16.6,lastSample=0,refresh=true,slowMs=0,pausedRedraws=0;
+ let lastTime=performance.now(),nextAt=lastTime,smoothed=16.6,lastSample=0,refresh=true,slowMs=0,pausedRedraws=0,lastPresentedTick=-1,lastPresentedAt=0,computeSubmissions=0;
  const error=e=>{if(!disposed&&!host.stopped)failArena(e?.message||String(e),'cpu-wasm-webgl2');};
  function dispose(){
   if(disposed)return;disposed=true;
@@ -49,7 +49,7 @@ export async function initCPUWebGL(host){
   renderer.draw(camBuf,snapshot,{pitch:state.camPitch,family:state.arenaFamily,refresh,cameraDetailLow:state.deviceProfile==='observe-lite',present:host.paused});
   refresh=false;paintInterventions(viewProj,canvas.width,canvas.height);
   host.lastSubmittedCamera={eye:eye.slice(),yaw:state.camYaw,pitch:state.camPitch,aspect:lens.aspect,width:canvas.width,height:canvas.height,cssWidth:canvas.clientWidth||innerWidth||canvas.width,cssHeight:canvas.clientHeight||innerHeight||canvas.height,revision:state.viewRevision+1};
-  state.viewRevision++;
+  state.viewRevision++;lastPresentedTick=state.simTick;lastPresentedAt=performance.now();canvas.dataset.presentedTick=String(lastPresentedTick);
  }
  host.gpuStage='compatibility renderer initialization';
  renderer=createWebGLRenderer(canvas,message=>error(new Error(message)));
@@ -73,7 +73,7 @@ export async function initCPUWebGL(host){
    if(host.paused&&host.viewDirty)pausedRedraws=3;
    if(!host.paused)pausedRedraws=0;
    if(!stepping&&!host.viewDirty&&!bloomPending&&pausedRedraws===0){requestAnimationFrame(frame);return;}
-   const start=performance.now(),epoch=host.resetEpoch;
+   const start=performance.now(),epoch=host.resetEpoch,forcePresent=host.viewDirty||bloomPending||host.paused;
    host.viewDirty=false;
    if(stepping){
     const dt=Math.max(1,now-lastTime);lastTime=now;smoothed=smoothed*.9+dt*.1;nextAt=Math.max(nextAt+period,now+1);
@@ -84,13 +84,13 @@ export async function initCPUWebGL(host){
    if(stepping){
     const params=packSim(host,eco),passes=passSequence(host,eco),data=await invoke('step',{epoch,params,passes},[params]);
     if(epoch!==host.resetEpoch||disposed){if(!disposed)requestAnimationFrame(frame);return;}
-    snapshot=data;refresh=true;
+    snapshot=data;refresh=true;computeSubmissions++;canvas.dataset.computeSubmissions=String(computeSubmissions);
     if(data.tick!==state.simTick)throw Error('Simulation tick drift');
     if(data.tick%15===0&&lastSample!==data.tick){lastSample=data.tick;publishRoster(new Uint32Array(data.creatures),data.totalCreatures,new Float32Array(data.nodes),new Float32Array(data.genomes),data.tick===0?null:data.tick);publishSample(host,new Uint32Array(data.stats),data.tick,smoothed);}
-    document.getElementById('perf-line').textContent=eco.activeNodes.toLocaleString()+' Nodes | '+Math.round(1000/smoothed)+' FPS · '+state.deviceProfile+' / '+state.targetHz+' Hz · WASM '+data.computeMs.toFixed(1)+' ms';
+    document.getElementById('perf-line').textContent=eco.activeNodes.toLocaleString()+' Nodes | '+Math.round(1000/smoothed)+' ticks/s · '+state.deviceProfile+' / '+state.targetHz+' Hz · WASM '+data.computeMs.toFixed(1)+' ms';
     document.getElementById('env-telemetry').textContent='T_amb: '+state.ambientTemp.toFixed(0)+'°C | g: '+state.gravityScale.toFixed(2)+'G';
    }
-   render();
+   if(state.deviceProfile==='observe-lite'||forcePresent||host.viewDirty||!stepping||state.simTick-lastPresentedTick>=4||performance.now()-lastPresentedAt>=250)render();
    if(host.paused&&pausedRedraws>0)pausedRedraws--;
    if(stepping&&state.performanceMode==='auto'&&arenaProfile.name!=='smoke'){
     const cost=performance.now()-start;
