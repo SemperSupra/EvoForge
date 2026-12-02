@@ -1,0 +1,211 @@
+name: R185 exact rebuilt framing candidate
+on:
+  push:
+    branches: [rdte/r185-framing-release-candidate]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r185-framing-release-candidate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Positive source allowlist and exact geometry regression
+        run: |
+          set -euo pipefail
+          git diff --name-only f5eb50ed912a553511f18c9792ab07c9f3b3f385 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r185-framing-release-candidate.yml' 'experiments/observe-r151-camera-soil/finalize.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: node experiments/observe-r151-camera-soil/geometry.mjs
+      - run: node experiments/r158-guild-color-panels/contract.mjs
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - name: Exact dual-backend build and unchanged numerical WASM
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends emscripten=3.1.6~dfsg-7 libglm-dev=0.9.9.8+ds-7
+          mkdir -p "$RUNNER_TEMP/arena-wasm-include"
+          cp -a /usr/include/glm "$RUNNER_TEMP/arena-wasm-include/glm"
+          export ARENA_GLM_INCLUDE="$RUNNER_TEMP/arena-wasm-include"
+          npm run build:dual
+          node experiments/ecosystem-meta-r124/generate-organisms.mjs
+          node experiments/scene-picker-r125/project.mjs
+          node experiments/mobile-observe-r130/project.mjs
+          node experiments/mobile-daylight-r132/project.mjs
+          node experiments/mobile-localization-r135/project.mjs
+          node experiments/guardian-biomes-r140/finalize.mjs
+          node experiments/observe-r151-camera-soil/finalize.mjs
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  dist/experiences/alife/compiled.wasm' | sha256sum -c -
+          test "$(find dist -type f | wc -l)" -eq 32
+          node --check dist/experiences/alife/webgpu-backend.js
+          node --check dist/experiences/alife/arena-cpu-backend.js
+          node --check dist/experiences/alife/webgl-renderer.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: r185-isolated-site
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+  container:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r185-framing-release-candidate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: bash scripts/container-npm.sh ci --ignore-scripts
+      - run: bash scripts/container-npm.sh test
+      - run: bash scripts/container-npm.sh run build
+      - run: bash scripts/container-golden.sh test
+  browser:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            lane: chromium
+            browser: chromium
+          - os: ubuntu-24.04
+            lane: webkit
+            browser: webkit
+          - os: macos-15
+            lane: metal
+            browser: chromium
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r185-isolated-site
+          path: dist/
+          digest-mismatch: error
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Explicitly adapt scoped regression to new landscape disclosure contract
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const path='experiments/r158-guild-color-panels/browser.mjs',s=await readFile(path,'utf8'),a="await click('lite-controls-toggle');assert.ok(await page.locator('#lite-color-mode').isVisible());",b="await click('lite-controls-toggle');if(c.id==='landscape'){const toggle=page.locator('#lite-color-toggle');assert.ok(await toggle.isVisible());assert.ok(!(await page.locator('#lite-color-mode').isVisible()));await toggle.focus();await page.keyboard.press('Enter');assert.equal(await toggle.getAttribute('aria-expanded'),'true');assert.equal(await page.evaluate(()=>document.activeElement?.id),'lite-color-toggle');const box=await page.locator('#lite-color-controls').boundingBox();assert.ok(box.x+box.width<=c.viewport.width*.35);await page.locator('#lite-color-mode').focus();assert.equal(await page.evaluate(()=>document.activeElement?.id),'lite-color-mode');await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.ok(!(await page.locator('#lite-color-mode').isVisible()));await toggle.click();}assert.ok(await page.locator('#lite-color-mode').isVisible());";assert.equal(s.split(a).length,2);await writeFile(path,s.replace(a,()=>b));
+          JS
+      - name: Require actual submitted Guardian visibility markers
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const path='experiments/r158-guild-color-panels/browser.mjs';let s=await readFile(path,'utf8');
+          const a="await click('lite-guardian');await shot('guardian');",b="await click('lite-guardian');await shot('guardian');await page.waitForFunction(()=>document.getElementById('canvas').dataset.guardianDrawn==='true');";
+          const c="await click('guardian-return');await settle(page);",d="await click('guardian-return');await settle(page);await page.waitForFunction(()=>document.getElementById('canvas').dataset.guardianDrawn==='false');";
+          assert.equal(s.split(a).length,2);assert.equal(s.split(c).length,2);await writeFile(path,s.replace(a,()=>b).replace(c,()=>d));
+          JS
+      - name: Explicitly qualify the desktop split right rail (retain overflow and central corridor gates)
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const path='experiments/r158-guild-color-panels/browser.mjs',s=await readFile(path,'utf8'),a="if(l.world.display!=='none'&&l.world.visibility!=='hidden'){assert.ok(l.world.bottom>=l.height-10&&l.world.h>l.height*.70);assert.ok(l.world.overflow<=2);assert.ok(l.dock.x>=l.life.x+l.life.w&&l.dock.x+l.dock.w<=l.world.x,'dock intersects side panel');}",b="if(l.world.display!=='none'&&l.world.visibility!=='hidden'){assert.ok(l.world.overflow<=2,'default world panel overflow');if(c.id==='desktop'&&l.width>=1200&&l.height>=600){assert.ok(l.dock.x>=l.width*.65,'side dock obstructs world');assert.ok(l.world.bottom<=l.dock.y+1&&l.world.bottom>=l.dock.y-20&&l.world.h>l.height*.40,'world panel must occupy remaining right rail above dock');}else{assert.ok(l.world.bottom>=l.height-10&&l.world.h>l.height*.70);assert.ok(l.dock.x>=l.life.x+l.life.w&&l.dock.x+l.dock.w<=l.world.x,'dock intersects side panel');}}";
+          assert.equal(s.split(a).length,2);await writeFile(path,s.replace(a,()=>b));
+          JS
+      - run: node experiments/r158-guild-color-panels/browser.mjs ${{ matrix.lane }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r158-qa-${{ matrix.lane }}
+          path: r158-qa-${{ matrix.lane }}/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Exact rebuilt product family and framing journeys
+        env:
+          LANE: ${{ matrix.lane }}
+        shell: bash
+        run: |
+          mkdir -p receipts
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium,webkit} from '@playwright/test';
+          import {serve} from './experiments/human-ux-r58/server.mjs';
+          import {configureNativeInput} from './experiments/native-input-r107.mjs';
+          import {writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          import {resolve} from 'node:path';
+          const lane=process.env.LANE,native=lane==='metal',root=process.cwd(),rows=[];
+          const server=await serve();
+          let browser;
+          const save=()=>writeFile(resolve(root,'receipts/receipt.json'),JSON.stringify({lane,source:process.env.GITHUB_SHA,artifactName:'r185-isolated-site',physicalDevice:false,rows},null,2));
+          const read=page=>page.evaluate(()=>{
+           const a=window.__ARENA_RPC__,s=a.getState(),k=s.knobs.state,c=document.getElementById('canvas'),r=c.getBoundingClientRect();const rect=id=>{const el=document.getElementById(id),b=el.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,visible:!!(b.width&&b.height)&&getComputedStyle(el).visibility!=='hidden'};};
+           return {tick:s.tick,phase:s.phase,backend:a.getCapabilities().activeBackend,profile:a.getPresentationProfile().id,initialCounts:k.popCounts,targetHz:k.targetHz,family:k.arenaFamily,pitch:k.camPitch,distance:k.camDist,radius:k.arenaRadius,guardianDrawn:c.dataset.guardianDrawn,guardianPitch:Number(c.dataset.guardianPitch),peek:k.guardianPeek,pose:s.visual.submittedCamera,canvas:{x:r.x,y:r.y,w:r.width,h:r.height},viewport:{w:innerWidth,h:innerHeight},dock:rect('viewport-tool-stack'),rightPanel:rect('hud-right'),camera:rect('camera-controls')};
+          });
+          try{
+           browser=await(lane==='webkit'?webkit:chromium).launch(native?{channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']}:lane==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:undefined);
+           for(const profile of ['studio','studio-full','observe-lite']){
+            const lite=profile==='observe-lite',viewport=lite?{width:730,height:245}:{width:1440,height:900};
+            const ctx=await browser.newContext({viewport,hasTouch:lite,deviceScaleFactor:1,serviceWorkers:'block'});let page;
+            const row={profile,lane,status:'NOT_RUN',screens:{},errors:[],families:[]};
+            try{
+             page=await ctx.newPage();page.setDefaultTimeout(20000);
+             if(native&&lite)await configureNativeInput(ctx,page,true,'r167');
+             page.on('pageerror',e=>row.errors.push(e.message));
+             const click=id=>page.evaluate(id=>document.getElementById(id).click(),id);
+             const shot=async label=>{await page.waitForFunction(()=>{const a=window.__ARENA_RPC__,s=a.getState(),c=document.getElementById('canvas');return s.visual.submittedCamera?.revision===s.knobs.state.viewRevision&&Math.abs(Number(c.dataset.guardianPitch)-s.knobs.state.camPitch)<1e-6;},null,{timeout:15000});await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r)))));await page.waitForTimeout(150);const b=await page.screenshot({path:resolve(root,'receipts',profile+'-'+label+'.png')});const state=await read(page);row.screens[label]={sha256:createHash('sha256').update(b).digest('hex'),state};if(!lite&&/-(home|top|ordinary-tilt)$/.test(label)){const bounds=await page.evaluate(async({png,dock})=>{const img=new Image();await new Promise((ok,fail)=>{img.onload=ok;img.onerror=fail;img.src='data:image/png;base64,'+png;});const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);const data=g.getImageData(0,0,c.width,c.height).data,w=c.width,h=c.height;let edge=0,edgeTotal=0,interior=0,interiorTotal=0;for(let y=Math.floor(h*.1);y<h;y++)for(let x=Math.floor(w*.15);x<Math.floor(w*.85);x++){if(dock.visible&&x>=dock.x-2&&x<=dock.x+dock.w+2&&y>=dock.y-2&&y<=dock.y+dock.h+2)continue;const i=(y*w+x)*4,max=Math.max(data[i],data[i+1],data[i+2]),min=Math.min(data[i],data[i+1],data[i+2]),foreground=max-min>15&&max>30;if(y>=Math.floor(h*.975)){edgeTotal++;if(foreground)edge++;}else{interiorTotal++;if(foreground)interior++;}}return {bottomFraction:edge/edgeTotal,interiorFraction:interior/interiorTotal};},{png:b.toString('base64'),dock:state.dock});row.screens[label].pixelBounds=bounds;assert.ok(bounds.bottomFraction<=.005,'world-colored bottom edge '+label+' '+bounds.bottomFraction);assert.ok(bounds.interiorFraction>=.05,'insufficient visible world '+label+' '+bounds.interiorFraction);}return state;};
+             await page.goto(server.base+'experiences/alife/index.html?'+(profile==='studio-full'?'':'sceneLab=1&')+'profile='+(profile==='studio-full'?'studio':profile)+'&mode='+(lite?'observe':'play')+'&backend='+(native?'webgpu':'webgl2')+'&lang=en&seed=42');
+             if(profile!=='studio-full'){
+              await page.locator('#mobile-start').waitFor({state:'visible'});
+              if(!lite){await page.locator('#mobile-check-graphics').click();await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled,null,{timeout:60000});}
+              await page.locator('#scene-starter').selectOption('coastal/aquatic/lean');await page.locator('#mobile-start-button').click();
+             }else{await page.waitForFunction(()=>window.__ARENA_RPC__,null,{timeout:120000});}
+             await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||(s?.telemetry?.sampled&&s.telemetry.tick>=30);},null,{timeout:120000});
+             const started=await read(page);assert.equal(started.phase,'running');if(profile==='studio-full'){assert.equal(started.profile,'studio');assert.ok(started.initialCounts.reduce((a,b)=>a+b,0)>16,'full Studio founder count required');assert.equal(started.targetHz,60);}await click(lite?'lite-pause':'btn-pause');const paused=await read(page);assert.equal(paused.phase,'paused');
+             for(const f of lite?[0]:[0,1,2,3,4,5,6]){
+              if(!lite)await click('fam-'+f);
+              await click('cam-home');let normal=await shot('f'+f+'-home');assert.equal(normal.family,f);assert.equal(normal.guardianDrawn,'false');if(!lite)assert.ok(normal.distance/normal.radius>=3.19,'desktop home preset');
+              await click('cam-top');let top=await shot('f'+f+'-top');assert.equal(top.guardianDrawn,'false');if(lite)assert.ok(top.distance/top.radius>=4.39,'top framing distance');else assert.ok(top.distance/top.radius>=3.29,'desktop top framing preset');
+              await click('cam-under');let edge=await shot('f'+f+'-edge');assert.equal(edge.guardianDrawn,'true');assert.ok(edge.pitch<=.50);assert.equal(edge.tick,paused.tick);
+              await click('cam-orbit');await click('cam-right');let rotated=await shot('f'+f+'-rotated');assert.equal(rotated.guardianDrawn,'true');
+              await click('cam-home');let back=await shot('f'+f+'-return');assert.equal(back.guardianDrawn,'false');
+              // Ordinary orbit controls must expose Guardian, not only special peek.
+              await click('cam-orbit');if(!lite){await page.locator('#cam-down').click();await page.locator('#cam-down').click();}else{await click('cam-down');await click('cam-down');}let ordinary=await shot('f'+f+'-ordinary-tilt');assert.equal(ordinary.guardianDrawn,'true');assert.equal(ordinary.peek,false);if(!lite){assert.ok(ordinary.dock.visible&&ordinary.dock.x>=ordinary.viewport.w*.65,'dock obstructs central corridor');if(ordinary.rightPanel.visible)assert.ok(ordinary.rightPanel.y+ordinary.rightPanel.h<=ordinary.dock.y+1,'right panel overlaps dock');assert.ok(ordinary.camera.visible,'camera controls unavailable');}
+              if(!lite){await page.locator('#cam-up').click();await page.locator('#cam-up').click();}else{await click('cam-up');await click('cam-up');}let upright=await shot('f'+f+'-ordinary-return');assert.equal(upright.guardianDrawn,'false');assert.equal(upright.tick,paused.tick);
+              row.families.push(f);
+             }
+             assert.deepEqual(row.errors,[]);row.status='PASS';
+            }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:resolve(root,'receipts',profile+'-failure.png')}).catch(()=>{});}
+            finally{rows.push(row);await save();await ctx.close();}
+           }
+           console.log(JSON.stringify({lane,rows:rows.map(r=>({profile:r.profile,status:r.status,error:r.error,families:r.families,screens:Object.keys(r.screens).length}))}));
+           assert.ok(rows.every(r=>r.status==='PASS'),'Guardian family/framing scenarios failed');
+          }finally{await browser?.close();await server.close();await save();}
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r185-framing-${{ matrix.lane }}
+          path: receipts/
+          if-no-files-found: error
+          retention-days: 30
