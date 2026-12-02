@@ -1,0 +1,248 @@
+name: R186 canonical Studio bounded presentation qualification
+on:
+  push:
+    branches: [rdte/r186-studio-presentation-integration]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r186-studio-presentation-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Positive source allowlist and exact geometry regression
+        run: |
+          set -euo pipefail
+          git diff --name-only f5eb50ed912a553511f18c9792ab07c9f3b3f385 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r186-studio-presentation-integration.yml' 'experiments/ecosystem-meta-r124/generate-organisms.mjs' 'experiments/observe-r151-camera-soil/finalize.mjs' 'public/experiences/alife/index.html' 'src/runtime/arena-cpu-backend.js' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: node experiments/observe-r151-camera-soil/geometry.mjs
+      - run: node experiments/r158-guild-color-panels/contract.mjs
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - name: Exact dual-backend build and unchanged numerical WASM
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends emscripten=3.1.6~dfsg-7 libglm-dev=0.9.9.8+ds-7
+          mkdir -p "$RUNNER_TEMP/arena-wasm-include"
+          cp -a /usr/include/glm "$RUNNER_TEMP/arena-wasm-include/glm"
+          export ARENA_GLM_INCLUDE="$RUNNER_TEMP/arena-wasm-include"
+          npm run build:dual
+          node experiments/ecosystem-meta-r124/generate-organisms.mjs
+          node experiments/scene-picker-r125/project.mjs
+          node experiments/mobile-observe-r130/project.mjs
+          node experiments/mobile-daylight-r132/project.mjs
+          node experiments/mobile-localization-r135/project.mjs
+          node experiments/guardian-biomes-r140/finalize.mjs
+          node experiments/observe-r151-camera-soil/finalize.mjs
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  dist/experiences/alife/compiled.wasm' | sha256sum -c -
+          test "$(find dist -type f | wc -l)" -eq 32
+          node --check dist/experiences/alife/webgpu-backend.js
+          node --check dist/experiences/alife/arena-cpu-backend.js
+          node --check dist/experiences/alife/webgl-renderer.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: r186-isolated-site
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+  container:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r186-studio-presentation-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: bash scripts/container-npm.sh ci --ignore-scripts
+      - run: bash scripts/container-npm.sh test
+      - run: bash scripts/container-npm.sh run build
+      - run: bash scripts/container-golden.sh test
+  browser:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            lane: chromium
+            browser: chromium
+          - os: ubuntu-24.04
+            lane: webkit
+            browser: webkit
+          - os: macos-15
+            lane: metal
+            browser: chromium
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r186-isolated-site
+          path: dist/
+          digest-mismatch: error
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Explicitly adapt scoped regression to new landscape disclosure contract
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const path='experiments/r158-guild-color-panels/browser.mjs',s=await readFile(path,'utf8'),a="await click('lite-controls-toggle');assert.ok(await page.locator('#lite-color-mode').isVisible());",b="await click('lite-controls-toggle');if(c.id==='landscape'){const toggle=page.locator('#lite-color-toggle');assert.ok(await toggle.isVisible());assert.ok(!(await page.locator('#lite-color-mode').isVisible()));await toggle.focus();await page.keyboard.press('Enter');assert.equal(await toggle.getAttribute('aria-expanded'),'true');assert.equal(await page.evaluate(()=>document.activeElement?.id),'lite-color-toggle');const box=await page.locator('#lite-color-controls').boundingBox();assert.ok(box.x+box.width<=c.viewport.width*.35);await page.locator('#lite-color-mode').focus();assert.equal(await page.evaluate(()=>document.activeElement?.id),'lite-color-mode');await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.ok(!(await page.locator('#lite-color-mode').isVisible()));await toggle.click();}assert.ok(await page.locator('#lite-color-mode').isVisible());";assert.equal(s.split(a).length,2);await writeFile(path,s.replace(a,()=>b));
+          JS
+      - name: Require actual submitted Guardian visibility markers
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const path='experiments/r158-guild-color-panels/browser.mjs';let s=await readFile(path,'utf8');
+          const a="await click('lite-guardian');await shot('guardian');",b="await click('lite-guardian');await shot('guardian');await page.waitForFunction(()=>document.getElementById('canvas').dataset.guardianDrawn==='true');";
+          const c="await click('guardian-return');await settle(page);",d="await click('guardian-return');await settle(page);await page.waitForFunction(()=>document.getElementById('canvas').dataset.guardianDrawn==='false');";
+          assert.equal(s.split(a).length,2);assert.equal(s.split(c).length,2);await writeFile(path,s.replace(a,()=>b).replace(c,()=>d));
+          JS
+      - run: node experiments/r158-guild-color-panels/browser.mjs ${{ matrix.lane }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r158-qa-${{ matrix.lane }}
+          path: r158-qa-${{ matrix.lane }}/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Pin baseline artifact and preserve rebuilt candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p paired/r175/dist paired/r186
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15400200954/zip" -o paired/r175.zip
+          echo "d2a6753f09604a49a65a6edf9e6cafe2f7ede1035c3d75e81a591ea7b9815d90  paired/r175.zip" | shasum -a 256 -c -
+          unzip -q paired/r175.zip -d paired/r175/dist
+          cp -R dist paired/r186/dist
+          for p in paired/r175/dist paired/r186/dist; do
+            test "$(find "$p" -type f | wc -l | tr -d ' ')" = 32
+            echo "6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  $p/experiences/alife/compiled.wasm" | shasum -a 256 -c -
+          done
+      - name: Actual paired browser runs
+        env:
+          LANE: ${{ matrix.lane }}
+        shell: bash
+        run: |
+          mkdir -p receipts
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium,webkit} from '@playwright/test';
+          import {serve} from './experiments/human-ux-r58/server.mjs';
+          import {writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          import {resolve} from 'node:path';
+          const lane=process.env.LANE,native=lane==='metal',root=process.cwd();
+          const servers={};let browser;
+          const rows=[],pairs=[];
+          const save=()=>writeFile(resolve(root,'receipts/receipt.json'),JSON.stringify({lane,physicalDevice:false,rows,pairs},null,2));
+          const sample=page=>page.evaluate(()=>{
+            const a=window.__ARENA_RPC__,s=a.getState(),t=s.telemetry;
+            const c=a.getColorPresentation?.(),r=c?a.getWorldControls().roster:null;let parity=null;if(c&&c.sampleTick===t.tick){const counts={herbivore:0,carnivore:0,scavenger:0,omnivore:0};parity=r.every(x=>{if(!Object.hasOwn(counts,x.guild)||x.guildSampleTick!==t.tick||x.diet?.length!==4||x.guildColor!==c.palette[x.guild]?.color)return false;counts[x.guild]++;return true;})&&Object.keys(counts).every(k=>counts[k]===t.guilds[k]);}
+            return {tick:s.tick,phase:s.phase,sampleTick:t.tick,sampled:t.sampled,fps:t.fps,parity,
+              viewRevision:s.knobs.state.viewRevision,presentedTick:Number(document.getElementById('canvas').dataset.presentedTick??s.tick),computeSubmissions:Number(document.getElementById('canvas').dataset.computeSubmissions??0),population:Object.values(t.populations).reduce((a,b)=>a+(b??0),0),
+              initialCounts:s.knobs.state.popCounts,seed:s.knobs.state.seed,profile:a.getPresentationProfile().id,deviceProfile:s.knobs.state.deviceProfile,
+              targetHz:s.knobs.state.targetHz,perf:document.getElementById('perf-line')?.textContent,
+              backend:a.getCapabilities().activeBackend};
+          });
+          try {
+            for(const version of ['r186','r175']){process.chdir(resolve(root,'paired',version));servers[version]=await serve();}
+            process.chdir(root);
+            browser=await(lane==='webkit'?webkit:chromium).launch(native?{channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']}:lane==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:undefined);
+            for(const profile of ['studio']){
+              // Counterbalance order by profile and lane; no sceneLab founder cap.
+              const order=lane==='webkit'?['r186','r175']:['r175','r186'];
+              for(const version of order){
+                const row={version,profile,lane,status:'NOT_RUN',samples:[],errors:[],httpErrors:[]};
+                const ctx=await browser.newContext({viewport:profile==='studio'?{width:1440,height:900}:{width:390,height:844},deviceScaleFactor:1,hasTouch:profile!=='studio',serviceWorkers:'block'});
+                let page;
+                try{
+                  page=await ctx.newPage();page.setDefaultTimeout(20000);
+                  page.on('pageerror',e=>row.errors.push(e.message));
+                  page.on('response',r=>{if(r.status()>=400)row.httpErrors.push({url:r.url(),status:r.status()});});
+                  await page.goto(servers[version].base+'experiences/alife/index.html?profile='+profile+'&mode='+(profile==='studio'?'play':'observe')+'&backend='+(native?'webgpu':'webgl2')+'&lang=en&seed=42');
+                  await page.waitForFunction(()=>window.__ARENA_RPC__||document.getElementById('mobile-start')?.getClientRects().length,null,{timeout:120000});
+                  const entry=page.locator('#mobile-start');
+                  if(await entry.isVisible()){
+                    const check=page.locator('#mobile-check-graphics');
+                    if(await check.isVisible()&&await check.isEnabled()){
+                      await check.click();
+                      await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled,null,{timeout:60000});
+                    }
+                    await page.locator('#mobile-start-button').click();
+                  }
+                  await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||(s?.telemetry?.sampled&&s.telemetry.tick>=30);},null,{timeout:180000});
+                  const initial=await sample(page);row.initial=initial;
+                  assert.equal(initial.phase,'running');assert.equal(initial.backend,native?'webgpu':'cpu-wasm-webgl2');
+                  assert.equal(initial.profile,profile);assert.equal(initial.seed,42);
+                  assert.ok(Array.isArray(initial.initialCounts));const founders=initial.initialCounts.reduce((a,b)=>a+b,0);assert.ok(profile==='studio'?founders>16:founders===16,'unexpected default profile founder count '+founders);
+                  const start=performance.now();
+                  let last=initial.sampleTick,lastUpdate=start,maxQuiet=0,updates=0,maxLag=0;
+                  while(performance.now()-start<60000){
+                    await page.waitForTimeout(1000);
+                    const x=await sample(page),now=performance.now();row.samples.push({...x,elapsed:(now-start)/1000});
+                    assert.equal(x.phase,'running');assert.equal(x.parity,true,'roster telemetry parity');if(version==='r186')assert.ok(x.tick-x.presentedTick<=5&&x.tick>=x.presentedTick,'render lag exceeded five ticks');
+                    if(x.sampleTick!==last){maxQuiet=Math.max(maxQuiet,(now-lastUpdate)/1000);last=x.sampleTick;lastUpdate=now;updates++;}
+                    maxLag=Math.max(maxLag,x.tick-x.sampleTick);
+                  }
+                  const end=await sample(page),elapsed=(performance.now()-start)/1000;if(version==='r186')assert.equal(end.computeSubmissions-initial.computeSubmissions,end.tick-initial.tick,'one actual compute submission per numerical tick');
+                  row.metrics={elapsed,ticksPerSecond:(end.tick-initial.tick)/elapsed,submissionsPerSecond:(end.viewRevision-initial.viewRevision)/elapsed,maxRenderLag:Math.max(...row.samples.map(x=>x.tick-x.presentedTick)),updates,maxQuiet:Math.max(maxQuiet,(performance.now()-lastUpdate)/1000),maxLag,end};
+                  const png=await page.screenshot({path:resolve(root,'receipts',version+'-'+profile+'.png')});row.screenshotSha256=createHash('sha256').update(png).digest('hex');
+                  await page.locator('#btn-pause').click();await page.waitForFunction(()=>window.__ARENA_RPC__.getState().phase==='paused');await page.waitForTimeout(500);const paused=await sample(page);
+                  await page.evaluate(()=>document.getElementById('cam-home').click());await page.waitForFunction(rev=>window.__ARENA_RPC__.getState().knobs.state.viewRevision>rev,paused.viewRevision,{timeout:15000});
+                  const redrawn=await sample(page);assert.equal(redrawn.tick,paused.tick,'camera redraw advanced paused simulation');if(version==='r186')assert.equal(redrawn.presentedTick,redrawn.tick);
+                  await page.locator('#btn-pause').click();await page.waitForFunction(t=>window.__ARENA_RPC__.getState().tick>t,redrawn.tick,{timeout:15000});row.pauseRedrawPass=true;
+                  assert.deepEqual(row.errors,[]);assert.deepEqual(row.httpErrors,[]);
+                  assert.ok(row.metrics.ticksPerSecond>0&&updates>=3,'simulation or telemetry stalled');
+                  row.status='PASS';
+                }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:resolve(root,'receipts',version+'-'+profile+'-failure.png')}).catch(()=>{});}
+                finally{rows.push(row);await save();await ctx.close();}
+              }
+              const a=rows.find(x=>x.version==='r186'&&x.profile===profile),b=rows.find(x=>x.version==='r175'&&x.profile===profile);
+              const pair={profile,status:'FAIL'};
+              if(a.status==='PASS'&&b.status==='PASS'){
+                pair.candidateToNormalRatio=a.metrics.ticksPerSecond/b.metrics.ticksPerSecond;
+                pair.sameInitialCounts=JSON.stringify(a.initial.initialCounts)===JSON.stringify(b.initial.initialCounts);
+                pair.sameTarget=a.initial.targetHz===b.initial.targetHz;
+                pair.status=pair.sameInitialCounts&&pair.sameTarget&&a.metrics.submissionsPerSecond>0&&a.pauseRedrawPass&&b.pauseRedrawPass?'MEASURED':'FAIL';
+              }
+              pairs.push(pair);await save();
+            }
+            console.log(JSON.stringify({lane,pairs,rows:rows.map(r=>({version:r.version,profile:r.profile,status:r.status,error:r.error,metrics:r.metrics}))}));
+            assert.ok(pairs.length===1&&pairs[0].status==='MEASURED','bounded measurements incomplete');
+          }finally{await browser?.close();for(const s of Object.values(servers))await s.close();await save();}
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r186-paired-${{ matrix.lane }}
+          path: receipts/
+          if-no-files-found: error
+          retention-days: 30
