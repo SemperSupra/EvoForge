@@ -1,0 +1,61 @@
+name: R192 Responsive visual and accessibility stress QA
+on:
+  push:
+    branches: [rdte/r192-responsive-accessibility-qa]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qa:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r192-responsive-accessibility-qa'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+          - {os: macos-15, lane: metal, browser: chromium}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Pin reviewed test-only source and immutable actual R185 distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r192-evidence dist
+          git diff --name-only c25a5eccbee76a86006cfc7a70f3058841b14a1d HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r192-responsive-accessibility-qa.yml' 'experiments/r192-responsive-qa/visual.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15563624637/zip' -o /tmp/r185.zip
+          echo 'f9e4e41e3e727fdc4f5a2568923feaa667828c19dc917db5a8d27b891aa899b3  /tmp/r185.zip' | shasum -a 256 -c -
+          unzip -q /tmp/r185.zip -d dist
+          test "$(find dist -type f | wc -l | tr -d ' ')" = 32
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  dist/experiences/alife/compiled.wasm' | shasum -a 256 -c -
+          printf '%s\n' 'Exact R185 artifact verified; test-only scope' > r192-evidence/preflight.txt
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: node --check experiments/r192-responsive-qa/visual.mjs
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Actual browser QA with independent state and visual checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/r192-responsive-qa/visual.mjs ${{ matrix.lane }} 2>&1 | tee r192-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r192-qa-${{ matrix.lane }}
+          path: r192-evidence/
+          if-no-files-found: error
+          retention-days: 30
