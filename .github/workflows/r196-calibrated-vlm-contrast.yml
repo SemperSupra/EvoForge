@@ -1,0 +1,76 @@
+name: R196 calibrated focused CPU VLM readability audit
+on:
+  push:
+    branches: [rdte/r196-calibrated-vlm-contrast]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  vision:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r196-calibrated-vlm-contrast'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - {lane: chromium, scope: contrast, a: 15581726528, ah: 51988f6eb61b93d0b682e4a13b82473354bb1e9674479fe53953c96984801836}
+          - {lane: webkit, scope: contrast, a: 15581262844, ah: d852d8e71089a019d979b51c1436d2cbcf4b01776b67ad3afc5d77032c81fff3, b: 15568084255, bh: c27a808582ba33bfce431508f3fcc7f4b5e058c136fe0c2feea8ef1dcf902690}
+          - {lane: metal, scope: contrast, a: 15581858224, ah: cc55e7d2b0b280e983c0a2a4f6763c39a8bc154736cb855eebd96d16e9cc1512}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Pin reviewed inference code and exact previously generated screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+          A: ${{ matrix.a }}
+          AH: ${{ matrix.ah }}
+          B: ${{ matrix.b }}
+          BH: ${{ matrix.bh }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r196-evidence input
+          git diff --name-only c25a5eccbee76a86006cfc7a70f3058841b14a1d HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r196-calibrated-vlm-contrast.yml' 'experiments/r196-vlm-qa/contrast.py' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          fetch() {
+            local id="$1" digest="$2"
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$id/zip" -o "input/$id.zip"
+            echo "$digest  input/$id.zip" | sha256sum -c -
+          }
+          fetch "$A" "$AH"
+          if [ -n "$B" ]; then fetch "$B" "$BH"; fi
+          printf '%s\n' 'Archive hashes verified; advisory VLM, no product pass claim' > r196-evidence/preflight.txt
+          python3 -m py_compile experiments/r196-vlm-qa/contrast.py
+      - name: Install pinned CPU-only inference dependencies in ephemeral isolated venv
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/r196-venv"
+          source "$RUNNER_TEMP/r196-venv/bin/activate"
+          pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchvision==0.21.0
+          pip install --no-cache-dir transformers==4.49.0 huggingface_hub==0.29.3 tokenizers==0.21.0 safetensors==0.5.3 Pillow==11.1.0 numpy==2.2.3
+          pip check
+          pip freeze > r196-evidence/dependencies.txt
+      - name: Actual focused VLM inference on receipt-bound select crops and calibration
+        env:
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+          TOKENIZERS_PARALLELISM: 'false'
+          OMP_NUM_THREADS: '2'
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/r196-venv/bin/activate"
+          python experiments/r196-vlm-qa/contrast.py --lane '${{ matrix.lane }}' --out r196-evidence input/*.zip 2>&1 | tee r196-evidence/inference.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r196-vlm-${{ matrix.scope }}-${{ matrix.lane }}
+          path: r196-evidence/
+          if-no-files-found: error
+          retention-days: 30
