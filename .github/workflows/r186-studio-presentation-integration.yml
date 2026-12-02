@@ -19,7 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           git diff --name-only f5eb50ed912a553511f18c9792ab07c9f3b3f385 HEAD | LC_ALL=C sort >/tmp/actual
-          printf '%s\n' '.github/workflows/r186-studio-presentation-integration.yml' 'experiments/ecosystem-meta-r124/generate-organisms.mjs' 'experiments/observe-r151-camera-soil/finalize.mjs' 'public/experiences/alife/index.html' 'src/runtime/arena-cpu-backend.js' | LC_ALL=C sort >/tmp/expected
+          printf '%s\n' '.github/workflows/r186-studio-presentation-integration.yml' 'experiments/ecosystem-meta-r124/generate-organisms.mjs' 'experiments/observe-r151-camera-soil/finalize.mjs' 'public/experiences/alife/index.html' 'scripts/assemble-arena-dual.mjs' 'src/runtime/arena-cpu-backend.js' | LC_ALL=C sort >/tmp/expected
           cmp /tmp/actual /tmp/expected
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
