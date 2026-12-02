@@ -5,8 +5,8 @@ import {createHash} from 'node:crypto';
 const site='dist/experiences/alife',path=site+'/index.html';
 let html=await readFile(path,'utf8');
 const replace=(a,b)=>{assert.equal(html.split(a).length,2,'R155 anchor '+a);html=html.replace(a,()=>b);};
-replace("version: '0.1.0-rdte.22'","version: '0.1.0-rdte.35'");
-replace("revision:'r140-climate-guardian-lod'","revision:'r185-framing-candidate'");
+replace("version: '0.1.0-rdte.22'","version: '0.1.0-rdte.38'");
+replace("revision:'r140-climate-guardian-lod'","revision:'r194-studio-settings-fit'");
 replace("terrainGrid:state.deviceProfile==='observe-lite'?32:64","terrainGrid:null,terrainTopology:state.deviceProfile==='observe-lite'?'polar-64x16-closed-shell':'polar-128x32-closed-shell',soilThickness:.16,topVertices:state.deviceProfile==='observe-lite'?6144:24576,closedShellAdditionalDrawCalls:3");
 // Add compact Guardian command after localization; preserve the existing top toolbar.
 replace('<label id="lite-side-label"','<button id="lite-guardian" type="button" aria-label="Guardian edge view" title="Guardian edge view">Guardian</button><label id="lite-side-label"');
@@ -26,13 +26,16 @@ replace('</head>',desktopFramingCss+'</head>');
 replace("if(state.deviceProfile==='observe-lite'&&innerHeight<=500&&viewportAspect()>1)state.camDist=Math.max(state.camDist,state.arenaRadius*4.4);","if(state.deviceProfile==='observe-lite'&&innerHeight<=500&&viewportAspect()>1)state.camDist=Math.max(state.camDist,state.arenaRadius*4.4);else if(state.deviceProfile!=='observe-lite'&&innerWidth>=1200&&innerHeight>=600)state.camDist=Math.max(state.camDist,state.arenaRadius*3.3);");
 replace('const base=smoke?21:radius*2.4;','const desktopFit=!observeLite&&innerWidth>=1200&&innerHeight>=600&&matchMedia(\'(pointer: fine)\').matches;const base=desktopFit?radius*3.2:smoke?21:radius*2.4;');
 
+// Keep settings in one flex column; allow internal vertical scrolling and preserve camera controls.
+replace('</head>',"<style id=\"r194-settings-fit\">body:not(.observe-lite) #viewport-tool-stack:has(#strike-panel:not([hidden])){max-height:min(65dvh,calc(100dvh - var(--toolbar-height) - 74px));min-height:0}body:not(.observe-lite) #viewport-tool-stack:has(#strike-panel:not([hidden])) #world-tool-dock{flex:0 1 auto;min-height:0;max-height:none;min-width:0;flex-wrap:nowrap;overflow:hidden}body:not(.observe-lite) #viewport-tool-stack:has(#strike-panel:not([hidden])) #camera-controls{flex:0 0 auto;min-height:0;max-height:min(25dvh,180px);overflow-y:auto;overflow-x:hidden}body:not(.observe-lite) #viewport-tool-stack #direct-rail,body:not(.observe-lite) #viewport-tool-stack #tool-status{flex:0 0 auto;min-width:0}body:not(.observe-lite) #viewport-tool-stack #strike-panel:not([hidden]){flex:1 1 auto;min-height:0;min-width:0;max-height:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-padding:8px}#strike-panel .btn-row{flex-wrap:wrap;min-width:0}#strike-panel :is(label,select,input,button,details,summary){max-width:100%;min-width:0;box-sizing:border-box}#strike-panel label,#strike-panel summary{overflow-wrap:anywhere}#strike-panel :is(button,input,select,summary):focus-visible{outline:2px solid #16798b;outline-offset:1px}</style>"+'</head>');
+for(const [id,label] of Object.entries({"spawn-species":"Spawn species","spawn-enabled":"Enable spawn anchor","spawn-x":"Spawn target X","spawn-z":"Spawn target Z","spawn-spread":"Spawn spread","laser-scope":"Beacon target scope","laser-species":"Beacon target species","laser-individual":"Beacon living individual","laser-x":"Beacon target X","laser-z":"Beacon target Z","laser-strength":"Attraction strength","laser-power":"Thermal power","laser-armed":"Arm thermal exposure","day-enabled":"Enable day and night cycle","day-frozen":"Freeze clock","day-phase":"Time of day","day-period":"Day length in simulation ticks","day-amplitude":"Temperature amplitude","edge-open":"Open outer cliff","mineral-toxicity":"Mineral excess toxicity","weather-kind":"Weather kind","weather-strength":"Weather intensity","weather-heading":"Wind heading in degrees","weather-duration":"Weather duration in ticks","eruption-strength":"Eruption intensity","eruption-duration":"Eruption duration in ticks"}))replace('id="'+id+'"','id="'+id+'" aria-label="'+label+'"');
 await writeFile(path,html);
 const swpath=site+'/sw.js',sw=await readFile(swpath,'utf8');
 assert.equal(sw.split("'0.1.0-rdte.22'").length,2);
-await writeFile(swpath,sw.replace("'0.1.0-rdte.22'","'0.1.0-rdte.35'"));
+await writeFile(swpath,sw.replace("'0.1.0-rdte.22'","'0.1.0-rdte.38'"));
 const mpath='dist/release.json',m=JSON.parse(await readFile(mpath,'utf8'));
 assert.equal(m.version,'0.2.0-rc.13');assert.equal(m.arenaVersion,'0.1.0-rdte.22');
-Object.assign(m,{version:'0.2.0-rc.26',arenaVersion:'0.1.0-rdte.35',channel:'research-only',qualification:'r185-framing-candidate-not-release',notes:'R158 guild color and panel remediation: closed opaque shell across both tiers, bounded centered Guardian edge view, icon rail and explicit beacon action receipts and mode admission. No physical tipping or slosh; research-only. R122 numerical WASM unchanged; physical and human acceptance pending.'});
+Object.assign(m,{version:'0.2.0-rc.29',arenaVersion:'0.1.0-rdte.38',channel:'research-only',qualification:'r194-studio-settings-fit-not-release',notes:'R158 guild color and panel remediation: closed opaque shell across both tiers, bounded centered Guardian edge view, icon rail and explicit beacon action receipts and mode admission. No physical tipping or slosh; research-only. R122 numerical WASM unchanged; physical and human acceptance pending.'});
 await writeFile(mpath,JSON.stringify(m,null,2)+'\n');
 assert.equal(createHash('sha256').update(await readFile(site+'/compiled.wasm')).digest('hex'),'6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4');
 console.log('R155 candidate metadata and numerical WASM identity verified');
