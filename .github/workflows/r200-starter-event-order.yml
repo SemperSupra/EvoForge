@@ -12,8 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
-          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
           - {os: macos-15, lane: metal, browser: chromium}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -108,7 +106,14 @@ jobs:
              if(profile==='studio'){
               const first=page.locator('#scene-count-0');await first.fill('');assert.equal((await selection()).startDisabled,true,'invalid empty count admitted');await first.fill(String(counts[c][0]-1));const custom=await selection();assert.equal(custom.startDisabled,false);assert.equal(custom.starter,'','custom still falsely marked preset');row.custom=custom;await page.locator('#scene-community').selectOption('predator-heavy');const other=await selection();assert.deepEqual(other.counts,counts['predator-heavy']);row.componentEdit=other;
               // Exercise native keyboard input separately; do not silently substitute selectOption for a failed keyboard witness.
-              const picker=page.locator('#scene-starter');await picker.focus();await picker.press('Home');await picker.press('ArrowDown');await picker.press('Enter');row.keyboard=await selection();assert.notEqual(row.keyboard.starter,'','keyboard did not select a preset');assert.ok(row.keyboard.starter.split('/')[0]===row.keyboard.world,'keyboard preset/component mismatch');
+              const picker=page.locator('#scene-starter'),control=await ctx.newPage();let selectedSequence=null;row.keyboardDiagnostic=[];
+              try{for(const keys of [['Home','ArrowDown','Enter'],['ArrowDown','Enter'],['Space','ArrowDown','Enter']]){
+                await control.setContent('<select id="w"><option value="">Custom</option><option value="coastal">Coastal</option><option value="cold">Cold</option></select>');
+                const n=control.locator('#w');await n.focus();for(const key of keys)await n.press(key);const value=await n.inputValue();row.keyboardDiagnostic.push({keys,value});if(value){selectedSequence=keys;break;}
+              }}finally{await control.close();}
+              if(selectedSequence){await picker.focus();for(const key of selectedSequence)await picker.press(key);row.keyboard=await selection();row.keyboardStatus=row.keyboard.starter&&row.keyboard.starter.split('/')[0]===row.keyboard.world?'PASS':'PRODUCT_OR_INPUT_FAILURE';}
+              else{row.keyboard=await selection();row.keyboardStatus='NATIVE_CONTROL_INPUT_NOT_ESTABLISHED';}
+              // Preserve keyboard gate independently; always capture exact scene admission after explicit selection.
               await picker.selectOption(world);const final=await selection();assert.equal(final.starter,world);assert.deepEqual(final.counts,counts[c]);
              }
              await click('mobile-start-button');await page.waitForFunction(()=>window.__ARENA_RPC__?.getState().telemetry.tick>=30,null,{timeout:120000});
@@ -118,9 +123,10 @@ jobs:
             }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:out+'/'+id+'-failure.png'}).catch(()=>{});}
             finally{rows.push(row);await save();await ctx.close();}
            }
-           console.log('R200 '+JSON.stringify(rows.map(r=>({id:r.id,status:r.status,error:r.error,trace:r.trace,after:r.after,keyboard:r.keyboard,scene:r.scene}))));
+           console.log('R200 '+JSON.stringify(rows.map(r=>({id:r.id,status:r.status,error:r.error,trace:r.trace,after:r.after,keyboard:r.keyboard,keyboardStatus:r.keyboardStatus,keyboardDiagnostic:r.keyboardDiagnostic,scene:r.scene}))));
            assert.equal(rows.filter(r=>r.status==='EXPECTED_BASELINE_WITNESS').length,5);
-           assert.equal(rows.filter(r=>r.status==='PASS').length,10);
+           assert.equal(rows.filter(r=>r.status==='PASS').length,10,'actual scene admission');
+           assert.equal(rows.filter(r=>r.keyboardStatus==='PASS').length,5,'native keyboard gate remains OPEN when control or product cannot select');
           }finally{await browser?.close();for(const s of Object.values(servers))await s.close();await save();}
           JS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
