@@ -1,0 +1,90 @@
+name: R205 matched founder-state Studio lighting experiment
+on:
+  push:
+    branches: [rdte/r205-matched-studio-lighting]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r205-matched-studio-lighting'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+          - {os: macos-15, lane: metal, browser: chromium}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Pin reviewed test scope and exact baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r205-evidence paired/r201/dist paired/lowlight
+          git diff --name-only d8101521dec9228f1020b5fa0f0644a2cf315477 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r205-matched-studio-lighting.yml' 'experiments/r205-matched-studio-lighting/browser.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15691881323/zip' -o paired/r201.zip
+          echo '14b8a5a1d4fe292bdf379220a07b87b25c8f089ac0d37d565253deab1c6b0258  paired/r201.zip' | shasum -a 256 -c -
+          unzip -q paired/r201.zip -d paired/r201/dist
+          test "$(find paired/r201/dist -type f | wc -l | tr -d ' ')" = 32
+          cp -R paired/r201/dist paired/lowlight/dist
+          printf '%s\n' 'Exact R201 baseline verified; render-only derived candidate; founder tick 0 comparison' > r205-evidence/preflight.txt
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const hash=v=>createHash('sha256').update(v).digest('hex'),root='paired/lowlight/dist/experiences/alife/',receipts={};
+          const replacements=[
+            ['webgpu-backend.js', [['col*max(.44,cam.targetPos.y),1.0);','col*max(.68,cam.targetPos.y),1.0);'],['color*max(.44,cam.targetPos.y),1.0);','color*max(.68,cam.targetPos.y),1.0);'],['col*max(.48,cam.targetPos.y),1.0);','col*max(.70,cam.targetPos.y),1.0);']]],
+            ['render-shaders.js', [['col*max(.44,cam.targetPos.y),1.0);','col*max(.68,cam.targetPos.y),1.0);'],['color*max(.44,cam.targetPos.y),1.0);','color*max(.68,cam.targetPos.y),1.0);'],['col*max(.48,cam.targetPos.y),1.0);','col*max(.70,cam.targetPos.y),1.0);']]]
+          ];
+          for(const [name,edits] of replacements){
+            const original=await readFile(root+name,'utf8');let s=original;
+            for(const [a,b] of edits){assert.equal(s.split(a).length,2,'exact fragment anchor '+name+' '+a);s=s.replace(a,()=>b);}
+            await writeFile(root+name,s);receipts[name]={before:hash(original),after:hash(s),edits};
+          }
+          await writeFile('r205-evidence/patch.json',JSON.stringify({scope:'render-only fragment brightness floors; no physical light, soil/terrain brightness, geometry, compute or telemetry change',files:receipts},null,2));
+          JS
+          for p in paired/r201/dist paired/lowlight/dist; do
+            echo "6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  $p/experiences/alife/compiled.wasm" | shasum -a 256 -c -
+          done
+          python3 - <<'PY'
+          import hashlib,pathlib
+          a=pathlib.Path('paired/r201/dist');b=pathlib.Path('paired/lowlight/dist')
+          x={p.relative_to(a).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in a.rglob('*') if p.is_file()}
+          y={p.relative_to(b).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in b.rglob('*') if p.is_file()}
+          assert len(x)==len(y)==32 and set(x)==set(y)
+          assert {k for k in x if x[k]!=y[k]}=={'experiences/alife/webgpu-backend.js','experiences/alife/render-shaders.js'}
+          PY
+          node --check paired/lowlight/dist/experiences/alife/webgpu-backend.js
+          node --check paired/lowlight/dist/experiences/alife/render-shaders.js
+          node --check experiments/r205-matched-studio-lighting/browser.mjs
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Actual paired daylight and Guardian legibility screenshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/r205-matched-studio-lighting/browser.mjs ${{ matrix.lane }} 2>&1 | tee r205-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r205-light-${{ matrix.lane }}
+          path: r205-evidence/
+          if-no-files-found: error
+          retention-days: 30
