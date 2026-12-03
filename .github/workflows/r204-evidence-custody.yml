@@ -1,0 +1,113 @@
+name: Preserve exact R204 held-out public evidence
+on:
+  push:
+    branches: [rdte/r204-evidence-custody]
+    paths: ['.github/workflows/r204-evidence-custody.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  custody:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r204-evidence-custody'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Preserve exact public result archives and selected original source PNGs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          python3 - <<'PY'
+          import base64,hashlib,io,json,os,pathlib,re,urllib.request,urllib.parse,zipfile
+          from urllib.error import HTTPError
+          repo='SemperSupra/EvoForge';branch='rdte/r204-evidence-custody'
+          assert os.environ['GITHUB_REPOSITORY']==repo and os.environ['GITHUB_REF_NAME']==branch
+          head=os.environ['GITHUB_SHA'];assert re.fullmatch('[a-f0-9]{40}',head)
+          token=os.environ['GH_TOKEN'];root='https://api.github.com/repos/'+repo
+          H=lambda b:hashlib.sha256(b).hexdigest()
+          def api(path,method='GET',data=None):
+              req=urllib.request.Request(root+path,data=None if data is None else json.dumps(data).encode(),method=method,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json','User-Agent':'EvoForge-R204-custody','X-GitHub-Api-Version':'2022-11-28'})
+              with urllib.request.urlopen(req,timeout=60) as r:return json.load(r)
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,headers,newurl):return None
+          def fetch(ident,digest,limit):
+              req=urllib.request.Request(root+'/actions/artifacts/'+str(ident)+'/zip',headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','User-Agent':'EvoForge-R204-custody'})
+              try:
+                  with urllib.request.build_opener(NoRedirect()).open(req,timeout=60) as r:data=r.read(limit+1)
+              except HTTPError as e:
+                  if e.code not in (301,302,303,307,308):raise
+                  location=e.headers['Location'];assert urllib.parse.urlparse(location).scheme=='https'
+                  with urllib.request.urlopen(urllib.request.Request(location,headers={'User-Agent':'EvoForge-R204-custody'}),timeout=60) as r:data=r.read(limit+1)
+              assert len(data)<=limit and H(data)==digest
+              return data
+          cmp=api('/compare/5cd685c91fd4a2da1b9f407a5435fd513961a0e0...'+head)
+          assert cmp['status']=='ahead' and cmp['total_commits']==1 and [(f['filename'],f['status']) for f in cmp['files']]==[('.github/workflows/r204-evidence-custody.yml','added')]
+          ref='/git/ref/heads/'+urllib.parse.quote(branch,safe='/');assert api(ref)['object']['sha']==head
+          run=api('/actions/runs/47067477161');assert run['head_sha']=='5cd685c91fd4a2da1b9f407a5435fd513961a0e0' and run['conclusion']=='success'
+          assets=api('/actions/runs/47067477161/artifacts?per_page=100')['artifacts']
+          specs=[
+            (15699996462,'r204-stimuli','3699f7f42d385fca607ac42b65d48cdc542ccdeb8f56d9946296e52c3b956850'),
+            (15700275722,'r204-oracle','8d8cd23ffbeac58afd1ebc5e6c50f530a83ac2d185ce129ec779378575d8a838'),
+            (15699734176,'r204-ocr','10fefff131f0dee6b10ca2472ca90760b2065a58d0a78baea2e23cee3555df67'),
+            (15700925306,'r204-vlm','f4837364579ad464547ae71e15275a979c8d3999e014fafd08b6c60fe99fc089'),
+            (15701835072,'r204-score','e403df31068ba18bb6c579273854ff940425fa3788cce50949884bd8a8853cec')]
+          entries=[];records=[];prefix='experiments/evidence/r204-heldout-clock/';data_by_name={}
+          def store(name,data,metadata):
+              blob=api('/git/blobs','POST',{'content':base64.b64encode(data).decode(),'encoding':'base64'})['sha']
+              entries.append({'path':prefix+name,'mode':'100644','type':'blob','sha':blob})
+              records.append({'filename':name,'sha256':H(data),'bytes':len(data),'git_blob':blob,**metadata})
+          for ident,name,digest in specs:
+              a=[x for x in assets if x['id']==ident];assert len(a)==1 and a[0]['name']==name and a[0]['digest']=='sha256:'+digest and not a[0]['expired']
+              data=fetch(ident,digest,2*1024*1024);data_by_name[name]=data
+              store(name+'.zip',data,{'artifact_id':ident,'kind':'original_result_archive'})
+          with zipfile.ZipFile(io.BytesIO(data_by_name['r204-oracle'])) as z:truth=json.loads(z.read('expected.json'))['cases']
+          selected=[x['source'] for x in truth if x['kind']=='actual'];assert len(selected)==18
+          original_sources={
+              'chromium':(15587427089,'73de38d49b17b10b87940e12083fc4ff23fea55243b8dab8329b3dc2ccf9755a'),
+              'webkit':(15587627621,'153427847ce419b2eac72fb72ab78fe5bfcf4582e86a4f5d13674966b23f94fd'),
+              'metal':(15589082608,'02cc35214fdf8c7d945c71b7adf08461329138dcc7c917d4505ad3da17a18797')}
+          package=io.BytesIO();source_manifest=[]
+          with zipfile.ZipFile(package,'w',compression=zipfile.ZIP_DEFLATED) as out:
+              def put(n,b):
+                  info=zipfile.ZipInfo(n,date_time=(1980,1,1,0,0,0));info.compress_type=zipfile.ZIP_DEFLATED;out.writestr(info,b)
+              for lane,(aid,sha) in original_sources.items():
+                  raw=fetch(aid,sha,8*1024*1024)
+                  with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                      receipt=z.read('receipt.json');r=json.loads(receipt);assert r['lane']==lane and r['source']=='d7921292749802f470f2c4452b3c24690e3ed08b'
+                      put(lane+'/receipt.json',receipt)
+                      sources=[x for x in selected if x['lane']==lane];assert len(sources)==6
+                      assert len({x['png'] for x in sources})==6
+                      for x in sorted(sources,key=lambda x:x['png']):
+                          assert x['artifact']==aid and x['archive_sha256']==sha and re.fullmatch('[0-9]+x[0-9]+-(en|de|th)-(day|night)\\.png',x['png'])
+                          png=z.read(x['png']);assert H(png)==x['png_sha256']
+                          put(lane+'/'+x['png'],png);source_manifest.append(x)
+              put('selected-source-manifest.json',(json.dumps(source_manifest,sort_keys=True,indent=2)+'\n').encode())
+          data=package.getvalue();assert len(data)<=8*1024*1024
+          store('r204-selected-original-screens.zip',data,{'kind':'derived_custody_package_exact_18_original_pngs_and_3_source_receipts','source_pngs':18})
+          manifest={'scope':'already-public R204 evidence and selected original source PNGs; custody only; no model admission','run':47067477161,'source':'5cd685c91fd4a2da1b9f407a5435fd513961a0e0','artifacts':records}
+          raw=(json.dumps(manifest,indent=2)+'\n').encode()
+          blob=api('/git/blobs','POST',{'content':base64.b64encode(raw).decode(),'encoding':'base64'})['sha']
+          entries.append({'path':prefix+'custody.json','mode':'100644','type':'blob','sha':blob})
+          parent=api('/git/commits/'+head);tree=api('/git/trees','POST',{'base_tree':parent['tree']['sha'],'tree':entries})['sha']
+          commit=api('/git/commits','POST',{'message':'Retain exact R204 results and selected original clock screenshots','tree':tree,'parents':[head]})['sha']
+          assert api(ref)['object']['sha']==head
+          updated=api('/git/refs/heads/'+urllib.parse.quote(branch,safe='/'),'PATCH',{'sha':commit,'force':False})
+          assert updated['object']['sha']==commit
+          for r in records:
+              obj=api('/git/blobs/'+r['git_blob']);assert obj['encoding']=='base64' and H(base64.b64decode(obj['content']))==r['sha256']
+          assert api(ref)['object']['sha']==commit
+          pathlib.Path('evidence/receipt.json').write_text(json.dumps({**manifest,'commit':commit,'branch':branch,'verified':True},indent=2))
+          print('durable R204 custody',commit,len(records))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r204-durable-custody
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
