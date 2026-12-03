@@ -1,0 +1,17 @@
+{
+  "action": "publish-online-evaluation-preview",
+  "scope": "preview/r197/",
+  "production_source": "02d587a0d684fb59af5d097ca6b81dfd5c87bf0a",
+  "source": "d7921292749802f470f2c4452b3c24690e3ed08b",
+  "qualification_source": "44d90de60be71a50850f09092f5a6b5129ce68b3",
+  "build_run": 46843704722,
+  "qualification_run": 47044508942,
+  "site_artifact": 15586726591,
+  "site_digest": "9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb",
+  "site_manifest": "7382115e8038c998f00637a6afe9422d08db5b260d9c952676c5dec1c7977221",
+  "prior_artifact": 15364623752,
+  "prior_digest": "6c930588a459e84ef9988b7868070788f409613c440a5b752f82cda4f2017a81",
+  "prior_manifest": "c5e2ad8a7eb8d8f8befd3e95ffd46dad278b2246f05325b247c5559ab8c5ab2b",
+  "prior_audit": 15442414648,
+  "prior_audit_digest": "f68e29c869d8fb61ffb9104a9f6233c7d883eb4b776f86031b8d97ebd2ce5793"
+}
