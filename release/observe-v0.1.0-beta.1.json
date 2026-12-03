@@ -1,0 +1,83 @@
+{
+  "schema": "evoforge.release.v1",
+  "id": "observe-v0.1.0-beta.1",
+  "product": "EvoForge Observe",
+  "version": "0.1.0-beta.1",
+  "channel": "public-beta",
+  "prerelease": true,
+  "stablePromotionAuthorized": false,
+  "publicationDate": "2026-12-03",
+  "tag": "observe-v0.1.0-beta.1",
+  "pinnedPublicSource": "d7921292749802f470f2c4452b3c24690e3ed08b",
+  "frozenSourceBranch": "rdte/r197-clock-legibility",
+  "releaseMetadataBranch": "release/observe-v0.1.0-beta.1",
+  "productArtifact": {
+    "run": 46843704722,
+    "id": 15586726591,
+    "name": "r197-isolated-site",
+    "releaseAsset": "evoforge-observe-v0.1.0-beta.1-site.zip",
+    "sha256": "9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb",
+    "fileCount": 32,
+    "bytes": 245442,
+    "fileManifestSha256": "7382115e8038c998f00637a6afe9422d08db5b260d9c952676c5dec1c7977221",
+    "numericalWasmSha256": "6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4",
+    "internalPackageVersion": "0.2.0-rc.31",
+    "internalArenaVersion": "0.1.0-rdte.40",
+    "internalChannel": "research-only",
+    "internalQualification": "r197-clock-fit-candidate-not-release",
+    "preserveExactBytes": true
+  },
+  "verified": {
+    "sourceBuild": {
+      "run": 46843704722,
+      "head": "d7921292749802f470f2c4452b3c24690e3ed08b",
+      "jobs": 5
+    },
+    "combinedRegression": {
+      "run": 47044508942,
+      "head": "44d90de60be71a50850f09092f5a6b5129ce68b3",
+      "jobs": 15,
+      "verifiedArchives": 21,
+      "verifiedScreenshots": 1615,
+      "observeEnduranceJourneys": 45
+    },
+    "namedPublication": {
+      "run": 47047248759,
+      "head": "bfe60023d8c99e53b26c1aaed4528360d9cb8d8c",
+      "jobs": 3,
+      "verifiedLiveFiles": 250
+    },
+    "liveLifecycle": {
+      "run": 47055172362,
+      "head": "592009d194b157d8fc5ca6e4a2cfac54872f9474",
+      "jobs": 4,
+      "verifiedLiveFiles": 250,
+      "sessions": 3,
+      "secondsPerSession": 600,
+      "physicalDevice": false
+    }
+  },
+  "publicReview": "https://sempersupra.github.io/EvoForge/preview/r197/experiences/alife/index.html?profile=observe-lite&mode=observe&backend=webgl2&lang=en",
+  "liveManifestSha256": "782b95349f4f8eee617f6a08f38d7d84a43bce874988885fc64263403d6aa8a9",
+  "stableRootSource": "02d587a0d684fb59af5d097ca6b81dfd5c87bf0a",
+  "pagesHead": "bfe60023d8c99e53b26c1aaed4528360d9cb8d8c",
+  "stableRootHold": true,
+  "shipScope": [
+    "Compact Observe profile; five curated starter worlds",
+    "Current single-parent mutation model for evolving creatures and plant-food resource field",
+    "Camera navigation, Guardian edge view, simulated day/night, pause/resume",
+    "Qualified hosted Chromium/WebKit CPU/WASM-WebGL2 and macOS Chromium WebGPU/Metal routes",
+    "English/German/Thai compact interface; translations provisional"
+  ],
+  "notCertified": [
+    "Physical iPhone or Android, actual touch/pinch lifecycle and device thermal/battery behavior",
+    "Native VoiceOver, keyboard accessibility and human locale/visual acceptance",
+    "Hosted iOS Simulator historical GL1285 tick0 unresolved",
+    "Offline/PWA operation; R202 observed no registered workers",
+    "Studio/Play and other experiences present in exact multi-experience archive but outside this beta's supported scope",
+    "R201 Studio selector correction, R205 experimental lighting, later biological/physics/authoring features",
+    "Unrestricted stable or production-root promotion"
+  ],
+  "rollback": "Existing stable R50 root and release-source remain unchanged; preserve all historical previews. Beta is an additive GitHub prerelease pointing to existing named R197 online evaluation; no Pages change. Any withdrawal or corrective release must preserve audit evidence, never rewrite tag or artifact.",
+  "note": "Formal outer beta designation records the exact already qualified R197 bytes, not a rebuild or version mutation. No stable certification."
+}
