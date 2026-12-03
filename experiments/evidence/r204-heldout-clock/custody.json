@@ -1,0 +1,55 @@
+{
+  "scope": "already-public R204 evidence and selected original source PNGs; custody only; no model admission",
+  "run": 47067477161,
+  "source": "5cd685c91fd4a2da1b9f407a5435fd513961a0e0",
+  "artifacts": [
+    {
+      "filename": "r204-stimuli.zip",
+      "sha256": "3699f7f42d385fca607ac42b65d48cdc542ccdeb8f56d9946296e52c3b956850",
+      "bytes": 45673,
+      "git_blob": "97cae6afeb3fb11cc1c3f4de5a193f6ac634bfbd",
+      "artifact_id": 15699996462,
+      "kind": "original_result_archive"
+    },
+    {
+      "filename": "r204-oracle.zip",
+      "sha256": "8d8cd23ffbeac58afd1ebc5e6c50f530a83ac2d185ce129ec779378575d8a838",
+      "bytes": 3064,
+      "git_blob": "45ff4635028e4177537f8a705159f90f5f0c9c92",
+      "artifact_id": 15700275722,
+      "kind": "original_result_archive"
+    },
+    {
+      "filename": "r204-ocr.zip",
+      "sha256": "10fefff131f0dee6b10ca2472ca90760b2065a58d0a78baea2e23cee3555df67",
+      "bytes": 3129,
+      "git_blob": "6b1da4f80116477d66986da8e9fa202e694401bb",
+      "artifact_id": 15699734176,
+      "kind": "original_result_archive"
+    },
+    {
+      "filename": "r204-vlm.zip",
+      "sha256": "f4837364579ad464547ae71e15275a979c8d3999e014fafd08b6c60fe99fc089",
+      "bytes": 4690,
+      "git_blob": "ed27eaecbc0e293606856d533a52548fcaeaafc0",
+      "artifact_id": 15700925306,
+      "kind": "original_result_archive"
+    },
+    {
+      "filename": "r204-score.zip",
+      "sha256": "e403df31068ba18bb6c579273854ff940425fa3788cce50949884bd8a8853cec",
+      "bytes": 2093,
+      "git_blob": "99e90e007ef4c0a6fdef41c7a39ca00bab77ec0a",
+      "artifact_id": 15701835072,
+      "kind": "original_result_archive"
+    },
+    {
+      "filename": "r204-selected-original-screens.zip",
+      "sha256": "44988b0493e567153932c7bd6f56135c7ee41fb377b3e8326143c9dba8dbd3f8",
+      "bytes": 1130038,
+      "git_blob": "e52ddbb9b7dc59199058f6fd046e486fd6c6f58c",
+      "kind": "derived_custody_package_exact_18_original_pngs_and_3_source_receipts",
+      "source_pngs": 18
+    }
+  ]
+}
