@@ -1,0 +1,418 @@
+name: R199 exact R197 Observe release qualification and endurance
+on:
+  push:
+    branches: [rdte/r199-r197-exact-acceptance]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r199-r197-exact-acceptance'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+          - {os: macos-15, lane: metal, browser: chromium}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Confirm test-only scope and retrieve exact public artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only d7921292749802f470f2c4452b3c24690e3ed08b HEAD)" = '.github/workflows/r199-r197-exact-acceptance.yml'
+          mkdir -p paired/r197/dist receipts
+          fetch() {
+            local label="$1" id="$2" digest="$3"
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$id/zip" -o "paired/$label.zip"
+            echo "$digest  paired/$label.zip" | shasum -a 256 -c -
+            unzip -q "paired/$label.zip" -d "paired/$label/dist"
+            test "$(find "paired/$label/dist" -type f | wc -l | tr -d ' ')" = 32
+            echo "6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  paired/$label/dist/experiences/alife/compiled.wasm" | shasum -a 256 -c -
+          }
+
+          fetch r197 15586726591 9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Actual compact browser biome and locale journeys
+        env:
+          LANE: ${{ matrix.lane }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium,webkit} from '@playwright/test';
+          import {serve} from './experiments/human-ux-r58/server.mjs';
+          import {configureNativeInput} from './experiments/native-input-r107.mjs';
+          import {writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          import {resolve} from 'node:path';
+          const lane=process.env.LANE,native=lane==='metal',root=process.cwd(),rows=[];
+          const worlds=['coastal/aquatic/lean','tropical/balanced/rich','cold/land/rich','temperate/balanced/rich','desert/land/rich'];
+          const langs=['en','de','th'];
+          process.chdir(resolve(root,'paired/r197'));const server=await serve();process.chdir(root);
+          let browser;
+          const save=()=>writeFile(resolve(root,'receipts/receipt.json'),JSON.stringify({lane,artifact:15586726591,physicalDevice:false,rows},null,2));
+          const read=page=>page.evaluate(()=>{
+           const a=window.__ARENA_RPC__,s=a.getState(),c=a.getColorPresentation(),p=a.getPresentationProfile();
+           const rect=id=>{const e=document.getElementById(id);if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom,scroll:e.scrollWidth-e.clientWidth,visible:!!(r.width&&r.height&&getComputedStyle(e).visibility!=='hidden')};};
+           const toolbar=[...document.querySelectorAll('#lite-toolbar button,#lite-toolbar a')].filter(e=>e.getClientRects().length).map(e=>({id:e.id,label:e.getAttribute('aria-label')||e.textContent.trim(),...rect(e.id)}));
+           return {tick:s.tick,phase:s.phase,sampleTick:s.telemetry.tick,backend:a.getCapabilities().activeBackend,profile:p.id,world:p.sceneWorld,lang:document.documentElement.lang,mode:c.mode,viewport:{w:innerWidth,h:innerHeight},overflow:document.documentElement.scrollWidth-innerWidth,toolbar,picker:rect('lite-color-mode'),guardian:rect('lite-guardian'),returnButton:rect('guardian-return'),dock:rect('lite-docks'),colorPanel:rect('lite-color-controls'),colorToggle:rect('lite-color-toggle'),populations:s.telemetry.populations,guildCounts:c.guildCounts,submittedCamera:s.visual.submittedCamera,guardianDrawn:document.getElementById('canvas').dataset.guardianDrawn};
+          });
+          try{
+           browser=await(lane==='webkit'?webkit:chromium).launch(native?{channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']}:lane==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:undefined);
+           for(const [wi,world] of worlds.entries())for(const [li,lang] of langs.entries()){
+            const portrait=(wi+li+(['chromium','webkit','metal'].indexOf(lane)))%2===0,viewport=portrait?{width:390,height:844}:{width:730,height:245};
+            const id=world.split('/')[0]+'-'+lang+'-'+(portrait?'portrait':'landscape'),row={id,world,lang,viewport,lane,status:'NOT_RUN',screens:{},errors:[],httpErrors:[]};
+            const ctx=await browser.newContext({viewport,hasTouch:true,deviceScaleFactor:1,serviceWorkers:'block'});let page;
+            try{
+             page=await ctx.newPage();page.setDefaultTimeout(20000);
+             if(native)await configureNativeInput(ctx,page,true,'r164-biome-locale');
+             page.on('pageerror',e=>row.errors.push(e.message));page.on('response',r=>{if(r.status()>=400)row.httpErrors.push({url:r.url(),status:r.status()});});
+             const click=id=>page.locator('#'+id).click();
+             const shot=async label=>{await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r))))));await page.waitForTimeout(150);const b=await page.screenshot({path:resolve(root,'receipts',id+'-'+label+'.png')});row.screens[label]={sha256:createHash('sha256').update(b).digest('hex'),state:await read(page)};};
+             await page.goto(server.base+'experiences/alife/index.html?profile=observe-lite&mode=observe&backend='+(native?'webgpu':'webgl2')+'&lang='+lang+'&starter='+world);
+             await page.locator('#mobile-start').waitFor({state:'visible'});await page.locator('#scene-starter').selectOption(world);await click('mobile-start-button');
+             await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||(s?.telemetry?.sampled&&s.telemetry.tick>=30);},null,{timeout:120000});
+             const before=await read(page);row.before=before;assert.equal(before.phase,'running');assert.equal(before.profile,'observe-lite');assert.equal(before.lang,lang);assert.equal(before.world,world.split('/')[0]);assert.equal(before.backend,native?'webgpu':'cpu-wasm-webgl2');assert.ok(before.overflow<=1);
+             const duration=wi<2?90000:20000;row.plannedDurationMs=duration;row.enduranceSamples=[];const start=performance.now();let previous=before;
+             while(performance.now()-start<duration){await page.waitForTimeout(Math.min(5000,Math.max(1,duration-(performance.now()-start))));const x=await read(page);const elapsed=performance.now()-start;row.enduranceSamples.push({elapsed,tick:x.tick,sampleTick:x.sampleTick,phase:x.phase});assert.equal(x.phase,'running');assert.ok(x.tick>previous.tick&&x.sampleTick>=previous.sampleTick,'endurance stall or telemetry rollback');assert.ok(x.tick-x.sampleTick<=30,'stale telemetry');previous=x;}
+             const after=previous;row.elapsedMs=performance.now()-start;row.rate=(after.tick-before.tick)/(row.elapsedMs/1000);assert.ok(row.rate>=10.8&&row.rate<=12.5,'Observe tick rate '+row.rate);
+             assert.ok(after.sampleTick>before.sampleTick);await click('lite-pause');const paused=await read(page);assert.equal(paused.phase,'paused');
+             await shot('world');assert.equal(row.screens.world.state.guardianDrawn,'false','Guardian concealed in normal view');
+             await click('lite-controls-toggle');if(!portrait){assert.ok(!(await page.locator('#lite-color-mode').isVisible()),'camera mode did not hide color panel');await shot('camera-dock');for(const hand of ['left','right','both']){await page.locator('#lite-hand').selectOption(hand);const geometry=await page.evaluate(()=>{const d=document.getElementById('lite-docks'),b=document.getElementById('lite-color-toggle').getBoundingClientRect(),h=document.getElementById('lite-side-label').getBoundingClientRect();return {hand:d.dataset.hand,overlap:Math.max(0,Math.min(b.right,h.right)-Math.max(b.left,h.left))*Math.max(0,Math.min(b.bottom,h.bottom)-Math.max(b.top,h.top))};});assert.equal(geometry.hand,hand);assert.equal(geometry.overlap,0,'layout overlaps color disclosure');}await click('lite-color-toggle');}await page.locator('#lite-color-mode').selectOption('guild');await shot('guild-dock');
+             const d=row.screens['guild-dock'].state,p=d.picker,g=d.guardian;
+             assert.ok(p?.visible&&g?.visible);assert.equal(Math.max(0,Math.min(p.right,g.right)-Math.max(p.x,g.x))*Math.max(0,Math.min(p.bottom,g.bottom)-Math.max(p.y,g.y)),0,'picker and Guardian overlap');
+             assert.equal(d.mode,'guild');assert.ok(d.overflow<=1);
+             row.dockViewportFraction=d.colorPanel?.visible?d.colorPanel.w*d.colorPanel.h/(viewport.width*viewport.height):null;
+             if(!portrait){assert.ok(d.colorPanel.right<=viewport.width*.35,'color panel enters central viewing corridor');assert.ok(d.colorPanel.bottom<=viewport.height&&d.colorPanel.y>=50,'color panel outside safe region');assert.ok(await page.locator('#lite-color-toggle').getAttribute('aria-expanded')==='true');const scroll=await page.locator('#lite-color-controls').evaluate(e=>({height:e.clientHeight,scroll:e.scrollHeight,overflow:getComputedStyle(e).overflowY}));row.colorScroll=scroll;assert.ok(scroll.scroll<=scroll.height+1||['auto','scroll'].includes(scroll.overflow));await page.locator('#lite-color-mode').focus();assert.equal(await page.evaluate(()=>document.activeElement?.id),'lite-color-mode');}
+             await click('lite-guardian');await shot('guardian');assert.equal(row.screens.guardian.state.guardianDrawn,'true','Guardian revealed in edge view');
+             const gb=row.screens.guardian.state.returnButton;assert.ok(gb?.visible&&gb.x>=0&&gb.y>=0&&gb.right<=viewport.width+1&&gb.bottom<=viewport.height+1);
+             if(!portrait)assert.ok(gb.x>viewport.width*.65);
+             await click('guardian-return');await shot('return');assert.equal(row.screens.return.state.guardianDrawn,'false','Guardian concealed after return');
+             assert.equal((await read(page)).tick,paused.tick);await click('lite-pause');await page.waitForFunction(t=>window.__ARENA_RPC__.getState().tick>t,paused.tick,{timeout:15000});row.resumePass=true;
+             assert.deepEqual(row.errors,[]);assert.deepEqual(row.httpErrors,[]);row.status='PASS';
+            }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:resolve(root,'receipts',id+'-failure.png')}).catch(()=>{});}
+            finally{rows.push(row);await save();await ctx.close();}
+           }
+           console.log(JSON.stringify({lane,rows:rows.map(r=>({id:r.id,status:r.status,error:r.error,rate:r.rate,dockViewportFraction:r.dockViewportFraction}))}));
+           assert.ok(rows.length===15&&rows.every(r=>r.status==='PASS'&&r.resumePass),'one or more biome locale scenarios failed');assert.equal(rows.filter(r=>r.plannedDurationMs===90000).length,6);
+          }finally{await browser?.close();await server.close();await save();}
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r199-endurance-${{ matrix.lane }}
+          path: receipts/
+          if-no-files-found: error
+          retention-days: 30
+
+  browser:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r199-r197-exact-acceptance'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            lane: chromium
+            browser: chromium
+          - os: ubuntu-24.04
+            lane: webkit
+            browser: webkit
+          - os: macos-15
+            lane: metal
+            browser: chromium
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - name: Fetch and verify exact R197 site (no rebuild)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only d7921292749802f470f2c4452b3c24690e3ed08b HEAD)" = '.github/workflows/r199-r197-exact-acceptance.yml'
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15586726591/zip' -o "$RUNNER_TEMP/r197-site.zip"
+          echo "9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb  $RUNNER_TEMP/r197-site.zip" | shasum -a 256 -c -
+          mkdir -p dist
+          unzip -q "$RUNNER_TEMP/r197-site.zip" -d dist
+          test "$(find dist -type f | wc -l | tr -d ' ')" = 32
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  dist/experiences/alife/compiled.wasm' | shasum -a 256 -c -
+          # Correct only old hardcoded artifact label in harness receipts, no assertions changed.
+          node --input-type=module -e "import fs from 'node:fs'; for (const p of ['experiments/r189-observe-qa/interaction.mjs','experiments/r190-studio-qa/interaction.mjs','experiments/r192-responsive-qa/visual.mjs','experiments/r193-select-contrast/browser.mjs','experiments/r194-settings-qa/browser.mjs']) {const s=fs.readFileSync(p,'utf8');fs.writeFileSync(p,s.replaceAll('r195-isolated-site','r197-isolated-site'));}"
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Explicitly adapt scoped regression to new landscape disclosure contract
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const path='experiments/r158-guild-color-panels/browser.mjs',s=await readFile(path,'utf8'),a="await click('lite-controls-toggle');assert.ok(await page.locator('#lite-color-mode').isVisible());",b="await click('lite-controls-toggle');if(c.id==='landscape'){const toggle=page.locator('#lite-color-toggle');assert.ok(await toggle.isVisible());assert.ok(!(await page.locator('#lite-color-mode').isVisible()));await toggle.focus();await page.keyboard.press('Enter');assert.equal(await toggle.getAttribute('aria-expanded'),'true');assert.equal(await page.evaluate(()=>document.activeElement?.id),'lite-color-toggle');const box=await page.locator('#lite-color-controls').boundingBox();assert.ok(box.x+box.width<=c.viewport.width*.35);await page.locator('#lite-color-mode').focus();assert.equal(await page.evaluate(()=>document.activeElement?.id),'lite-color-mode');await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.ok(!(await page.locator('#lite-color-mode').isVisible()));await toggle.click();}assert.ok(await page.locator('#lite-color-mode').isVisible());";assert.equal(s.split(a).length,2);await writeFile(path,s.replace(a,()=>b));
+          JS
+      - name: Require actual submitted Guardian visibility markers
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const path='experiments/r158-guild-color-panels/browser.mjs';let s=await readFile(path,'utf8');
+          const a="await click('lite-guardian');await shot('guardian');",b="await click('lite-guardian');await shot('guardian');await page.waitForFunction(()=>document.getElementById('canvas').dataset.guardianDrawn==='true');";
+          const c="await click('guardian-return');await settle(page);",d="await click('guardian-return');await settle(page);await page.waitForFunction(()=>document.getElementById('canvas').dataset.guardianDrawn==='false');";
+          assert.equal(s.split(a).length,2);assert.equal(s.split(c).length,2);await writeFile(path,s.replace(a,()=>b).replace(c,()=>d));
+          JS
+      - name: Explicitly qualify the desktop split right rail (retain overflow and central corridor gates)
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const path='experiments/r158-guild-color-panels/browser.mjs',s=await readFile(path,'utf8'),a="if(l.world.display!=='none'&&l.world.visibility!=='hidden'){assert.ok(l.world.bottom>=l.height-10&&l.world.h>l.height*.70);assert.ok(l.world.overflow<=2);assert.ok(l.dock.x>=l.life.x+l.life.w&&l.dock.x+l.dock.w<=l.world.x,'dock intersects side panel');}",b="if(l.world.display!=='none'&&l.world.visibility!=='hidden'){assert.ok(l.world.overflow<=2,'default world panel overflow');if(c.id==='desktop'&&l.width>=1200&&l.height>=600){assert.ok(l.dock.x>=l.width*.65,'side dock obstructs world');assert.ok(l.world.bottom<=l.dock.y+1&&l.world.bottom>=l.dock.y-20&&l.world.h>l.height*.40,'world panel must occupy remaining right rail above dock');}else{assert.ok(l.world.bottom>=l.height-10&&l.world.h>l.height*.70);assert.ok(l.dock.x>=l.life.x+l.life.w&&l.dock.x+l.dock.w<=l.world.x,'dock intersects side panel');}}";
+          assert.equal(s.split(a).length,2);await writeFile(path,s.replace(a,()=>b));
+          JS
+      - run: node experiments/r158-guild-color-panels/browser.mjs ${{ matrix.lane }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r199-scoped-${{ matrix.lane }}
+          path: r158-qa-${{ matrix.lane }}/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Actual settings reachability and accessible names in light/dark
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r194-evidence
+          node --check experiments/r194-settings-qa/browser.mjs
+          node experiments/r194-settings-qa/browser.mjs ${{ matrix.lane }} 2>&1 | tee r194-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r199-settings-${{ matrix.lane }}
+          path: r194-evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Actual native select contrast and interaction
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r193-evidence
+          node --check experiments/r193-select-contrast/browser.mjs
+          node experiments/r193-select-contrast/browser.mjs ${{ matrix.lane }} 2>&1 | tee r193-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r199-select-${{ matrix.lane }}
+          path: r193-evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  observe-interaction:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r199-r197-exact-acceptance'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            lane: chromium
+            browser: chromium
+          - os: ubuntu-24.04
+            lane: webkit
+            browser: webkit
+          - os: macos-15
+            lane: metal
+            browser: chromium
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - name: Fetch and verify exact R197 site (no rebuild)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only d7921292749802f470f2c4452b3c24690e3ed08b HEAD)" = '.github/workflows/r199-r197-exact-acceptance.yml'
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15586726591/zip' -o "$RUNNER_TEMP/r197-site.zip"
+          echo "9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb  $RUNNER_TEMP/r197-site.zip" | shasum -a 256 -c -
+          mkdir -p dist
+          unzip -q "$RUNNER_TEMP/r197-site.zip" -d dist
+          test "$(find dist -type f | wc -l | tr -d ' ')" = 32
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  dist/experiences/alife/compiled.wasm' | shasum -a 256 -c -
+          # Correct only old hardcoded artifact label in harness receipts, no assertions changed.
+          node --input-type=module -e "import fs from 'node:fs'; for (const p of ['experiments/r189-observe-qa/interaction.mjs','experiments/r190-studio-qa/interaction.mjs','experiments/r192-responsive-qa/visual.mjs','experiments/r193-select-contrast/browser.mjs','experiments/r194-settings-qa/browser.mjs']) {const s=fs.readFileSync(p,'utf8');fs.writeFileSync(p,s.replaceAll('r195-isolated-site','r197-isolated-site'));}"
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Actual Observe interaction and state oracles
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r189-evidence
+          node --check experiments/r189-observe-qa/interaction.mjs
+          node experiments/r189-observe-qa/interaction.mjs ${{ matrix.lane }} 2>&1 | tee r189-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r199-observe-${{ matrix.lane }}
+          path: r189-evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  studio-interaction:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r199-r197-exact-acceptance'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            lane: chromium
+            browser: chromium
+          - os: ubuntu-24.04
+            lane: webkit
+            browser: webkit
+          - os: macos-15
+            lane: metal
+            browser: chromium
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - name: Fetch and verify exact R197 site (no rebuild)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only d7921292749802f470f2c4452b3c24690e3ed08b HEAD)" = '.github/workflows/r199-r197-exact-acceptance.yml'
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15586726591/zip' -o "$RUNNER_TEMP/r197-site.zip"
+          echo "9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb  $RUNNER_TEMP/r197-site.zip" | shasum -a 256 -c -
+          mkdir -p dist
+          unzip -q "$RUNNER_TEMP/r197-site.zip" -d dist
+          test "$(find dist -type f | wc -l | tr -d ' ')" = 32
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  dist/experiences/alife/compiled.wasm' | shasum -a 256 -c -
+          # Correct only old hardcoded artifact label in harness receipts, no assertions changed.
+          node --input-type=module -e "import fs from 'node:fs'; for (const p of ['experiments/r189-observe-qa/interaction.mjs','experiments/r190-studio-qa/interaction.mjs','experiments/r192-responsive-qa/visual.mjs','experiments/r193-select-contrast/browser.mjs','experiments/r194-settings-qa/browser.mjs']) {const s=fs.readFileSync(p,'utf8');fs.writeFileSync(p,s.replaceAll('r195-isolated-site','r197-isolated-site'));}"
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Actual Studio interaction and state oracles
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r190-evidence
+          node --check experiments/r190-studio-qa/interaction.mjs
+          node experiments/r190-studio-qa/interaction.mjs ${{ matrix.lane }} 2>&1 | tee r190-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r199-studio-${{ matrix.lane }}
+          path: r190-evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  responsive:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r199-r197-exact-acceptance'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            lane: chromium
+            browser: chromium
+          - os: ubuntu-24.04
+            lane: webkit
+            browser: webkit
+          - os: macos-15
+            lane: metal
+            browser: chromium
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - name: Fetch and verify exact R197 site (no rebuild)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only d7921292749802f470f2c4452b3c24690e3ed08b HEAD)" = '.github/workflows/r199-r197-exact-acceptance.yml'
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15586726591/zip' -o "$RUNNER_TEMP/r197-site.zip"
+          echo "9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb  $RUNNER_TEMP/r197-site.zip" | shasum -a 256 -c -
+          mkdir -p dist
+          unzip -q "$RUNNER_TEMP/r197-site.zip" -d dist
+          test "$(find dist -type f | wc -l | tr -d ' ')" = 32
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  dist/experiences/alife/compiled.wasm' | shasum -a 256 -c -
+          # Correct only old hardcoded artifact label in harness receipts, no assertions changed.
+          node --input-type=module -e "import fs from 'node:fs'; for (const p of ['experiments/r189-observe-qa/interaction.mjs','experiments/r190-studio-qa/interaction.mjs','experiments/r192-responsive-qa/visual.mjs','experiments/r193-select-contrast/browser.mjs','experiments/r194-settings-qa/browser.mjs']) {const s=fs.readFileSync(p,'utf8');fs.writeFileSync(p,s.replaceAll('r195-isolated-site','r197-isolated-site'));}"
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Responsive visual, geometry and accessibility audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r192-evidence
+          node --check experiments/r192-responsive-qa/visual.mjs
+          node experiments/r192-responsive-qa/visual.mjs ${{ matrix.lane }} 2>&1 | tee r192-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r199-responsive-${{ matrix.lane }}
+          path: r192-evidence/
+          if-no-files-found: error
+          retention-days: 30
