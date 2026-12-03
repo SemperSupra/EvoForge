@@ -1,4 +1,4 @@
-name: R202 exact live R197 lifecycle retry: landscape Colors disclosure
+name: 'R202 exact live R197 lifecycle retry: landscape Colors disclosure'
 on:
   push:
     branches: [rdte/r202-live-r197-lifecycle-retry]
