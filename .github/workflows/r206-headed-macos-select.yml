@@ -1,0 +1,99 @@
+name: R206 headed macOS native select browser witness
+on:
+  push:
+    branches: [rdte/r206-headed-macos-select]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  keyboard:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r206-headed-macos-select'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Exact artifact and reviewed test scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only d8101521dec9228f1020b5fa0f0644a2cf315477 HEAD)" = '.github/workflows/r206-headed-macos-select.yml'
+          mkdir -p r206-evidence paired/r201/dist
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15691881323/zip' -o paired/r201.zip
+          echo '14b8a5a1d4fe292bdf379220a07b87b25c8f089ac0d37d565253deab1c6b0258  paired/r201.zip' | shasum -a 256 -c -
+          unzip -q paired/r201.zip -d paired/r201/dist
+          test "$(find paired/r201/dist -type f | wc -l | tr -d ' ')" = 32
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  paired/r201/dist/experiences/alife/compiled.wasm' | shasum -a 256 -c -
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install chromium
+      - name: Actual headed browser keyboard control and product admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium} from '@playwright/test';
+          import {serve} from './experiments/human-ux-r58/server.mjs';
+          import {mkdir,writeFile} from 'node:fs/promises';
+          import {resolve} from 'node:path';
+          import {createHash} from 'node:crypto';
+          const root=process.cwd(),out=resolve('r206-evidence');await mkdir(out,{recursive:true});
+          const report={scope:'hosted macOS headed Chromium browser-dispatched keyboard only, not physical hardware or VoiceOver',artifact:15691881323,status:'NOT_RUN',attempts:[],product:[],screens:{},errors:[]};
+          const save=()=>writeFile(out+'/receipt.json',JSON.stringify(report,null,2));
+          process.chdir(resolve(root,'paired/r201'));const server=await serve();process.chdir(root);
+          let browser,ctx,page;
+          const trace=()=>{window.__R206_TRACE=[];for(const e of ['focus','keydown','keyup','input','change'])document.addEventListener(e,x=>{if(x.target?.tagName==='SELECT')window.__R206_TRACE.push({event:e,key:x.key||null,id:x.target.id,value:x.target.value,trusted:x.isTrusted,active:document.activeElement?.id});},true);};
+          const snapshot=page=>page.evaluate(()=>({focus:document.hasFocus(),active:document.activeElement?.id,trace:window.__R206_TRACE}));
+          const shot=async(label)=>{const bytes=await page.screenshot({path:out+'/'+label+'.png'});report.screens[label]=createHash('sha256').update(bytes).digest('hex');await save();};
+          try{
+           browser=await chromium.launch({channel:'chromium',headless:false,args:['--enable-unsafe-webgpu']});report.browserVersion=browser.version();
+           ctx=await browser.newContext({viewport:{width:1440,height:900},deviceScaleFactor:1,serviceWorkers:'block'});page=await ctx.newPage();page.setDefaultTimeout(15000);await page.bringToFront();
+           let sequence=null;
+           for(const keys of [['ArrowDown','Enter'],['Space','ArrowDown','Enter'],['Alt+ArrowDown','ArrowDown','Enter'],['Home','ArrowDown','Enter']]){
+            await page.setContent('<select id="w"><option value="">Custom</option><option value="coastal">Coastal</option><option value="cold">Cold</option></select>');
+            await page.evaluate(trace);await page.locator('#w').focus();await page.bringToFront();const before=await snapshot(page);
+            for(const key of keys){await page.keyboard.press(key);await page.waitForTimeout(120);}
+            await page.waitForTimeout(250);const value=await page.locator('#w').inputValue(),after=await snapshot(page);report.attempts.push({keys,value,before,after});await shot('control-'+report.attempts.length);
+            if(value&&after.trace.some(x=>x.event==='change'&&x.trusted)){sequence=keys;break;}
+           }
+           assert.ok(sequence,'headed native plain select did not establish a trusted keyboard selection');
+           report.controlSequence=sequence;await page.close();
+           const counts={aquatic:[3,0,0,6,3,4],balanced:[6,2,2,2,2,2],land:[8,3,3,1,0,1],'predator-heavy':[0,6,5,0,5,0]};
+           for(const lang of ['en','de','th']){
+            page=await ctx.newPage();await page.bringToFront();page.setDefaultTimeout(20000);page.on('pageerror',e=>report.errors.push(e.message));
+            const row={lang,status:'NOT_RUN'};report.product.push(row);
+            const click=id=>page.locator('#'+id).click();
+            await page.goto(server.base+'experiences/alife/index.html?sceneLab=1&profile=studio&mode=play&backend=webgpu&lang='+lang+'&seed=42');
+            await page.locator('#mobile-start').waitFor({state:'visible'});await click('mobile-check-graphics');await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled&&!document.getElementById('scene-lab').disabled);
+            await page.locator('#scene-count-0').fill('2');
+            const picker=page.locator('#scene-starter');assert.equal(await picker.inputValue(),'','expected valid custom composition before keyboard selection');
+            await page.evaluate(trace);await picker.focus();await page.bringToFront();row.before=await snapshot(page);
+            for(const key of sequence){await page.keyboard.press(key);await page.waitForTimeout(120);}
+            await page.waitForTimeout(250);row.after=await snapshot(page);row.selected=await picker.inputValue();
+            assert.ok(row.selected&&row.after.trace.some(x=>x.id==='scene-starter'&&x.event==='change'&&x.trusted),'no trusted product select change');
+            const [world,community,flora]=row.selected.split('/');assert.ok(counts[community]);
+            row.form=await page.evaluate(()=>{const v=id=>document.getElementById(id).value;return {world:v('scene-world'),community:v('scene-community'),flora:v('scene-flora'),counts:Array.from({length:6},(_,i)=>Number(v('scene-count-'+i)))};});
+            assert.deepEqual(row.form,{world,community,flora,counts:counts[community]});
+            await shot('selected-'+lang);await click('mobile-start-button');
+            await page.waitForFunction(()=>window.__ARENA_RPC__?.getState().telemetry.tick>=30,null,{timeout:120000});
+            row.recipe=await page.evaluate(()=>window.__ARENA_RPC__.getSceneRecipe());assert.equal(row.recipe.starter,row.selected);assert.deepEqual(row.recipe.counts,counts[community]);assert.equal(row.recipe.seed,42);
+            await shot('running-'+lang);row.status='PASS';await save();await page.close();
+           }
+           assert.deepEqual(report.errors,[]);assert.equal(report.product.filter(x=>x.status==='PASS').length,3);report.status='PASS';
+          }catch(e){report.status='FAIL';report.error=String(e);await page?.screenshot({path:out+'/failure.png'}).catch(()=>{});throw e;}
+          finally{await save();await ctx?.close();await browser?.close();await server.close();}
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r206-headed-select
+          path: r206-evidence/
+          if-no-files-found: error
+          retention-days: 30
