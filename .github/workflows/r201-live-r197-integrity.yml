@@ -1,0 +1,137 @@
+name: R201 live R197 read-only integrity and 10-minute browser endurance
+on:
+  push:
+    branches: [rdte/r201-live-r197-integrity]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integrity:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r201-live-r197-integrity'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify frozen live manifest and actual HTTPS bytes (read only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only bfe60023d8c99e53b26c1aaed4528360d9cb8d8c HEAD)" = '.github/workflows/r201-live-r197-integrity.yml'
+          mkdir evidence
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15691365554/zip' -o preflight.zip
+          echo 'ad76f8222ad57b62e5f0704f39905add2607ec6236c53bc36933742b25276570  preflight.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile,pathlib,hashlib,urllib.request,urllib.parse,json,time
+          from concurrent.futures import ThreadPoolExecutor
+          H=lambda b:hashlib.sha256(b).hexdigest()
+          with zipfile.ZipFile('preflight.zip') as z: m=z.read('combined.sha256')
+          assert H(m)=='782b95349f4f8eee617f6a08f38d7d84a43bce874988885fc64263403d6aa8a9'
+          expected={l.split('  ./',1)[1]:l.split('  ./',1)[0] for l in m.decode().splitlines()};assert len(expected)==250
+          base='https://sempersupra.github.io/EvoForge/'
+          def check(item):
+              n,d=item
+              for attempt in range(3):
+                  try:
+                      u=base+urllib.parse.quote(n,safe='/')+'?r201-readonly=d7921292749802f470f2c4452b3c24690e3ed08b'
+                      with urllib.request.urlopen(urllib.request.Request(u,headers={'Cache-Control':'no-cache','User-Agent':'EvoForge-R201-readonly'}),timeout=12) as res:
+                          assert res.url.startswith(base);data=res.read(2*1024*1024+1)
+                      actual=H(data);return n,{'expected':d,'actual':actual,'pass':len(data)<=2*1024*1024 and actual==d}
+                  except Exception as e:
+                      if attempt==2:return n,{'expected':d,'pass':False,'error':str(e)}
+                      time.sleep(2**attempt)
+          with ThreadPoolExecutor(max_workers=4) as ex: results=dict(ex.map(check,expected.items()))
+          report={'count':len(results),'passed':sum(v['pass'] for v in results.values()),'files':results}
+          pathlib.Path('evidence/acceptance.json').write_text(json.dumps(report,indent=2));print(report['passed'],report['count']);assert report['passed']==250
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r201-live-integrity
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+  endurance:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r201-live-r197-integrity'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+          - {os: macos-15, lane: metal, browser: chromium}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: d7921292749802f470f2c4452b3c24690e3ed08b
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Actual live online compact session, 10-minute tick progress, pause and resize
+        env:
+          LANE: ${{ matrix.lane }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {chromium,webkit} from '@playwright/test';
+          import {mkdir,writeFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const lane=process.env.LANE,native=lane==='metal',out='r201-live-evidence',site='https://sempersupra.github.io/EvoForge/preview/r197/';
+          const [world,lang]=({chromium:['coastal/aquatic/lean','en'],webkit:['cold/land/rich','de'],metal:['desert/land/rich','th']})[lane];
+          const row={lane,world,lang,source:'d7921292749802f470f2c4452b3c24690e3ed08b',artifact:15586726591,physicalDevice:false,status:'NOT_RUN',samples:[],screens:{},errors:[],httpErrors:[],requestFailures:[]};await mkdir(out,{recursive:true});
+          const save=()=>writeFile(out+'/receipt.json',JSON.stringify(row,null,2));
+          let browser,ctx,page;
+          const read=()=>page.evaluate(()=>{const a=window.__ARENA_RPC__,s=a.getState(),p=a.getPresentationProfile();return {tick:s.tick,sampleTick:s.telemetry.tick,phase:s.phase,world:p.sceneWorld,profile:p.id,recipe:a.getSceneRecipe(),backend:a.getCapabilities().activeBackend,lang:document.documentElement.lang,overflow:document.documentElement.scrollWidth-innerWidth,viewport:{w:innerWidth,h:innerHeight},visibility:document.visibilityState,guardian:document.getElementById('canvas').dataset.guardianDrawn};});
+          try{
+           browser=await(lane==='webkit'?webkit:chromium).launch(native?{channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']}:lane==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']}:undefined);
+           ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,deviceScaleFactor:1,serviceWorkers:'allow'});page=await ctx.newPage();page.setDefaultTimeout(20000);
+           page.on('pageerror',e=>row.errors.push(e.message));page.on('crash',()=>row.errors.push('PAGE_CRASH'));
+           page.on('response',r=>{if(r.status()>=400)row.httpErrors.push({url:r.url(),status:r.status()});});
+           page.on('requestfailed',r=>row.requestFailures.push({url:r.url(),error:r.failure()?.errorText}));
+           const click=id=>page.locator('#'+id).click();
+           const shot=async label=>{await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r)))));const b=await page.screenshot({path:out+'/'+label+'.png'});row.screens[label]={sha256:createHash('sha256').update(b).digest('hex'),state:await read()};await save();};
+           const release=await ctx.request.get(site+'release.json');assert.equal(release.status(),200);row.release=await release.json();assert.equal(row.release.version,'0.2.0-rc.31');assert.equal(row.release.arenaVersion,'0.1.0-rdte.40');
+           await page.goto(site+'experiences/alife/index.html?profile=observe-lite&mode=observe&backend='+(native?'webgpu':'webgl2')+'&lang='+lang+'&starter='+world);
+           await page.locator('#mobile-start').waitFor({state:'visible'});await page.locator('#scene-starter').selectOption(world);await click('mobile-start-button');
+           await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||(s?.telemetry?.sampled&&s.telemetry.tick>=30);},null,{timeout:120000});
+           row.before=await read();assert.equal(row.before.phase,'running');assert.equal(row.before.profile,'observe-lite');assert.equal(row.before.lang,lang);assert.equal(row.before.recipe.starter,world);assert.equal(row.before.backend,native?'webgpu':'cpu-wasm-webgl2');await shot('start');
+           const start=performance.now(),duration=600000;let last=row.before;
+           while(performance.now()-start<duration){
+             await page.waitForTimeout(Math.min(10000,Math.max(1,duration-(performance.now()-start))));
+             const x=await read();row.samples.push({elapsedMs:performance.now()-start,...x});await save();
+             assert.equal(x.phase,'running');assert.ok(x.tick>last.tick&&x.sampleTick>=last.sampleTick,'tick stalled or telemetry rolled back');assert.ok(x.tick-x.sampleTick<=30,'stale telemetry');assert.ok(x.overflow<=1);last=x;
+           }
+           row.elapsedMs=performance.now()-start;row.rate=(last.tick-row.before.tick)/(row.elapsedMs/1000);assert.ok(row.rate>=10.8&&row.rate<=12.5);
+           await click('lite-pause');const paused=await read();assert.equal(paused.phase,'paused');await page.waitForTimeout(1000);assert.equal((await read()).tick,paused.tick);
+           await page.setViewportSize({width:730,height:245});await page.waitForTimeout(500);assert.ok((await read()).overflow<=1);await shot('landscape');
+           await click('lite-controls-toggle');await click('lite-guardian');await page.waitForFunction(()=>document.getElementById('canvas').dataset.guardianDrawn==='true');await shot('guardian');
+           await click('guardian-return');await page.waitForFunction(()=>document.getElementById('canvas').dataset.guardianDrawn==='false');await shot('return');
+           assert.equal((await read()).tick,paused.tick);await click('lite-pause');await page.waitForFunction(t=>window.__ARENA_RPC__.getState().tick>t,paused.tick,{timeout:15000});
+           row.workerScopes=await page.evaluate(async()=>navigator.serviceWorker?(await navigator.serviceWorker.getRegistrations()).map(r=>r.scope):[]);
+           assert.ok(row.workerScopes.every(s=>s.startsWith(site)),'unexpected service-worker scope');
+           await shot('resumed');assert.deepEqual(row.errors,[]);assert.deepEqual(row.httpErrors,[]);assert.deepEqual(row.requestFailures,[]);
+           row.status='PASS';console.log(JSON.stringify({lane,world,lang,rate:row.rate,samples:row.samples.length,workerScopes:row.workerScopes,status:row.status}));
+          }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:out+'/failure.png'}).catch(()=>{});throw e;}
+          finally{await save();await ctx?.close();await browser?.close();}
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r201-live-endurance-${{ matrix.lane }}
+          path: r201-live-evidence/
+          if-no-files-found: error
+          retention-days: 30
