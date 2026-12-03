@@ -1,0 +1,276 @@
+name: Cut exact EvoForge Observe v0.1.0-beta.1 prerelease
+on:
+  push:
+    branches: [release/observe-v0.1.0-beta.1]
+    paths: ['.github/workflows/cut-observe-v0.1.0-beta.1.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: evoforge-observe-v0.1.0-beta.1
+  cancel-in-progress: false
+env:
+  TAG: observe-v0.1.0-beta.1
+  SOURCE: d7921292749802f470f2c4452b3c24690e3ed08b
+  STABLE: 02d587a0d684fb59af5d097ca6b81dfd5c87bf0a
+  PAGES: bfe60023d8c99e53b26c1aaed4528360d9cb8d8c
+  SITE: evoforge-observe-v0.1.0-beta.1-site.zip
+  SITE_SHA: 9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb
+jobs:
+  prepare:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'release/observe-v0.1.0-beta.1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gate exact release metadata and frozen sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = SemperSupra/EvoForge
+          git diff --name-only "$SOURCE" HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/cut-observe-v0.1.0-beta.1.yml' 'release/observe-v0.1.0-beta.1.json' 'release/observe-v0.1.0-beta.1.md' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = "$STABLE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/gh-pages" --jq .object.sha)" = "$PAGES"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/r197-clock-legibility" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release/observe-v0.1.0-beta.1" --jq .object.sha)" = "$GITHUB_SHA"
+          mkdir package evidence
+          cp release/observe-v0.1.0-beta.1.json package/
+          cp release/observe-v0.1.0-beta.1.md package/RELEASE-NOTES.md
+          for run in 46843704722 47044508942 47047248759 47055172362; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "evidence/run-$run.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" > "evidence/jobs-$run.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" > "evidence/artifacts-$run.json"
+          done
+          python3 - <<'PY'
+          import json,os,pathlib
+          env=os.environ
+          m=json.load(open('package/observe-v0.1.0-beta.1.json'))
+          assert m['id']==env['TAG'] and m['channel']=='public-beta' and m['prerelease'] is True and m['stablePromotionAuthorized'] is False
+          assert m['pinnedPublicSource']==env['SOURCE'] and m['stableRootSource']==env['STABLE'] and m['pagesHead']==env['PAGES'] and m['stableRootHold'] is True
+          a=m['productArtifact'];assert a['id']==15586726591 and a['sha256']==env['SITE_SHA'] and a['releaseAsset']==env['SITE'] and a['fileCount']==32 and a['preserveExactBytes'] is True
+          lanes=['ubuntu-24.04, chromium, chromium','ubuntu-24.04, webkit, webkit','macos-15, metal, chromium']
+          expected=[
+              (46843704722,env['SOURCE'],'.github/workflows/r197-clock-legibility.yml',['container','build']+['browser ('+l+')' for l in lanes]),
+              (47044508942,'44d90de60be71a50850f09092f5a6b5129ce68b3','.github/workflows/r199-r197-exact-acceptance.yml',[g+' ('+l+')' for g in ['browser','observe-interaction','studio-interaction','responsive','paired'] for l in lanes]),
+              (47047248759,env['PAGES'],'.github/workflows/publish-r197-review.yml',['prepare','deploy','live-acceptance']),
+              (47055172362,'592009d194b157d8fc5ca6e4a2cfac54872f9474','.github/workflows/r201-live-r197-integrity.yml',['integrity']+['endurance ('+l+')' for l in lanes])]
+          checks=[]
+          for rid,head,path,names in expected:
+              r=json.load(open(f'evidence/run-{rid}.json'));j=json.load(open(f'evidence/jobs-{rid}.json'))['jobs']
+              assert r['head_sha']==head and r['path'].split('@')[0]==path and r['status']=='completed' and r['conclusion']=='success' and r['head_repository']['full_name']==env['GITHUB_REPOSITORY'],rid
+              assert len(j)==len(names) and {x['name'] for x in j}==set(names) and all(x['conclusion']=='success' for x in j),rid
+              checks.append({'run':rid,'source':head,'jobs':len(j),'pass':True})
+          for rid,ident,digest in [(46843704722,15586726591,env['SITE_SHA']),(47047248759,15691365554,'ad76f8222ad57b62e5f0704f39905add2607ec6236c53bc36933742b25276570'),(47055172362,15695076007,'98e97f7b05425276f3320fd4406c2b4909e11582ad377e65ed1f0b2e3e50e27b')]:
+              a=[x for x in json.load(open(f'evidence/artifacts-{rid}.json'))['artifacts'] if x['id']==ident]
+              assert len(a)==1 and a[0]['digest']=='sha256:'+digest and not a[0]['expired']
+          pathlib.Path('evidence/gates.json').write_text(json.dumps(checks,indent=2))
+          PY
+      - name: Retrieve exact original package and independent integrity receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          fetch() {
+            local id="$1" digest="$2" file="$3"
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$file"
+            echo "$digest  $file" | sha256sum -c -
+          }
+          fetch 15586726591 "$SITE_SHA" "package/$SITE"
+          fetch 15691365554 ad76f8222ad57b62e5f0704f39905add2607ec6236c53bc36933742b25276570 prior.zip
+          fetch 15695076007 98e97f7b05425276f3320fd4406c2b4909e11582ad377e65ed1f0b2e3e50e27b live.zip
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re,zipfile,urllib.request,urllib.parse,time
+          from concurrent.futures import ThreadPoolExecutor
+          H=lambda b:hashlib.sha256(b).hexdigest()
+          env=os.environ;p=pathlib.Path('package');m=json.loads((p/'observe-v0.1.0-beta.1.json').read_text())
+          valid=lambda n: bool(n) and not n.startswith('/') and all(re.fullmatch('[A-Za-z0-9_.-]+',v) and v not in ('.','..') for v in n.split('/'))
+          new={}
+          with zipfile.ZipFile(p/env['SITE']) as z:
+              for f in z.infolist():
+                  if f.is_dir():continue
+                  n=f.filename;assert valid(n) and n not in new and f.file_size<=2*1024*1024 and (f.external_attr>>16)&0o170000!=0o120000
+                  new[n]=H(z.read(f))
+              r=json.loads(z.read('release.json'))
+              assert r['version']==m['productArtifact']['internalPackageVersion'] and r['arenaVersion']==m['productArtifact']['internalArenaVersion'] and r['channel']=='research-only' and r['qualification']==m['productArtifact']['internalQualification']
+          assert len(new)==32 and new['experiences/alife/compiled.wasm']==m['productArtifact']['numericalWasmSha256']
+          assert (p/env['SITE']).stat().st_size==m['productArtifact']['bytes']
+          manifest=lambda f: ''.join(v+'  ./'+n+'\n' for n,v in sorted(f.items())).encode()
+          site=manifest(new);assert H(site)==m['productArtifact']['fileManifestSha256']
+          (p/'site.sha256').write_bytes(site)
+          with zipfile.ZipFile('prior.zip') as z: old=z.read('combined.sha256')
+          assert H(old)==m['liveManifestSha256'];expected={}
+          for l in old.decode().splitlines():
+              d,n=l.split('  ./',1);assert re.fullmatch('[0-9a-f]{64}',d) and valid(n) and n not in expected;expected[n]=d
+          assert len(expected)==250 and sum(not n.startswith('preview/') for n in expected)==13
+          assert {n.removeprefix('preview/r197/'):d for n,d in expected.items() if n.startswith('preview/r197/')}==new
+          with zipfile.ZipFile('live.zip') as z: r=json.loads(z.read('acceptance.json'))
+          assert r['passed']==250 and set(r['files'])==set(expected) and all(x['pass'] and x['expected']==x['actual']==expected[n] for n,x in r['files'].items())
+          base='https://sempersupra.github.io/EvoForge/'
+          def check(item):
+              n,d=item
+              for attempt in range(4):
+                  try:
+                      url=base+urllib.parse.quote(n,safe='/')+'?observe-beta1='+env['SOURCE']
+                      with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'EvoForge-beta1-readonly'}),timeout=12) as res:
+                          assert res.url.startswith(base);data=res.read(2*1024*1024+1)
+                      actual=H(data);assert len(data)<=2*1024*1024 and actual==d
+                      return n,{'expected':d,'actual':actual,'pass':True}
+                  except Exception as e:
+                      if attempt==3: return n,{'expected':d,'pass':False,'error':str(e)}
+                      time.sleep(2**attempt)
+          with ThreadPoolExecutor(max_workers=4) as ex: results=dict(ex.map(check,expected.items()))
+          passed=sum(x['pass'] for x in results.values())
+          out={'source':env['SOURCE'],'stable_source':env['STABLE'],'pages_head':env['PAGES'],'metadata_commit':env['GITHUB_SHA'],'release_tag':env['TAG'],'package_sha256':env['SITE_SHA'],'site_file_count':32,'previous_file_count':218,'verified_live_count':passed,'qualification_runs':json.load(open('evidence/gates.json')),'stable_promotion':False,'physical_human_acceptance':False,'files':results}
+          pathlib.Path('evidence/live.json').write_text(json.dumps(out,indent=2))
+          assert passed==250
+          (p/'release-verification.json').write_text(json.dumps(out,indent=2)+'\n')
+          (p/'SHA256SUMS').write_text(''.join(H(f.read_bytes())+'  '+f.name+'\n' for f in sorted(p.iterdir()) if f.is_file() and f.name!='SHA256SUMS'))
+          print('exact unmodified beta package and live 250/250 files verified')
+          PY
+          (cd package && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: observe-beta1-exact-package
+          path: package/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: observe-beta1-preflight
+          path: evidence/
+          retention-days: 30
+  publish:
+    needs: prepare
+    if: needs.prepare.result == 'success' && github.repository == 'SemperSupra/EvoForge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      release_id: ${{ steps.publish.outputs.release_id }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: observe-beta1-exact-package
+          path: package/
+          digest-mismatch: error
+      - name: Create immutable exact-source tag, draft prerelease, verify assets, then publish
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir evidence draft-readback
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = "$STABLE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/gh-pages" --jq .object.sha)" = "$PAGES"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/rdte/r197-clock-legibility" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release/observe-v0.1.0-beta.1" --jq .object.sha)" = "$GITHUB_SHA"
+          (cd package && sha256sum -c SHA256SUMS)
+          echo "$SITE_SHA  package/$SITE" | sha256sum -c -
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error,pathlib
+          env=os.environ;r=json.load(open('package/release-verification.json'))
+          assert r['source']==env['SOURCE'] and r['stable_source']==env['STABLE'] and r['pages_head']==env['PAGES'] and r['metadata_commit']==env['GITHUB_SHA'] and r['verified_live_count']==250 and r['package_sha256']==env['SITE_SHA'] and r['stable_promotion'] is False
+          root='https://api.github.com/repos/'+env['GITHUB_REPOSITORY']
+          def get(path):
+              req=urllib.request.Request(root+path,headers={'Authorization':'Bearer '+env['GH_TOKEN'],'Accept':'application/vnd.github+json','User-Agent':'EvoForge-beta1'})
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as res:return json.load(res)
+              except urllib.error.HTTPError as e:
+                  if e.code==404:return None
+                  raise
+          tag=get('/git/ref/tags/'+env['TAG'])
+          assert tag is None,'tag already exists; reconcile without overwriting'
+          release=get('/releases/tags/'+env['TAG'])
+          assert release is None,'release already exists; reconcile without overwriting'
+          PY
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE" > evidence/tag.json
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --latest=false --title "EvoForge Observe v0.1.0-beta.1" --notes-file package/RELEASE-NOTES.md package/*
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,name,assets,url,databaseId > evidence/draft.json
+          python3 - <<'PY'
+          import json,os,pathlib
+          r=json.load(open('evidence/draft.json'))
+          assert r['isDraft'] and r['isPrerelease'] and r['tagName']==os.environ['TAG']
+          files={f.name:f.stat().st_size for f in pathlib.Path('package').iterdir() if f.is_file()}
+          assert len(files)==6 and {x['name']:x['size'] for x in r['assets']}==files
+          PY
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir draft-readback --pattern '*'
+          for f in package/*; do cmp "$f" "draft-readback/$(basename "$f")"; done
+          (cd draft-readback && sha256sum -c SHA256SUMS)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = "$STABLE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/gh-pages" --jq .object.sha)" = "$PAGES"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName,name,assets,url,databaseId > evidence/published.json
+          python3 - <<'PY'
+          import os,json
+          r=json.load(open('evidence/published.json'));assert r['isDraft'] is False and r['isPrerelease'] is True and r['tagName']==os.environ['TAG']
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('release_id='+str(r['databaseId'])+'\n')
+          print(r['url'])
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: observe-beta1-publication-receipt
+          path: evidence/
+          retention-days: 30
+  verify:
+    needs: [prepare, publish]
+    if: needs.publish.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: observe-beta1-exact-package
+          path: expected/
+          digest-mismatch: error
+      - name: Independent public prerelease and asset readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.publish.outputs.release_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir evidence actual
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > evidence/release.json
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = "$STABLE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/gh-pages" --jq .object.sha)" = "$PAGES"
+          python3 - <<'PY'
+          import json,os,pathlib
+          r=json.load(open('evidence/release.json'))
+          assert r['tag_name']==os.environ['TAG'] and r['draft'] is False and r['prerelease'] is True and r['published_at']
+          e={x.name:x.stat().st_size for x in pathlib.Path('expected').iterdir() if x.is_file()}
+          assert len(e)==6 and {x['name']:x['size'] for x in r['assets']}==e
+          assert all(x['state']=='uploaded' and x['browser_download_url'].startswith('https://github.com/SemperSupra/EvoForge/releases/download/'+os.environ['TAG']+'/') for x in r['assets'])
+          PY
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir actual --pattern '*'
+          for f in expected/*; do cmp "$f" "actual/$(basename "$f")"; done
+          (cd actual && sha256sum -c SHA256SUMS)
+          echo "$SITE_SHA  actual/$SITE" | sha256sum -c -
+          python3 - <<'PY'
+          import json,os,pathlib,hashlib
+          r=json.load(open('evidence/release.json'));H=lambda b:hashlib.sha256(b).hexdigest()
+          receipt={'release_id':r['id'],'url':r['html_url'],'tag':r['tag_name'],'source':os.environ['SOURCE'],'prerelease':True,'draft':False,'published_at':r['published_at'],'stable_source':os.environ['STABLE'],'pages_head':os.environ['PAGES'],'assets':[{'id':a['id'],'name':a['name'],'size':a['size'],'sha256':H((pathlib.Path('actual')/a['name']).read_bytes()),'url':a['browser_download_url']} for a in r['assets']],'verified':True,'stable_promotion':False}
+          pathlib.Path('evidence/receipt.json').write_text(json.dumps(receipt,indent=2)+'\n');print(json.dumps(receipt,indent=2))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: observe-beta1-independent-release-verification
+          path: evidence/
+          retention-days: 30
