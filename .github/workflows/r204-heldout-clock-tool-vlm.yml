@@ -1,0 +1,167 @@
+name: R204 held-out actual clock screenshot tool and VLM screen
+on:
+  push:
+    branches: [rdte/r204-heldout-clock-tool-vlm]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r204-heldout-clock-tool-vlm'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Freeze exact source screenshots and independent oracle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only d7921292749802f470f2c4452b3c24690e3ed08b HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r204-heldout-clock-tool-vlm.yml' 'experiments/r204-heldout-clock-qa/evaluate.py' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          mkdir -p r204-evidence/input
+          fetch() {
+            local lane="$1" id="$2" digest="$3"
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$id/zip" -o "r204-evidence/input/$lane.zip"
+            echo "$digest  r204-evidence/input/$lane.zip" | sha256sum -c -
+          }
+          fetch chromium 15587427089 73de38d49b17b10b87940e12083fc4ff23fea55243b8dab8329b3dc2ccf9755a
+          fetch webkit 15587627621 153427847ce419b2eac72fb72ab78fe5bfcf4582e86a4f5d13674966b23f94fd
+          fetch metal 15589082608 02cc35214fdf8c7d945c71b7adf08461329138dcc7c917d4505ad3da17a18797
+          python3 -m venv "$RUNNER_TEMP/r204"
+          source "$RUNNER_TEMP/r204/bin/activate"
+          pip install --no-cache-dir Pillow==11.1.0
+          python -m py_compile experiments/r204-heldout-clock-qa/evaluate.py
+          python experiments/r204-heldout-clock-qa/evaluate.py prepare
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r204-stimuli
+          path: r204-evidence/stimuli/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r204-oracle
+          path: r204-evidence/oracle/
+          if-no-files-found: error
+          retention-days: 30
+  ocr:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r204-stimuli
+          path: r204-evidence/stimuli/
+          digest-mismatch: error
+      - name: Native specialized OCR and pixel control
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-deu tesseract-ocr-tha
+          python3 -m venv "$RUNNER_TEMP/r204"
+          source "$RUNNER_TEMP/r204/bin/activate"
+          pip install --no-cache-dir Pillow==11.1.0
+          python experiments/r204-heldout-clock-qa/evaluate.py ocr
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r204-ocr
+          path: r204-evidence/ocr/
+          if-no-files-found: error
+          retention-days: 30
+  vlm:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r204-stimuli
+          path: r204-evidence/stimuli/
+          digest-mismatch: error
+      - name: Actual pinned CPU Qwen inference, identical crop bytes and separate oracle
+        env:
+          HF_HUB_DISABLE_TELEMETRY: '1'
+          HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+          TOKENIZERS_PARALLELISM: 'false'
+          OMP_NUM_THREADS: '2'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/r204"
+          source "$RUNNER_TEMP/r204/bin/activate"
+          pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchvision==0.21.0
+          pip install --no-cache-dir transformers==4.49.0 huggingface_hub==0.29.3 tokenizers==0.21.0 safetensors==0.5.3 Pillow==11.1.0 numpy==2.2.3 accelerate==1.4.0
+          pip check
+          mkdir -p r204-evidence/vlm
+          pip freeze >r204-evidence/vlm/dependencies.txt
+          python experiments/r204-heldout-clock-qa/evaluate.py vlm 2>&1 | tee r204-evidence/vlm/inference.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r204-vlm
+          path: r204-evidence/vlm/
+          if-no-files-found: error
+          retention-days: 30
+  score:
+    needs: [ocr, vlm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r204-stimuli
+          path: r204-evidence/stimuli/
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r204-oracle
+          path: r204-evidence/oracle/
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r204-ocr
+          path: r204-evidence/ocr/
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r204-vlm
+          path: r204-evidence/vlm/
+          digest-mismatch: error
+      - name: Strict OCR, time-only and abstention scoring; conservative routing
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/r204"
+          source "$RUNNER_TEMP/r204/bin/activate"
+          pip install --no-cache-dir Pillow==11.1.0
+          python experiments/r204-heldout-clock-qa/evaluate.py score
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r204-score
+          path: r204-evidence/score/
+          if-no-files-found: error
+          retention-days: 30
