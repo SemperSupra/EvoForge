@@ -1,13 +1,13 @@
-name: R201 live R197 read-only integrity and 10-minute browser endurance
+name: R202 exact live R197 lifecycle retry: landscape Colors disclosure
 on:
   push:
-    branches: [rdte/r201-live-r197-integrity]
+    branches: [rdte/r202-live-r197-lifecycle-retry]
 permissions:
   contents: read
   actions: read
 jobs:
   integrity:
-    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r201-live-r197-integrity'
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r202-live-r197-lifecycle-retry'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -21,7 +21,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git diff --name-only bfe60023d8c99e53b26c1aaed4528360d9cb8d8c HEAD)" = '.github/workflows/r201-live-r197-integrity.yml'
+          test "$(git diff --name-only b2e897417c33cce9170f62041c347d4414293659 HEAD)" = '.github/workflows/r201-live-r197-integrity.yml'
           mkdir evidence
           curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15691365554/zip' -o preflight.zip
           echo 'ad76f8222ad57b62e5f0704f39905add2607ec6236c53bc36933742b25276570  preflight.zip' | sha256sum -c -
@@ -51,12 +51,12 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: r201-live-integrity
+          name: r202-live-integrity
           path: evidence/
           if-no-files-found: error
           retention-days: 30
   endurance:
-    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r201-live-r197-integrity'
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r202-live-r197-lifecycle-retry'
     strategy:
       fail-fast: false
       matrix:
@@ -90,7 +90,7 @@ jobs:
           import {chromium,webkit} from '@playwright/test';
           import {mkdir,writeFile} from 'node:fs/promises';
           import {createHash} from 'node:crypto';
-          const lane=process.env.LANE,native=lane==='metal',out='r201-live-evidence',site='https://sempersupra.github.io/EvoForge/preview/r197/';
+          const lane=process.env.LANE,native=lane==='metal',out='r202-live-evidence',site='https://sempersupra.github.io/EvoForge/preview/r197/';
           const [world,lang]=({chromium:['coastal/aquatic/lean','en'],webkit:['cold/land/rich','de'],metal:['desert/land/rich','th']})[lane];
           const row={lane,world,lang,source:'d7921292749802f470f2c4452b3c24690e3ed08b',artifact:15586726591,physicalDevice:false,status:'NOT_RUN',samples:[],screens:{},errors:[],httpErrors:[],requestFailures:[]};await mkdir(out,{recursive:true});
           const save=()=>writeFile(out+'/receipt.json',JSON.stringify(row,null,2));
@@ -118,7 +118,14 @@ jobs:
            row.elapsedMs=performance.now()-start;row.rate=(last.tick-row.before.tick)/(row.elapsedMs/1000);assert.ok(row.rate>=10.8&&row.rate<=12.5);
            await click('lite-pause');const paused=await read();assert.equal(paused.phase,'paused');await page.waitForTimeout(1000);assert.equal((await read()).tick,paused.tick);
            await page.setViewportSize({width:730,height:245});await page.waitForTimeout(500);assert.ok((await read()).overflow<=1);await shot('landscape');
-           await click('lite-controls-toggle');await click('lite-guardian');await page.waitForFunction(()=>document.getElementById('canvas').dataset.guardianDrawn==='true');await shot('guardian');
+           await click('lite-controls-toggle');
+           assert.equal(await page.locator('#lite-controls-toggle').getAttribute('aria-expanded'),'true');
+           assert.equal(await page.locator('#lite-guardian').isVisible(),false,'landscape camera disclosure should conceal Guardian');
+           const disclosure=page.locator('#lite-color-toggle');assert.ok(await disclosure.isVisible());
+           await disclosure.click();assert.equal(await disclosure.getAttribute('aria-expanded'),'true');
+           assert.ok(await page.locator('#lite-guardian').isVisible(),'Colors disclosure must expose Guardian');
+           await shot('colors-open');row.disclosure={opened:true,guardianVisible:true};
+           await click('lite-guardian');await page.waitForFunction(()=>document.getElementById('canvas').dataset.guardianDrawn==='true');await shot('guardian');
            await click('guardian-return');await page.waitForFunction(()=>document.getElementById('canvas').dataset.guardianDrawn==='false');await shot('return');
            assert.equal((await read()).tick,paused.tick);await click('lite-pause');await page.waitForFunction(t=>window.__ARENA_RPC__.getState().tick>t,paused.tick,{timeout:15000});
            row.workerScopes=await page.evaluate(async()=>navigator.serviceWorker?(await navigator.serviceWorker.getRegistrations()).map(r=>r.scope):[]);
@@ -131,7 +138,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: r201-live-endurance-${{ matrix.lane }}
-          path: r201-live-evidence/
+          name: r202-live-endurance-${{ matrix.lane }}
+          path: r202-live-evidence/
           if-no-files-found: error
           retention-days: 30
