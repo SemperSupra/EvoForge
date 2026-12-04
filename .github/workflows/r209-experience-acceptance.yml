@@ -1,0 +1,46 @@
+name: R209 actual media replay and fail closed experience gate
+on:
+  push:
+    branches: [rdte/r209-experience-acceptance]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r209-experience-acceptance'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Replay exact archived evidence, preserve missing human gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only d7921292749802f470f2c4452b3c24690e3ed08b HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r209-experience-acceptance.yml' 'experiments/r209-experience-qa/audit.py' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          mkdir r208-input
+          fetch() {
+            local name="$1" id="$2" digest="$3"
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$id/zip" -o "r208-input/$name.zip"
+            echo "$digest  r208-input/$name.zip" | sha256sum -c -
+          }
+          fetch motion-chromium 15816139913 91cac0956a51195c578caeeb22ca0def031e9fd441b813a0195f41a1380a1af5
+          fetch motion-webkit 15816780295 12932ac5b083c158079d0e8e5ec5b076a990c906800408c07c8d57759ba8058d
+          fetch motion-metal 15816244834 bbe0ea291ff5bd0a0ce03741f24c13a670417dc9047f39fb294e3ea372d880a9
+          fetch graphics-chromium 15815438614 ba247244eddf6d48ecfbc6e240f2561fbedff6ac1d3dbca98cbb8473173d3719
+          fetch graphics-metal 15814674983 3f3d468da608e41fb116441796f04bbc508d4816a10fcafa0952916a6a25d52d
+          fetch audio-chromium 15815299013 9c00b6eefab89de1d0e8d6208c8eb0b8481a8f92d4a221a7e33a61a114b96007
+          python3 experiments/r209-experience-qa/audit.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r209-experience-acceptance-replay
+          path: r209-evidence/
+          if-no-files-found: error
+          retention-days: 30
