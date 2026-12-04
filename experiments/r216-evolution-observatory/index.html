@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Evolution Observatory</title><style>
+:root{color-scheme:dark;--bg:#101820;--panel:#192630;--border:#425662;--text:#eaf2f8;--muted:#b3c5d0;--accent:#a9d8ec}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}main{max-width:1160px;margin:auto;padding:20px}h1{font-size:clamp(23px,4vw,36px);margin:0}h2{font-size:17px;margin:0 0 8px}p{margin:8px 0}.meta{color:var(--muted);font-size:13px}.notice{border-left:3px solid #c9ab73;padding:8px 12px;background:#222d35;margin:14px 0}.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px;min-width:0}.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin:14px 0}label{display:block;font-size:13px;font-weight:650}select,button,input{max-width:100%;font:inherit}select,button{width:100%;background:#293c49;color:var(--text);border:1px solid #7d99a7;border-radius:4px;padding:9px;min-height:44px}button{cursor:pointer}input[type=range]{width:100%;min-height:44px;accent-color:var(--accent)}:focus-visible{outline:3px solid #c6e8fa;outline-offset:3px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:12px 0}.metric{font-size:13px}.metric strong{display:block;font-size:22px;font-variant-numeric:tabular-nums}.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}.chart{width:100%;height:auto;display:block}svg text{font:12px system-ui;fill:var(--muted)}.track-list{max-height:210px;overflow:auto;display:grid;gap:6px}.track{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);padding:4px 0;font-size:13px}.swatch{width:20px;border-top:3px solid;flex-shrink:0}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.timeline{margin:12px 0}.source{overflow-wrap:anywhere;font:12px/1.5 monospace}a{color:var(--accent)}@media(max-width:700px){main{padding:12px}.charts{grid-template-columns:1fr}.panel{padding:10px}.controls{gap:8px}.metrics{grid-template-columns:1fr 1fr}.actions{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}} </style></head>
+<body><main><header><p class="meta">EVOFORGE / RESEARCH WORKBENCH / R216</p><h1 id="title">Evolution Observatory</h1><p id="subtitle" class="meta">Recorded observations · not a simulation replay</p></header>
+<p id="notice" class="notice">Parent identities were not recorded. Lineage groups are not family trees. No causal adaptation is established.</p>
+<section class="panel controls" aria-label="Dataset controls">
+ <div><label for="case" id="caseLabel">Experiment</label><select id="case"></select></div>
+ <div><label for="lineage" id="lineageLabel">Founder lineage</label><select id="lineage"></select></div>
+ <div><label for="lang">Language / Sprache / ภาษา</label><select id="lang"><option value="en">English</option><option value="de">Deutsch</option><option value="th">ไทย</option></select></div>
+</section>
+<section class="panel timeline"><label for="tick" id="tickLabel">Observed tick</label><input id="tick" type="range" min="15" max="360" step="15" value="360"><output id="tickValue" for="tick"></output><div class="actions"><button id="play" type="button">Play recorded samples</button><button id="export" type="button">Export selected observations (CSV)</button></div></section>
+<div class="metrics" aria-live="polite">
+ <div class="panel metric"><span id="aliveLabel">Observed individuals</span><strong id="alive">—</strong></div>
+ <div class="panel metric"><span id="generationLabel">Observed max generation</span><strong id="generation">—</strong></div>
+ <div class="panel metric"><span id="edgeLabel">Heads at ≥90% radius</span><strong id="edge">—</strong></div>
+ <div class="panel metric"><span id="energyLabel">Observed energy sum</span><strong id="energy">—</strong></div>
+</div>
+<div class="charts">
+ <section class="panel"><h2 id="radialLabel">Radial position / radius</h2><svg id="radial" class="chart" viewBox="0 0 480 260" role="img"></svg><p class="meta" id="radialNote">Dashed line: outermost 10% band. Missing observations are not interpolated.</p></section>
+ <section class="panel"><h2 id="historyLabel">Individual energy history</h2><svg id="history" class="chart" viewBox="0 0 480 260" role="img"></svg><p class="meta" id="energyNote">Energy units are model values, not joules.</p></section>
+</div>
+<section class="panel" style="margin-top:12px"><h2 id="tracksLabel">Observed incarnation tracks</h2><div id="tracks" class="track-list"></div></section>
+<section class="panel" style="margin-top:12px"><h2 id="sourceLabel">Evidence provenance</h2><p id="source" class="source"></p><p><a href="https://github.com/SemperSupra/EvoForge/actions/runs/47289577532" id="evidenceLink">Source retrospective run</a></p><p class="meta" id="scope">No audio, engine mutation or physical-device qualification. Translations provisional.</p></section>
+</main><script type="module">
+const $=id=>document.getElementById(id);
+const data=await fetch('./data.json').then(r=>{if(!r.ok)throw Error('dataset unavailable');return r.json();});
+if(data.schema!=='evoforge.observatory.observed.v1'||data.cases.length!==12||data.cases.reduce((n,c)=>n+c.tracks.length,0)!==294)throw Error('dataset contract');
+const langs={
+ en:{title:'Evolution Observatory',subtitle:'Recorded observations · not a simulation replay',notice:'Parent identities were not recorded. Lineage groups are not family trees. No causal adaptation is established.',caseLabel:'Experiment',lineageLabel:'Founder lineage',tickLabel:'Observed tick',aliveLabel:'Observed individuals',generationLabel:'Observed max generation',edgeLabel:'Heads at ≥90% radius',energyLabel:'Observed energy sum',radialLabel:'Radial position / radius',historyLabel:'Individual energy history',radialNote:'Dashed line: outermost 10% band. Missing observations are not interpolated.',energyNote:'Energy units are model values, not joules.',tracksLabel:'Observed incarnation tracks',sourceLabel:'Evidence provenance',evidenceLink:'Source retrospective run',scope:'No audio, engine mutation or physical-device qualification. Translations provisional.',all:'All lineages',play:'Play recorded samples',pause:'Pause recorded samples',export:'Export selected observations (CSV)',generation:'Generation',parent:'Parent not recorded'},
+ de:{title:'Evolutionsobservatorium',subtitle:'Aufgezeichnete Beobachtungen · keine Simulationswiederholung',notice:'Elternidentitäten wurden nicht erfasst. Abstammungsgruppen sind keine Stammbäume. Kausale Anpassung ist nicht nachgewiesen.',caseLabel:'Experiment',lineageLabel:'Gründerlinie',tickLabel:'Beobachteter Schritt',aliveLabel:'Beobachtete Individuen',generationLabel:'Höchste beobachtete Generation',edgeLabel:'Köpfe bei ≥90% Radius',energyLabel:'Beobachtete Energiesumme',radialLabel:'Radialposition / Radius',historyLabel:'Individuelle Energieverläufe',radialNote:'Gestrichelt: äußere 10%. Fehlende Beobachtungen werden nicht interpoliert.',energyNote:'Energie in Modelleinheiten, nicht Joule.',tracksLabel:'Beobachtete Individuenverläufe',sourceLabel:'Herkunft der Nachweise',evidenceLink:'Quellenauswertung',scope:'Kein Audio, keine Modelländerung oder Gerätequalifizierung. Übersetzungen vorläufig.',all:'Alle Linien',play:'Aufzeichnungen abspielen',pause:'Wiedergabe pausieren',export:'Beobachtungen exportieren (CSV)',generation:'Generation',parent:'Eltern nicht erfasst'},
+ th:{title:'หอสังเกตการณ์วิวัฒนาการ',subtitle:'ข้อมูลที่บันทึกไว้ · ไม่ใช่การจำลองซ้ำ',notice:'ไม่ได้บันทึกตัวตนของพ่อแม่ กลุ่มสายตระกูลไม่ใช่ผังเครือญาติ และยังไม่พิสูจน์สาเหตุการปรับตัว',caseLabel:'การทดลอง',lineageLabel:'สายตระกูลผู้ก่อตั้ง',tickLabel:'ขั้นที่สังเกต',aliveLabel:'จำนวนตัวที่สังเกต',generationLabel:'รุ่นสูงสุดที่สังเกต',edgeLabel:'หัวที่รัศมี ≥90%',energyLabel:'พลังงานรวมที่สังเกต',radialLabel:'ตำแหน่งรัศมี / รัศมีโลก',historyLabel:'ประวัติพลังงานรายตัว',radialNote:'เส้นประ: เขตนอก 10% ไม่ประมาณค่าข้อมูลที่หายไป',energyNote:'พลังงานเป็นหน่วยแบบจำลอง ไม่ใช่จูล',tracksLabel:'ประวัติตัวที่สังเกต',sourceLabel:'แหล่งหลักฐาน',evidenceLink:'การวิเคราะห์ต้นทาง',scope:'ไม่มีเสียง การแก้เครื่องจำลอง หรือการรับรองอุปกรณ์ คำแปลเบื้องต้น',all:'ทุกสายตระกูล',play:'เล่นข้อมูลที่บันทึก',pause:'หยุดชั่วคราว',export:'ส่งออกข้อมูล (CSV)',generation:'รุ่น',parent:'ไม่ได้บันทึกพ่อแม่'}
+};
+let selection={caseId:'metal/42/0',lineage:'115',tick:360,lang:'en'},timer=null;
+const palette=['#78c8e8','#e7b66b','#bdadf4','#80d7ac','#ef9c91','#cad4dc','#d6cc75','#db91c2'];
+const caseFor=id=>data.cases.find(c=>c.id===id);
+const tracksFor=s=>caseFor(s.caseId).tracks.filter(t=>s.lineage==='all'||String(t.lineage)===s.lineage);
+const active=s=>tracksFor(s).flatMap(t=>t.points.filter(p=>p[0]===s.tick).map(p=>({id:t.id,lineage:t.lineage,generation:t.generation,species:t.species,point:p})));
+const getState=()=>{const a=active(selection);return {schema:data.schema,selection:{...selection},sourceRun:data.sourceRun,sourceDigest:data.sourceDigest,parentStatus:'NOT_RECORDED',replay:'OBSERVATION_ONLY',audio:'NOT_APPLICABLE_READ_ONLY_NO_AUDIO',metrics:{individuals:a.length,maxGeneration:a.length?Math.max(...a.map(t=>t.generation)):null,edgeHeads:a.filter(t=>t.point[1]>=.9).length,energySum:a.reduce((n,t)=>n+t.point[2],0)},active:a,tracks:tracksFor(selection).length};};
+const ns='http://www.w3.org/2000/svg';
+function svgElement(tag,attr={},str){const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attr))el.setAttribute(k,String(v));if(str!==undefined)el.textContent=str;return el;}
+function chart(id,kind,tracks){
+ const svg=$(id);svg.replaceChildren();const l=48,r=460,t=14,b=222,w=r-l,h=b-t;const high=kind===1?Math.max(1,...tracks.flatMap(t=>t.points.map(p=>p[1]))):Math.max(1000,...tracks.flatMap(t=>t.points.map(p=>p[2])));const x=tick=>l+(tick-15)/345*w,y=v=>b-v/high*h;
+ svg.setAttribute('aria-label',(kind===1?langs[selection.lang].radialLabel:langs[selection.lang].historyLabel)+'; '+tracks.length+' tracks; tick '+selection.tick);
+ for(const v of [0,.5,1]){svg.append(svgElement('line',{x1:l,y1:y(high*v),x2:r,y2:y(high*v),stroke:'#425662'}),svgElement('text',{x:l-6,y:y(high*v)+4,'text-anchor':'end'},kind===1?(high*v).toFixed(2):Math.round(high*v)));}
+ for(const tick of [15,120,240,360])svg.append(svgElement('text',{x:x(tick),y:244,'text-anchor':'middle'},tick));
+ if(kind===1)svg.append(svgElement('line',{x1:l,x2:r,y1:y(.9),y2:y(.9),stroke:'#e8b878','stroke-width':1.5,'stroke-dasharray':'5 5'}));
+ tracks.forEach((tr,i)=>{const color=palette[i%palette.length],dash=i>=palette.length?'5 3':'';let prev=null;for(const p of tr.points){if(p[0]>selection.tick)break;if(prev&&p[0]-prev[0]===15)svg.append(svgElement('line',{x1:x(prev[0]),y1:y(prev[kind]),x2:x(p[0]),y2:y(p[kind]),stroke:color,'stroke-width':1.8,'stroke-dasharray':dash}));svg.append(svgElement('circle',{cx:x(p[0]),cy:y(p[kind]),r:p[0]===selection.tick?3:1.6,fill:color}));prev=p;}});
+ svg.append(svgElement('line',{x1:x(selection.tick),x2:x(selection.tick),y1:t,y2:b,stroke:'#eaf2f8','stroke-dasharray':'2 4'}));
+}
+function sync(){
+ const L=langs[selection.lang];document.documentElement.lang=selection.lang;
+ for(const [k,v] of Object.entries(L))if($(k)&&!['play','pause','all','generation','parent'].includes(k))$(k).textContent=v;
+ $('case').value=selection.caseId;$('lang').value=selection.lang;
+ const opts=[['all',L.all],...[...new Set(caseFor(selection.caseId).tracks.map(t=>t.lineage))].sort((a,b)=>a-b).map(n=>[String(n),String(n)])];
+ $('lineage').replaceChildren(...opts.map(([v,label])=>new Option(label,v)));$('lineage').value=selection.lineage;
+ $('tick').value=selection.tick;$('tickValue').textContent=selection.tick+' / 360';$('play').textContent=timer?L.pause:L.play;
+ const s=getState(),m=s.metrics;$('alive').textContent=m.individuals;$('generation').textContent=m.maxGeneration===null?'—':'G'+m.maxGeneration;$('edge').textContent=m.edgeHeads;$('energy').textContent=m.energySum.toLocaleString(selection.lang);
+ const tr=tracksFor(selection);chart('radial',1,tr);chart('history',2,tr);
+ $('tracks').replaceChildren(...tr.map((r,i)=>{const e=document.createElement('div');e.className='track';const sw=document.createElement('span');sw.className='swatch';sw.style.borderColor=palette[i%palette.length];sw.setAttribute('aria-hidden','true');const txt=document.createElement('span');txt.textContent=r.id+' · G'+r.generation+' · '+L.lineageLabel+' '+r.lineage+' · T'+r.firstObservedTick+'–'+r.lastObservedTick+' · '+L.parent;e.append(sw,txt);return e;}));
+ $('source').textContent='R212 / SHA-256 '+data.sourceDigest+' · R210 '+data.sourceRun+' · '+data.cases.length+' cases / 294 tracks / 6374 observations';
+}
+function select(p){
+ if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!['caseId','lineage','tick','lang'].includes(k)))throw Error('Invalid selection');
+ const n={...selection,...p};if(!caseFor(n.caseId)||!langs[n.lang]||!Number.isInteger(n.tick)||n.tick<15||n.tick>360||n.tick%15!==0||typeof n.lineage!=='string'||(n.lineage!=='all'&&!caseFor(n.caseId).tracks.some(t=>String(t.lineage)===n.lineage)))throw Error('Invalid observation selector');
+ selection=n;sync();return getState();
+}
+function rows(){return tracksFor(selection).flatMap(t=>t.points.filter(p=>p[0]<=selection.tick).map(p=>[selection.caseId,t.id,t.species,t.lineage,t.generation,...p]));}
+function exportCSV(){return 'case,incarnation,species,lineage,generation,tick,radialFraction,energy,x,y,z\n'+rows().map(x=>x.join(',')).join('\n')+'\n';}
+window.__EVOLUTION_OBSERVATORY__=Object.freeze({getState,select,exportCSV,listCases:()=>data.cases.map(c=>({id:c.id,seed:c.seed,hazard:c.hazard,lane:c.lane,tracks:c.tracks.length}))});
+$('case').replaceChildren(...data.cases.map(c=>new Option(c.id,c.id)));
+$('case').onchange=()=>select({caseId:$('case').value,lineage:'all'});
+$('lineage').onchange=()=>select({lineage:$('lineage').value});
+$('tick').oninput=()=>select({tick:Number($('tick').value)});
+$('lang').onchange=()=>select({lang:$('lang').value});
+$('play').onclick=()=>{if(timer){clearInterval(timer);timer=null;sync();return;}if(selection.tick===360)select({tick:15});timer=setInterval(()=>{if(selection.tick===360){clearInterval(timer);timer=null;sync();return;}select({tick:selection.tick+15});},450);sync();};
+$('export').onclick=()=>{const u=URL.createObjectURL(new Blob([exportCSV()],{type:'text/csv'}));const a=document.createElement('a');a.href=u;a.download='observed-evolution.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+sync();
+</script></body></html>
