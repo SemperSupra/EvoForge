@@ -1,0 +1,129 @@
+name: R222 practical native convergence pilot
+on:
+  push:
+    branches: [rdte/r222-practical-native-convergence]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r222-practical-native-convergence'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Exact archived baseline and reviewed patch inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only 05a4614e13f21ee4dc8b24a8689569625037d64b HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r222-practical-native-convergence.yml' 'experiments/r222-practical-native-convergence/browser.mjs' 'experiments/r222-practical-native-convergence/version.mjs' 'experiments/r219-exact-inheritance-control/patch.mjs' 'experiments/r221-bounded-worm-search/patch.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          mkdir -p r219-evidence r221-evidence r222-evidence paired/baseline/dist paired/edge/dist inputs
+          for pair in r210:15816473877 r214:15819218964; do
+            name=${pair%:*}; aid=${pair#*:}
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$aid/zip" -o "inputs/$name.zip"
+          done
+          echo '71a25a9769fdc25f3aab3c03ed1d37b3bad841b78d1325ca21adcefcf5eec45b  inputs/r210.zip' | sha256sum -c -
+          echo '256b5e13207f7c8523cd3e8b639141796380ea2b77fe07938ffb44ea234b487c  inputs/r214.zip' | sha256sum -c -
+          unzip -q inputs/r210.zip -d paired/edge/dist
+          unzip -q inputs/r214.zip -d paired/baseline/dist
+          test "$(find paired/edge/dist -type f | wc -l)" = 32
+          test "$(find paired/baseline/dist -type f | wc -l)" = 32
+          echo 'f4b637d161234ef2d8eb1750822dd0e5da083c2ebd5dbd7b258b8161a22d1751  paired/edge/dist/experiences/alife/compiled.wasm' | sha256sum -c -
+          node experiments/r214-native-birth-ledger/prepare.mjs
+          node experiments/r219-exact-inheritance-control/patch.mjs
+          node experiments/r221-bounded-worm-search/patch.mjs
+          node experiments/r222-practical-native-convergence/version.mjs
+          cp r219-evidence/patch.json r222-evidence/r219-patch.json
+          cp r221-evidence/patch.json r222-evidence/r221-patch.json
+          node scripts/lower-arena-compute.mjs build/arena-wasm paired/edge/dist/experiences/alife
+          cp build/arena-wasm/compiler-input.json r222-evidence/
+          for f in webgpu-backend.js arena-host-contract.js arena-wasm-worker.js; do node --check "paired/edge/dist/experiences/alife/$f"; done
+      - name: Rebuild paired WASM and qualify combined reproduction kernel
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends emscripten=3.1.6~dfsg-7 libglm-dev=0.9.9.8+ds-7
+          dpkg-query -W emscripten libglm-dev >r222-evidence/toolchain.txt
+          mkdir -p "$RUNNER_TEMP/arena-include"
+          cp -a /usr/include/glm "$RUNNER_TEMP/arena-include/glm"
+          g++ -Ibuild/arena-wasm -I"$RUNNER_TEMP/arena-include" -std=c++17 -O2 -ffp-contract=off -fno-fast-math experiments/r214-native-birth-ledger/kernel-proof.cpp -o /tmp/proof
+          /tmp/proof | tee r222-evidence/kernel-proof.json
+          em++ -I"$RUNNER_TEMP/arena-include" build/arena-wasm/arena.generated.cpp -std=c++17 -O3 -ffp-contract=off -fno-fast-math --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker -sALLOW_MEMORY_GROWTH=0 '-sEXPORTED_FUNCTIONS=["_arena_buffer","_arena_size","_arena_control","_arena_dispatch"]' -o paired/edge/dist/experiences/alife/compiled.js
+          node --input-type=module -e "import fs from 'node:fs'; if(!WebAssembly.validate(fs.readFileSync('paired/edge/dist/experiences/alife/compiled.wasm'))) throw Error('Invalid WASM')"
+          python3 - <<'PY'
+          import pathlib,hashlib,json
+          def hashes(p):
+              p=pathlib.Path(p);return {x.relative_to(p).as_posix():hashlib.sha256(x.read_bytes()).hexdigest() for x in p.rglob('*') if x.is_file()}
+          a,b=hashes('paired/baseline/dist'),hashes('paired/edge/dist')
+          assert len(a)==len(b)==32 and a.keys()==b.keys()
+          changed={k for k in a if a[k]!=b[k]}
+          allowed={'release.json','experiences/alife/index.html','experiences/alife/sw.js','experiences/alife/webgpu-backend.js','experiences/alife/compiled-contract.js','experiences/alife/compiled.js','experiences/alife/compiled.wasm'}
+          assert changed<=allowed and {'experiences/alife/compiled.wasm','experiences/alife/webgpu-backend.js','experiences/alife/compiled-contract.js'}<=changed,changed
+          pathlib.Path('r222-evidence/site-delta.json').write_text(json.dumps({'baseline':a,'candidate':b,'changed':sorted(changed),'scope':'research only'},indent=2))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: r222-paired-sites
+          path: paired/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r222-build-proof
+          path: r222-evidence/
+          if-no-files-found: error
+          retention-days: 30
+  browser:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium}
+          - {os: macos-15, lane: metal}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r222-paired-sites
+          path: paired/
+          digest-mismatch: error
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+        if: runner.os == 'Linux'
+      - run: npx playwright install chromium
+        if: runner.os == 'macOS'
+      - name: Matched native 360-tick pilot
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r222-evidence
+          node experiments/r222-practical-native-convergence/browser.mjs ${{ matrix.lane }} 2>&1 | tee r222-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r222-native-${{ matrix.lane }}
+          path: r222-evidence/
+          if-no-files-found: error
+          retention-days: 30
