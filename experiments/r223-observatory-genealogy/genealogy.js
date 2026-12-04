@@ -46,13 +46,13 @@ function render(){
  field('gene-lineage',t.lineage,lineages(c).map(i=>[i,String(i)]),s.selection.lineage,v=>select({lineage:Number(v)})),
  field('gene-individual',t.individual,s.members.map(n=>[n.id,label(n,t)]),n.id,v=>select({individual:v})));
  const card=el('section');card.className='gene-card';const title=el('h3',label(n,t));card.append(title,el('p',s.finalObserved?t.present:t.absent));
- const path=(caption,ids)=>{const a=el('div');a.append(el('strong',caption));const p=el('div');p.className='gene-path';if(!ids.length)p.append(el('span',t.none));for(const id of ids){const b=el('button','G'+s.members.find(n=>n.id===id).generation+' · '+id);b.setAttribute('aria-label',label(s.members.find(n=>n.id===id),t));if(id===n.id)b.setAttribute('aria-current','true');b.onclick=()=>select({individual:id});p.append(b);}a.append(p);return a;};
- card.append(path(t.path,s.ancestors),path(t.parent,n.parent?[n.parent]:[]),path(t.children,s.children));
+ const path=(caption,ids,kind)=>{const a=el('div');a.append(el('strong',caption));const p=el('div');p.className='gene-path';if(!ids.length)p.append(el('span',t.none));for(const id of ids){const b=el('button','G'+s.members.find(n=>n.id===id).generation+' · '+id);b.id='gene-'+kind+'-'+id.replace(':','-');b.setAttribute('aria-label',label(s.members.find(n=>n.id===id),t));if(id===n.id)b.setAttribute('aria-current','true');b.onclick=()=>select({individual:id});p.append(b);}a.append(p);return a;};
+ card.append(path(t.path,s.ancestors,'ancestor'),path(t.parent,n.parent?[n.parent]:[],'parent'),path(t.children,s.children,'child'));
  if(s.birth){const h=el('h3',t.changes),dl=el('dl');cats.forEach((k,i)=>dl.append(el('dt',t.groups[i]),el('dd',s.birth.changes[k])));dl.append(el('dt',t.decoded),el('dd',s.birth.decodedBrainWordChanges));card.append(h,dl);}else card.append(el('p',t.founder));
  const scope=el('p',t.scope+' · R214 / '+data.sourceRun+' · '+c.lane+' / '+c.seed);scope.className='gene-muted';
  const exp=el('button',t.export);exp.id='gene-export';exp.onclick=()=>{const u=URL.createObjectURL(new Blob([exportCSV()],{type:'text/csv'}));const a=el('a');a.href=u;a.download='recorded-genealogy.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
  dlg.replaceChildren(header,notice,fields,card,scope,exp);
- if(prior&&dlg.open){const f=document.getElementById(prior);if(f&&dlg.contains(f))f.focus({preventScroll:true});}
+ if(prior&&dlg.open){const f=document.getElementById(prior);if(f&&dlg.contains(f))f.focus({preventScroll:true});else document.getElementById('gene-individual').focus({preventScroll:true});}
 }
 function open(){
  if(dlg)return getState();window.__EVOLUTION_OBSERVATORY__?.pausePlayback();
