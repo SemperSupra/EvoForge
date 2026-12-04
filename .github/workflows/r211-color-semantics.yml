@@ -1,0 +1,74 @@
+name: R211 actual color semantic role interface comparison
+on:
+  push:
+    branches: [rdte/r211-color-semantics]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r211-color-semantics'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+          - {os: macos-15, lane: metal, browser: chromium}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Exact R197 artifact and reviewed UI-only transformation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only d7921292749802f470f2c4452b3c24690e3ed08b HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r211-color-semantics.yml' 'experiments/r211-color-semantics/prepare.mjs' 'experiments/r211-color-semantics/browser.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          mkdir -p r211-evidence paired/r197/dist paired/roles
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15586726591/zip' -o paired/r197.zip
+          echo '9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb  paired/r197.zip' | shasum -a 256 -c -
+          unzip -q paired/r197.zip -d paired/r197/dist
+          cp -R paired/r197/dist paired/roles/dist
+          node experiments/r211-color-semantics/prepare.mjs
+          python3 - <<'PY'
+          import hashlib,pathlib,json
+          H=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+          a=pathlib.Path('paired/r197/dist');b=pathlib.Path('paired/roles/dist')
+          x={p.relative_to(a).as_posix():H(p) for p in a.rglob('*') if p.is_file()}
+          y={p.relative_to(b).as_posix():H(p) for p in b.rglob('*') if p.is_file()}
+          assert len(x)==len(y)==32 and set(x)==set(y)
+          changed={k for k in x if x[k]!=y[k]}
+          assert changed=={'experiences/alife/index.html','experiences/alife/sw.js','release.json'}
+          assert y['experiences/alife/compiled.wasm']=='6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4'
+          pathlib.Path('r211-evidence/delta.json').write_text(json.dumps({'changed':sorted(changed),'base':x,'candidate':y},indent=2))
+          s=(b/'experiences/alife/index.html').read_text();pathlib.Path('/tmp/roles-shell.mjs').write_text(s.split('<script>',1)[1].split('</script>',1)[0])
+          PY
+          node --check /tmp/roles-shell.mjs
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Native browser color and machine semantics comparisons
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/r211-color-semantics/browser.mjs ${{ matrix.lane }} 2>&1 | tee r211-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r211-color-role-${{ matrix.lane }}
+          path: r211-evidence/
+          if-no-files-found: error
+          retention-days: 30
