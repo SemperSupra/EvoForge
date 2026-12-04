@@ -1,0 +1,43 @@
+name: R212 actual evolutionary retrospective
+on:
+  push:
+    branches: [rdte/r212-evolution-retrospective]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  retrospective:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r212-evolution-retrospective'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Replay exact archived R210 observed lineages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only f03ec31d34d2842ee56758a0318ec194be553f70 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r212-evolution-retrospective.yml' 'experiments/r212-evolution-retrospective/reduce.py' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          mkdir r210-input
+          fetch() {
+            local lane="$1" id="$2" digest="$3"
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$id/zip" -o "r210-input/r210-edge-browser-$lane.zip"
+            echo "$digest  r210-input/r210-edge-browser-$lane.zip" | sha256sum -c -
+          }
+          fetch chromium 15817583165 26867c33d15b1405b9f2681a907745ca2128011c4f9d9e84130911c281671207
+          fetch webkit 15818221499 c3684e238a7f3b9e0eab5ca9672ac6fa1c179064f17a28411b4a368a183eeb20
+          fetch metal 15816669156 c5ba4f248f9d139bdb78260de2b08a0f71cf5b47d675f9e77b05152b421026e0
+          python3 experiments/r212-evolution-retrospective/reduce.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r212-observed-evolution-history
+          path: r212-evidence/
+          if-no-files-found: error
+          retention-days: 30
