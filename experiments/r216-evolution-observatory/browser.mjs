@@ -36,9 +36,21 @@ try{
    const dl=page.waitForEvent('download');await page.locator('#export').click();const download=await dl;const file=id+'-selected.csv';await download.saveAs(out+'/'+file);const expected=await page.evaluate(()=>window.__EVOLUTION_OBSERVATORY__.exportCSV());assert.equal(await readFile(out+'/'+file,'utf8'),expected);row.export={file,sha256:H(await readFile(out+'/'+file))};
    await page.locator('#case').selectOption('metal/42/100');await shot('all-lineages');
    const layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,lang:document.documentElement.lang,charts:[...document.querySelectorAll('svg')].map(e=>({label:e.getAttribute('aria-label'),width:e.getBoundingClientRect().width})),controls:[...document.querySelectorAll('select,button,input')].map(e=>({id:e.id,height:e.getBoundingClientRect().height,accessible:e.labels?.length>0||e.tagName==='BUTTON'}))}));
-   assert.equal(layout.lang,lang);assert.ok(layout.scrollWidth<=layout.width+1);assert.ok(layout.charts.every(c=>c.label&&c.width>0));assert.ok(layout.controls.every(c=>c.height>=44&&c.accessible));row.layout=layout;assert.deepEqual(row.errors,[]);
+   // Record geometry before asserting, including descendants below the fold.
+   // Preserve legitimate internal scroll containers separately from document overflow.
+   row.layout=layout;
+   row.geometry=await page.evaluate(()=>{
+    const root=document.documentElement, width=root.clientWidth;
+    const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+    const describe=e=>{const s=getComputedStyle(e),r=rect(e);return {tag:e.tagName,id:e.id||null,classes:typeof e.className==='string'?e.className:e.getAttribute('class'),rect:r,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,display:s.display,width:s.width,minWidth:s.minWidth,maxWidth:s.maxWidth,boxSizing:s.boxSizing,overflowX:s.overflowX,whiteSpace:s.whiteSpace,overflowWrap:s.overflowWrap,wordBreak:s.wordBreak,gridTemplateColumns:s.gridTemplateColumns,flexShrink:s.flexShrink,position:s.position,marginLeft:s.marginLeft,marginRight:s.marginRight};};
+    const clips=e=>{const list=[];for(let p=e.parentElement;p&&p!==root;p=p.parentElement){if(['auto','scroll','hidden','clip'].includes(getComputedStyle(p).overflowX))list.push(describe(p));}return list;};
+    const suspects=[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.left < -1||r.right>width+1||e.scrollWidth>e.clientWidth+1;}).map(e=>({element:describe(e),parent:e.parentElement?describe(e.parentElement):null,scrollAncestors:clips(e)}));
+    return {viewport:{innerWidth,clientWidth:width,scrollWidth:root.scrollWidth,devicePixelRatio},root:describe(root),body:describe(document.body),suspects};
+   });
+   await save();
+   assert.equal(layout.lang,lang);assert.ok(layout.scrollWidth<=layout.width+1,JSON.stringify({id,layout,viewport:row.geometry.viewport,suspects:row.geometry.suspects.length}));assert.ok(layout.charts.every(c=>c.label&&c.width>0));assert.ok(layout.controls.every(c=>c.height>=44&&c.accessible));assert.deepEqual(row.errors,[]);
    await ctx.close();ctx=null;const f=id+'.webm';await video.saveAs(out+'/'+f);row.video={file:f,sha256:H(await readFile(out+'/'+f))};row.status='PASS_OBSERVED_INTERFACE';
-  }catch(e){row.status='FAIL';row.error=String(e);await page?.screenshot({path:out+'/'+id+'-failure.png'}).catch(()=>{});}
+  }catch(e){row.status='FAIL';row.error=String(e);if(page){const f=id+'-failure.png';try{const bytes=await page.screenshot({path:out+'/'+f,fullPage:true});row.failureScreen={file:f,sha256:H(bytes)};}catch{}const video=page.video();if(ctx){await ctx.close();ctx=null;}if(video){try{const f=id+'-failure.webm';await video.saveAs(out+'/'+f);row.failureVideo={file:f,sha256:H(await readFile(out+'/'+f))};}catch{}}}}
   finally{await ctx?.close();rows.push(row);await save();}
  }
  assert.equal(rows.filter(r=>r.status==='PASS_OBSERVED_INTERFACE').length,3);receipt.status='PASS_DIAGNOSTIC';
