@@ -1,0 +1,41 @@
+name: R215 matched habitat exposure movement factorial
+on:
+  push:
+    branches: [rdte/r215-habitat-exposure-doe]
+permissions:
+  contents: read
+jobs:
+  doe:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r215-habitat-exposure-doe'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - name: Exact existing R213 reference and frozen four-factor design
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only 12b69829d6512c81b466fc5a68ea3a1d2098fe32 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r215-habitat-exposure-doe.yml' 'experiments/r215-habitat-exposure-doe/doe.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          mkdir -p r215-evidence
+          node --test experiments/stratified-arena-r91/strata.test.mjs experiments/coupled-niche-r97/coupled.test.mjs experiments/r213-habitat-exposure/fields.test.mjs | tee r215-evidence/reference.log
+          node experiments/r215-habitat-exposure-doe/doe.mjs | tee r215-evidence/doe.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r215-habitat-doe-${{ matrix.os }}
+          path: r215-evidence/
+          if-no-files-found: error
+          retention-days: 30
