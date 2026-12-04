@@ -17,7 +17,7 @@ function colorSemanticContract(){
   speciesKey:{role:'morphological-archetype-not-diet',palette:['#ff5533','#f0b429','#3fb950','#38bdf8','#d946ef','#2dd4bf'],names:SPECIES_NAMES.slice(),materialVariation:true,legendSwatches:'representative UI tokens not exact pixels'},
   guildKey:{role:'current-genome-diet-not-permanent-species',palette:guildPalette,legend:'summary-only outside accents/guild modes'},
   energyKey:{role:'resource-category-not-guild',palette:{fauna:'#94a3b8',flora:'#22866f',carcass:'#a56740'},labels:{fauna:'Living creatures',flora:'Plant food',carcass:'Remains'},patterns:{fauna:'solid',flora:'diagonal',carcass:'dots'},sampleTick:rosterSampleTick},
-  environmentKey:{role:'terrain-temperature-not-creature-diet',scaleC:[0,45],clamped:true,exceptions:['water/material','pillars','crusher','lava','fire','scorch','inspection-overlay'],notMeasuredPixels:true},
+  environmentKey:{role:'terrain-temperature-not-creature-diet',scaleC:[0,45],clamped:true,exceptions:['pillars','crusher','lava','fire','scorch','inspection-overlay'],notMeasuredPixels:true},
   warnings:{role:'action/condition-state',requiresText:true,selection:'explicit focus/pressed state; not inferred from hue'},
   otherCreatureAspects:{identity:'slot+birthTick',lineage:'numeric',generation:'numeric',diet:'current sampled four-value genome vector',energy:'numeric sampled',age:'visual tint only in species mode; no juvenile/adult claim',sex:'not implemented in current biology',health:'do not infer from rendered hue'},
   presentationOnly:true,colorOnlyInferenceAllowed:false,sampleTick:rosterSampleTick};
@@ -62,7 +62,7 @@ replace('</head>',`<style id="r211-color-role">
 body[data-color-semantics=accents] .faction-card .dot,body[data-color-semantics=guild] .faction-card .dot{background:var(--muted)!important}
 body[data-color-semantics=environment] .faction-card .dot{background:var(--muted)!important}
 #bar-flora{background:repeating-linear-gradient(45deg,#22866f 0px,#22866f 4px,#cce5d8 4px,#cce5d8 6px)!important}
-#bar-carcass{background:radial-gradient(circle,#f1d8b8 1px,#a56740 2px);background-size:5px 5px}
+#bar-carcass{background:radial-gradient(circle,#f1d8b8 1px,#a56740 2px)!important;background-size:5px 5px!important}
 .energy-bar{height:10px;border:1px solid var(--border)}
 #lite-guild-legend i{margin-left:2px;margin-right:6px}
 </style></head>`);
