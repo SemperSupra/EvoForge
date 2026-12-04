@@ -38,7 +38,7 @@ await patch(gpuPath,[
  ['const arr = new Uint32Array(statsReadBuffer.getMappedRange());','const arr = new Uint32Array(statsReadBuffer.getMappedRange());\n        host.publishBirthLedger(arr,sampleTick);']
 ]);
 await patch(site+'arena-host-contract.js',[['8:new Uint32Array(48)','8:new Uint32Array('+words+')'],['export function publishSample(host,arr,sampleTick,smoothDt){','export function publishSample(host,arr,sampleTick,smoothDt){host.publishBirthLedger(arr,sampleTick);']]);
-await patch(site+'arena-wasm-worker.js',[['16384*4*5,192]','16384*4*5,'+bytes+']']);
+await patch(site+'arena-wasm-worker.js',[['16384*4*5,192]','16384*4*5,'+bytes+']']]);
 // Keep worker per-step transfer bounded: only header on non-telemetry ticks.
 // The whole authoritative ledger remains in WASM; normal 15-tick samples
 // include the entire buffer, independent of how many births occurred.
