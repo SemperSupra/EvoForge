@@ -1,0 +1,65 @@
+name: R226 compact recorded genealogy and accessibility diagnostics
+on:
+  push:
+    branches: [rdte/r226-observatory-compact]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  browser:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r226-observatory-compact'
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [chromium, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Exact archived observations and separate recorded genealogy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only 3f4cf584a87e17ea411c52c1b92b4eb815f3a819 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r226-observatory-compact.yml' 'experiments/r223-observatory-genealogy/build.py' 'experiments/r223-observatory-genealogy/genealogy.js' 'experiments/r223-observatory-genealogy/browser.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          mkdir -p r216-evidence r226-evidence
+          for pair in r212:15819842746 r220:15830051541; do
+            name=${pair%:*}; aid=${pair#*:}
+            curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$aid/zip" -o "$name.zip"
+          done
+          python3 experiments/r216-evolution-observatory/build.py
+          python3 experiments/r223-observatory-genealogy/build.py
+          cp paired/observatory/dist/data.json r216-evidence/data.json
+          cp -a paired/observatory/dist r226-evidence/site
+          sha256sum paired/observatory/dist/* > r226-evidence/site.sha256
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.lane }}
+      - name: Original R216 regression (unmodified harness)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/r216-evolution-observatory/browser.mjs ${{ matrix.lane }} 2>&1 | tee r216-evidence/test.log
+      - name: Actual focused genealogy interaction, layout and export
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/r223-observatory-genealogy/browser.mjs ${{ matrix.lane }} 2>&1 | tee r226-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r226-observatory-${{ matrix.lane }}
+          path: |
+            r216-evidence/
+            r226-evidence/
+          if-no-files-found: error
+          retention-days: 30

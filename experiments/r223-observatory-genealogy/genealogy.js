@@ -30,6 +30,7 @@ function select(p){
 function exportCSV(){const s=getState();return 'case,lineage,parent,child,tick,generation,affinity,diet,movement,physiology,brain,decodedBrain\n'+s.events.map(e=>[s.case.id,e.lineage,e.parent,e.child,e.tick,e.generation,...cats.map(k=>e.changes[k]),e.decodedBrainWordChanges].join(',')).join('\n')+(s.events.length?'\n':'');}
 const lang=()=>L[document.documentElement.lang]||L.en;
 const entry=document.getElementById('open-genealogy');
+function compactLabel(n){return 'G'+n.generation+' · #'+n.slot+' · T'+n.birthTick;}
 function label(n,t){return t.species[n.species]+' · G'+n.generation+' · '+t.slot+' '+n.slot+' / '+t.tick+' '+n.birthTick;}
 function el(tag,txt){const x=document.createElement(tag);if(txt!==undefined)x.textContent=txt;return x;}
 function field(id,caption,options,value,change){
@@ -44,8 +45,8 @@ function render(){
  const fields=el('div');fields.className='gene-fields';
  fields.append(field('gene-case',t.case,data.cases.map(c=>[c.id,c.lane+' · '+c.seed+' · epoch '+c.epoch]),c.id,v=>select({caseId:v})),
  field('gene-lineage',t.lineage,lineages(c).map(i=>[i,String(i)]),s.selection.lineage,v=>select({lineage:Number(v)})),
- field('gene-individual',t.individual,s.members.map(n=>[n.id,label(n,t)]),n.id,v=>select({individual:v})));
- const card=el('section');card.className='gene-card';const title=el('h3',label(n,t));card.append(title,el('p',s.finalObserved?t.present:t.absent));
+ field('gene-individual',t.individual,s.members.map(n=>[n.id,compactLabel(n)]),n.id,v=>select({individual:v})));
+ const card=el('section');card.className='gene-card';const title=el('h3',label(n,t));title.id='gene-selected-summary';fields.querySelector('#gene-individual').setAttribute('aria-describedby',title.id);card.append(title,el('p',s.finalObserved?t.present:t.absent));
  const path=(caption,ids,kind)=>{const a=el('div');a.append(el('strong',caption));const p=el('div');p.className='gene-path';if(!ids.length)p.append(el('span',t.none));for(const id of ids){const b=el('button','G'+s.members.find(n=>n.id===id).generation+' · '+id);b.id='gene-'+kind+'-'+id.replace(':','-');b.setAttribute('aria-label',label(s.members.find(n=>n.id===id),t));if(id===n.id)b.setAttribute('aria-current','true');b.onclick=()=>select({individual:id});p.append(b);}a.append(p);return a;};
  card.append(path(t.path,s.ancestors,'ancestor'),path(t.parent,n.parent?[n.parent]:[],'parent'),path(t.children,s.children,'child'));
  if(s.birth){const h=el('h3',t.changes),dl=el('dl');cats.forEach((k,i)=>dl.append(el('dt',t.groups[i]),el('dd',s.birth.changes[k])));dl.append(el('dt',t.decoded),el('dd',s.birth.decodedBrainWordChanges));card.append(h,dl);}else card.append(el('p',t.founder));
