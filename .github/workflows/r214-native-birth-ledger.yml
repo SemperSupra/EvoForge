@@ -1,0 +1,129 @@
+name: R214 exact committed birth ledger derived research
+on:
+  push:
+    branches: [rdte/r214-native-birth-ledger]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r214-native-birth-ledger'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Pin reviewed source projection and exact R210 base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only f03ec31d34d2842ee56758a0318ec194be553f70 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r214-native-birth-ledger.yml' 'experiments/r214-native-birth-ledger/prepare.mjs' 'experiments/r214-native-birth-ledger/kernel-proof.cpp' 'experiments/r214-native-birth-ledger/browser.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          mkdir -p r214-evidence paired/edge/dist build/arena-wasm
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15816473877/zip' -o paired/r210.zip
+          echo '71a25a9769fdc25f3aab3c03ed1d37b3bad841b78d1325ca21adcefcf5eec45b  paired/r210.zip' | sha256sum -c -
+          unzip -q paired/r210.zip -d paired/edge/dist
+          test "$(find paired/edge/dist -type f | wc -l)" = 32
+          echo 'f4b637d161234ef2d8eb1750822dd0e5da083c2ebd5dbd7b258b8161a22d1751  paired/edge/dist/experiences/alife/compiled.wasm' | sha256sum -c -
+      - name: Apply exact derived birth instrumentation and host capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/r214-native-birth-ledger/prepare.mjs
+          node scripts/lower-arena-compute.mjs build/arena-wasm paired/edge/dist/experiences/alife
+          cp build/arena-wasm/compiler-input.json r214-evidence/
+          for f in webgpu-backend.js arena-host-contract.js arena-wasm-worker.js; do node --check "paired/edge/dist/experiences/alife/$f"; done
+          python3 - <<'PY'
+          import pathlib
+          s=pathlib.Path('paired/edge/dist/experiences/alife/index.html').read_text()
+          pathlib.Path('/tmp/edge-shell.mjs').write_text(s.split('<script>',1)[1].split('</script>',1)[0])
+          PY
+          node --check /tmp/edge-shell.mjs
+      - name: Actual lowered kernel controls and rebuild WASM with pinned compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends emscripten=3.1.6~dfsg-7 libglm-dev=0.9.9.8+ds-7
+          dpkg-query -W emscripten libglm-dev >r214-evidence/toolchain.txt
+          mkdir -p "$RUNNER_TEMP/arena-include"
+          cp -a /usr/include/glm "$RUNNER_TEMP/arena-include/glm"
+          g++ -Ibuild/arena-wasm -I"$RUNNER_TEMP/arena-include" -std=c++17 -O2 -ffp-contract=off -fno-fast-math experiments/r214-native-birth-ledger/kernel-proof.cpp -o /tmp/edge-proof
+          /tmp/edge-proof | tee r214-evidence/kernel-proof.json
+          em++ -I"$RUNNER_TEMP/arena-include" build/arena-wasm/arena.generated.cpp -std=c++17 -O3 -ffp-contract=off -fno-fast-math --no-entry -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=worker -sALLOW_MEMORY_GROWTH=0 '-sEXPORTED_FUNCTIONS=["_arena_buffer","_arena_size","_arena_control","_arena_dispatch"]' -o paired/edge/dist/experiences/alife/compiled.js
+          node --input-type=module -e "import fs from 'node:fs'; if(!WebAssembly.validate(fs.readFileSync('paired/edge/dist/experiences/alife/compiled.wasm'))) throw Error('Invalid WASM')"
+          python3 - <<'PY'
+          import pathlib,hashlib,zipfile,json
+          p=pathlib.Path('paired/edge/dist');H=lambda b:hashlib.sha256(b).hexdigest()
+          with zipfile.ZipFile('paired/r210.zip') as z:old={f.filename:H(z.read(f)) for f in z.infolist() if not f.is_dir()}
+          new={x.relative_to(p).as_posix():H(x.read_bytes()) for x in p.rglob('*') if x.is_file()}
+          assert len(new)==32 and set(new)==set(old)
+          changed={k for k in old if old[k]!=new[k]}
+          allowed={'release.json','experiences/alife/index.html','experiences/alife/sw.js','experiences/alife/webgpu-backend.js','experiences/alife/arena-host-contract.js','experiences/alife/arena-wasm-worker.js','experiences/alife/compiled-contract.js','experiences/alife/compiled.js','experiences/alife/compiled.wasm'}
+          assert changed<=allowed and 'experiences/alife/compiled.wasm' in changed and 'experiences/alife/compiled-contract.js' in changed
+          pathlib.Path('r214-evidence/site-delta.json').write_text(json.dumps({'scope':'derived research only','changed':sorted(changed),'old':old,'new':new},indent=2))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: r214-birth-research-site
+          path: paired/edge/dist/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r214-birth-kernel-proof
+          path: r214-evidence/
+          if-no-files-found: error
+          retention-days: 30
+  browser:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium, browser: chromium}
+          - {os: ubuntu-24.04, lane: webkit, browser: webkit}
+          - {os: macos-15, lane: metal, browser: chromium}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: r214-birth-research-site
+          path: paired/edge/dist/
+          digest-mismatch: error
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+        if: runner.os == 'Linux'
+      - run: npx playwright install ${{ matrix.browser }}
+        if: runner.os == 'macOS'
+      - name: Actual birth provenance and reset epoch browser runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r214-evidence
+          node experiments/r214-native-birth-ledger/browser.mjs ${{ matrix.lane }} 2>&1 | tee r214-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r214-birth-browser-${{ matrix.lane }}
+          path: r214-evidence/
+          if-no-files-found: error
+          retention-days: 30
