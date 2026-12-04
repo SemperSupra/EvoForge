@@ -1,0 +1,84 @@
+name: R219 exact zero-mutation inheritance controls
+on:
+  push:
+    branches: [rdte/r219-exact-inheritance-control]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  kernel:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r219-exact-inheritance-control'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Exact source and archived R210 input
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only 05a4614e13f21ee4dc8b24a8689569625037d64b HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r219-exact-inheritance-control.yml' 'experiments/r219-exact-inheritance-control/patch.mjs' 'experiments/r219-exact-inheritance-control/probe.cpp' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          mkdir -p r219-evidence paired/edge/dist
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15816473877/zip' -o paired/r210.zip
+          echo '71a25a9769fdc25f3aab3c03ed1d37b3bad841b78d1325ca21adcefcf5eec45b  paired/r210.zip' | sha256sum -c -
+          unzip -q paired/r210.zip -d paired/edge/dist
+          test "$(find paired/edge/dist -type f | wc -l)" = 32
+          echo 'f4b637d161234ef2d8eb1750822dd0e5da083c2ebd5dbd7b258b8161a22d1751  paired/edge/dist/experiences/alife/compiled.wasm' | sha256sum -c -
+          node experiments/r214-native-birth-ledger/prepare.mjs
+          node scripts/lower-arena-compute.mjs build/baseline paired/edge/dist/experiences/alife
+          cp build/baseline/compiler-input.json r219-evidence/baseline-compiler.json
+      - name: Frozen matched kernel experiment
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libglm-dev=0.9.9.8+ds-7
+          node experiments/r219-exact-inheritance-control/patch.mjs
+          node scripts/lower-arena-compute.mjs build/candidate paired/edge/dist/experiences/alife
+          cp build/candidate/compiler-input.json r219-evidence/candidate-compiler.json
+          for variant in baseline candidate; do
+            g++ -Ibuild/$variant -std=c++17 -O2 -ffp-contract=off -fno-fast-math experiments/r219-exact-inheritance-control/probe.cpp -o /tmp/probe-$variant
+            /tmp/probe-$variant >r219-evidence/$variant.csv
+          done
+          g++ -Ibuild/candidate -std=c++17 -O2 -ffp-contract=off -fno-fast-math experiments/r214-native-birth-ledger/kernel-proof.cpp -o /tmp/regression
+          /tmp/regression | tee r219-evidence/r214-regression.json
+          python3 - <<'PY'
+          import csv,json,pathlib
+          p=pathlib.Path('r219-evidence')
+          def read(name):
+              rows=list(csv.reader((p/(name+'.csv')).open()))
+              assert len(rows)==144 and len({tuple(r[:4]) for r in rows})==144
+              return {tuple(r[:4]):r[4:] for r in rows}
+          baseline,candidate=read('baseline'),read('candidate')
+          assert baseline.keys()==candidate.keys()
+          zero=drift=unchanged=0
+          for key,a in baseline.items():
+              b=candidate[key]
+              assert a[0]==b[0] and a[2:]==b[2:],key
+              assert len(a[0])==len(a[1])==len(b[1])==256
+              if int(key[3])==0:
+                  zero+=1;drift+=a[0]!=a[1]
+                  assert b[0]==b[1],key
+              else:
+                  assert a==b,key;unchanged+=1
+          assert zero==48 and unchanged==96 and drift>0
+          summary={'status':'PASS_SERIAL_KERNEL_ONLY','cases':144,'zeroMutationCases':zero,'baselineNonClone':drift,'correctedNonClone':0,'nonzeroExactMatches':unchanged,'energyAndSpawnStateMatches':144,'scope':'actual lowered R214 reproduce; no browser/GPU or release acceptance'}
+          (p/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
+          print(json.dumps(summary))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r219-exact-inheritance
+          path: r219-evidence/
+          if-no-files-found: error
+          retention-days: 30
