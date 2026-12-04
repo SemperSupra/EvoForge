@@ -32,11 +32,11 @@ try{for(const width of [320,1440])for(const locale of ['en','de','th']){
  const compact=await page.evaluate(()=>{
   const s=document.getElementById('gene-individual'),b=document.getElementById('gene-close'),title=document.getElementById('gene-selected-summary'),style=getComputedStyle(s),ctx=document.createElement('canvas').getContext('2d');ctx.font=style.font;
   const widest=Math.max(...Array.from(s.options).map(o=>ctx.measureText(o.textContent).width));
-  const usable=s.clientWidth-48;const range=document.createRange();range.selectNodeContents(b);
-  return {widest,usable,closeTextRects:range.getClientRects().length,closeWhiteSpace:getComputedStyle(b).whiteSpace,describedBy:s.getAttribute('aria-describedby'),description:title.textContent,selected:s.selectedOptions[0].textContent};
+  const usable=s.clientWidth-48;const range=document.createRange();range.selectNodeContents(b);const heading=document.getElementById('gene-title');const hs=getComputedStyle(heading);ctx.font=hs.font;const headingWidest=Math.max(...heading.textContent.split(/\s+/).map(w=>ctx.measureText(w).width));
+  return {headingWidest,headingWidth:heading.clientWidth,widest,usable,closeTextRects:range.getClientRects().length,closeWhiteSpace:getComputedStyle(b).whiteSpace,describedBy:s.getAttribute('aria-describedby'),description:title.textContent,selected:s.selectedOptions[0].textContent};
  });
- assert.ok(compact.widest<=compact.usable,JSON.stringify(compact));assert.equal(compact.closeTextRects,1);assert.equal(compact.closeWhiteSpace,'nowrap');assert.equal(compact.describedBy,'gene-selected-summary');assert.ok(compact.description.includes('25')&&compact.description.includes('69')&&compact.description.includes('G3'));assert.equal(compact.selected,'G3 · #25 · T69');
- const names={en:{dialog:'Recorded genealogy',individual:'Individual',close:'Close'},de:{dialog:'Aufgezeichnete Abstammung',individual:'Individuum',close:'Schließen'},th:{dialog:'สายตระกูลที่บันทึกไว้',individual:'ตัวสิ่งมีชีวิต',close:'ปิด'}}[locale];
+ assert.ok(compact.widest<=compact.usable,JSON.stringify(compact));if(locale!=='th')assert.ok(compact.headingWidest<=compact.headingWidth+1,JSON.stringify(compact));assert.equal(compact.closeTextRects,1);assert.equal(compact.closeWhiteSpace,'nowrap');assert.equal(compact.describedBy,'gene-selected-summary');assert.ok(compact.description.includes('25')&&compact.description.includes('69')&&compact.description.includes('G3'));assert.equal(compact.selected,'G3 · #25 · T69');
+ const names={en:{dialog:'Recorded genealogy',individual:'Individual',close:'Close'},de:{dialog:'Erfasste Abstammung',individual:'Individuum',close:'Schließen'},th:{dialog:'สายตระกูลที่บันทึกไว้',individual:'ตัวสิ่งมีชีวิต',close:'ปิด'}}[locale];
  assert.equal(await page.getByRole('dialog',{name:names.dialog,exact:true}).count(),1);
  assert.equal(await page.getByRole('combobox',{name:names.individual,exact:true}).count(),1);
  assert.equal(await page.getByRole('button',{name:names.close,exact:true}).count(),1);
