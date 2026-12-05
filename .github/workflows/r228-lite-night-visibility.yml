@@ -1,0 +1,61 @@
+name: R228 exact Lite display-only night visibility
+on:
+  push:
+    branches: [rdte/r228-lite-night-visibility]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostic:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r228-lite-night-visibility'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium}
+          - {os: macos-15, lane: metal}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Verify exact immutable beta and diagnostic-only allowlist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only e166404af52dbee772c86d64be85a7719420cc51 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r228-lite-night-visibility.yml' 'experiments/r228-lite-night-visibility/probe.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/observe-v0.1.0-beta.1" --jq .object.sha)" = d7921292749802f470f2c4452b3c24690e3ed08b
+          mkdir -p r228-evidence paired/r197/dist
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15586726591/zip' -o paired/r197.zip
+          echo '9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb  paired/r197.zip' | shasum -a 256 -c -
+          unzip -q paired/r197.zip -d paired/r197/dist
+          test "$(find paired/r197/dist -type f | wc -l | tr -d ' ')" = 32
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  paired/r197/dist/experiences/alife/compiled.wasm' | shasum -a 256 -c -
+          node --check experiments/r228-lite-night-visibility/probe.mjs
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+        if: runner.os == 'Linux'
+      - run: npx playwright install chromium
+        if: runner.os == 'macOS'
+      - name: Same-state night and day display filter DOE
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/r228-lite-night-visibility/probe.mjs ${{ matrix.lane }} 2>&1 | tee r228-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r228-visibility-${{ matrix.lane }}
+          path: r228-evidence/
+          if-no-files-found: error
+          retention-days: 30
