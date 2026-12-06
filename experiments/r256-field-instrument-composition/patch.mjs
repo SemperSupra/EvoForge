@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';import {readFile,writeFile,mkdir} from 'node:fs/promises';import {createHash} from 'node:crypto';
+const H=b=>createHash('sha256').update(b).digest('hex'),root='paired/r197/dist/',arena=root+'experiences/alife/',file=arena+'index.html';let s=await readFile(file,'utf8');const before=H(s);
+assert.equal(before,'3dcb51de8ac63e6226daaf3e12e7c6074ac28b9374f625604ff23faee9b91e25');
+const runtime=await readFile('experiments/r256-field-instrument-composition/runtime.js','utf8');
+function rep(a,b){assert.equal(s.split(a).length,2,a);s=s.replace(a,()=>b);}
+rep('<span id="lite-night-effective"></span>','<span id="lite-night-effective"></span><button id="field-toggle" type="button" aria-pressed="false"></button><span id="field-controls" hidden><label id="field-aperture-label" for="field-aperture"></label><select id="field-aperture"></select><button id="field-in" type="button">+</button><button id="field-out" type="button">−</button></span>');
+rep('<section id="lite-night-strip"','<svg id="field-mask" hidden aria-hidden="true" preserveAspectRatio="none"><path fill="#10191f" fill-opacity=".92" fill-rule="evenodd"></path></svg><section id="lite-night-strip"');
+rep('</head>','<style>#field-mask[hidden],#field-controls[hidden]{display:none!important}#field-mask{position:fixed;left:0;width:100vw;z-index:24;pointer-events:none}#field-toggle,#field-in,#field-out,#field-aperture{min-height:44px;min-width:44px;font:13px system-ui;color:#f4f7fa;background:#263a49;border:1px solid #87aabd;border-radius:6px;padding:4px}#field-controls{display:flex;flex-wrap:wrap;gap:4px;align-items:center;flex:1 1 100%;min-width:0}#field-aperture{max-width:100%}#field-toggle:focus-visible,#field-in:focus-visible,#field-out:focus-visible,#field-aperture:focus-visible{outline:2px solid #f3cf83;outline-offset:1px}</style></head>');
+rep('  getObservationCapabilities: () => observationSnapshot(),','  getObservationCapabilities: () => observationSnapshot(),\n  getFieldInstrument: () => fieldInstrumentState(),\n  setFieldInstrument: command => setFieldInstrument(command),');
+rep('function updateNightAid(day){',runtime+'\nfunction updateNightAid(day){');
+rep(' lastObserverContext=null;\n}', ' if(fieldInstrument.raised)lowerFieldInstrument(false);\n lastObserverContext=null;\n}');
+rep(' updateNightStrip();renderEnergyView(lastSubmittedCamera);updateNightStrip();',' updateNightStrip();renderEnergyView(lastSubmittedCamera);updateNightStrip();renderFieldFrame();');
+rep(' refreshObservationMenus(observationSnapshot());',' refreshObservationMenus(observationSnapshot());setupFieldInstrument();');
+rep('0.1.0-rdte.56','0.1.0-rdte.57');
+await writeFile(file,s);let sw=await readFile(arena+'sw.js','utf8');assert.ok(sw.includes('0.1.0-rdte.56'));await writeFile(arena+'sw.js',sw.replaceAll('0.1.0-rdte.56','0.1.0-rdte.57'));
+const m=JSON.parse(await readFile(root+'release.json','utf8'));assert.equal(m.version,'0.2.0-rdte.252');Object.assign(m,{version:'0.2.0-rdte.256',arenaVersion:'0.1.0-rdte.57',qualification:'r256-field-instrument-candidate-not-release',notes:'Optional field instrument camera, full/single/twin frame, existing night modes and capability gating; no simulation change.'});await writeFile(root+'release.json',JSON.stringify(m,null,2)+'\n');
+await mkdir('r256-evidence',{recursive:true});await writeFile('r256-evidence/patch.json',JSON.stringify({before,after:H(s),version:m.version},null,2));
