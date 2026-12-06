@@ -1,16 +1,17 @@
 // R238 actual product voices, simultaneous pre-master/master/post-compressor measurement; no test synthesis.
 import assert from 'node:assert/strict';import {chromium,webkit} from '@playwright/test';import {serve} from '../human-ux-r58/server.mjs';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve} from 'node:path';
 const lane=process.argv[2],native=lane==='metal',root=process.cwd(),out=resolve('r238-evidence'),H=b=>createHash('sha256').update(b).digest('hex');await mkdir(out,{recursive:true});process.chdir(resolve(root,'paired/r197'));const server=await serve();process.chdir(root);
-const receipt={source:process.env.GITHUB_SHA,lane,physicalDevice:false,scope:'matched actual voice sum and master PCM plus post-compressor PCM and truthful cue receipts; no listening or human acceptance',segments:[],errors:[],status:'NOT_RUN',design:{seed:42,world:'cold/land/rich',clipThreshold:.999,maxSilenceRms:.0001,minActiveRms:.0001,gainTolerance:.01,minReferenceRms:.001,minMatchedBlocks:2,settleMs:500,levels:[.10,.20,.32]}};
+const receipt={source:process.env.GITHUB_SHA,lane,physicalDevice:false,scope:'matched actual voice sum and master PCM plus post-compressor PCM and truthful cue receipts; no listening or human acceptance',segments:[],settlements:[],errors:[],status:'NOT_RUN',design:{seed:42,world:'cold/land/rich',clipThreshold:.999,maxSilenceRms:.0001,minActiveRms:.0001,gainTolerance:.01,minReferenceRms:.001,minMatchedBlocks:2,minAudioSettleSeconds:1.25,minExtraCapturedBlocks:4,levels:[.10,.20,.32]}};
 const save=()=>writeFile(out+'/receipt.json',JSON.stringify(receipt,null,2));
 const browser=await (lane==='webkit'?webkit:chromium).launch(native?{channel:'chromium',headless:true,args:['--enable-unsafe-webgpu']}:lane==='webkit'?{headless:true}:{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 let ctx,page;
 try{
  ctx=await browser.newContext({viewport:{width:1440,height:900},deviceScaleFactor:1,serviceWorkers:'block'});page=await ctx.newPage();page.setDefaultTimeout(25000);page.on('pageerror',e=>receipt.errors.push(String(e)));
  await page.addInitScript(()=>{
-  window.__r229={blocks:[],ref:[],masterBlocks:[],timing:[],cues:[],audio:null,voiceConnections:0};
+  window.__r229={blocks:[],ref:[],masterBlocks:[],timing:[],cues:[],audio:null,voiceConnections:0,gainChanges:[]};
   const proto=(window.AudioContext||window.webkitAudioContext)?.prototype;if(!proto)return;
-  const orig=proto.createDynamicsCompressor,connect=AudioNode.prototype.connect;
+  const orig=proto.createDynamicsCompressor,connect=AudioNode.prototype.connect,nativeTarget=AudioParam.prototype.setTargetAtTime;
+  AudioParam.prototype.setTargetAtTime=function(value,startTime,timeConstant){const result=nativeTarget.call(this,value,startTime,timeConstant);const r=window.__r229,a=r.audio;if(a?.master&&this===a.master.gain)r.gainChanges.push({value,startTime,timeConstant,blocks:r.blocks.length,contextTime:a.ctx.currentTime,wallMs:performance.now()});return result;};
   // Original audible graph is preserved. Three synchronized, inaudible observation channels.
   AudioNode.prototype.connect=function(destination,...args){
    const result=connect.call(this,destination,...args);const r=window.__r229,a=r.audio;
@@ -30,7 +31,7 @@ try{
  await page.locator('#mobile-start').waitFor({state:'visible'});await page.locator('#mobile-check-graphics').click();await page.waitForFunction(()=>!document.getElementById('mobile-check-graphics').disabled&&!document.getElementById('scene-lab').disabled);
  await page.locator('#scene-starter').selectOption('cold/land/rich');await page.locator('#scene-seed').fill('42');await page.locator('#mobile-start-button').click();
  await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||s?.telemetry?.tick>=30;},null,{timeout:120000});
- const read=()=>page.evaluate(()=>{const a=window.__ARENA_RPC__,s=a.getState(),k=s.knobs.state,r=window.__r229;return {phase:s.phase,tick:s.tick,sampleTick:s.telemetry.tick,scene:a.getSceneRecipe(),backend:a.getCapabilities().activeBackend,enabled:k.audioEnabled,count:k.audioCueCount,last:k.audioLastEvidence,context:r.audio?.ctx.state??null,blocks:r.blocks.length,level:Number(document.getElementById('audio-level').value),graphAdmitted:!!r.audio?.master,voiceConnections:r.voiceConnections};});
+ const read=()=>page.evaluate(()=>{const a=window.__ARENA_RPC__,s=a.getState(),k=s.knobs.state,r=window.__r229;return {phase:s.phase,tick:s.tick,sampleTick:s.telemetry.tick,scene:a.getSceneRecipe(),backend:a.getCapabilities().activeBackend,enabled:k.audioEnabled,count:k.audioCueCount,last:k.audioLastEvidence,context:r.audio?.ctx.state??null,blocks:r.blocks.length,level:Number(document.getElementById('audio-level').value),graphAdmitted:!!r.audio?.master,voiceConnections:r.voiceConnections,audioTime:r.audio?.ctx.currentTime??null,gainChange:r.gainChanges.at(-1)??null};});
  const start=await read();assert.equal(start.phase,'running');assert.equal(start.backend,native?'webgpu':'cpu-wasm-webgl2');assert.equal(start.enabled,false);assert.equal(start.context,null);assert.equal(start.count,0);
  await page.evaluate(()=>{const r=window.__r229,el=document.getElementById('audio-status');let count=0;new MutationObserver(()=>{const s=window.__ARENA_RPC__.getState(),e=s.knobs.state.audioLastEvidence;if(e&&e.count>count){count=e.count;r.cues.push({e,visible:el.textContent,wallMs:performance.now(),contextTime:r.audio?.ctx.currentTime??null,sampleTick:s.telemetry.tick});}}).observe(el,{childList:true,subtree:true,characterData:true});});
  if(!await page.locator('#hud-left').isVisible())await page.locator('#panel-life').click();const panel=page.locator('#life-director');if(!await panel.evaluate(e=>e.open))await panel.locator(':scope > summary').click();
@@ -38,12 +39,13 @@ try{
  await page.locator('#btn-audio').click();await page.waitForFunction(()=>window.__r229.audio?.ctx.state==='running'&&window.__ARENA_RPC__.getState().knobs.state.audioCueCount>0,null,{timeout:60000});
  receipt.sampleRate=await page.evaluate(()=>window.__r229.audio.ctx.sampleRate);
  async function seg(name,ms){const a=await read();await page.waitForTimeout(ms);const b=await read();receipt.segments.push({name,from:a.blocks,to:b.blocks,start:a,end:b});await save();}
- assert.equal((await read()).graphAdmitted,true);await page.waitForTimeout(500);await seg('normal',8000);await page.locator('#audio-level').selectOption('0.10');await page.waitForTimeout(500);await seg('quiet',8000);await page.locator('#audio-level').selectOption('0.32');await page.waitForTimeout(500);await seg('higher',8000);
- await page.locator('#btn-pause').click();await page.waitForTimeout(1000);await seg('paused',2500);
- await page.locator('#btn-pause').click();await seg('resumed',5000);
- await page.locator('#btn-audio').click();await page.waitForTimeout(1000);await seg('muted',2500);
- const result=await page.evaluate(()=>({pcm:window.__r229.blocks.flat(),reference:window.__r229.ref.flat(),master:window.__r229.masterBlocks.flat(),timing:window.__r229.timing,cues:window.__r229.cues}));
- const {pcm,reference,master,timing,cues}=result;assert.equal(reference.length,pcm.length);assert.equal(master.length,pcm.length);assert.ok(pcm.length>receipt.sampleRate*10);assert.equal(pcm.length,timing.length*4096);
+ async function settle(name,target){const a=await read();assert.equal(a.gainChange?.value,target);assert.equal(a.gainChange.timeConstant,.035);const change=a.gainChange,requiredBlocks=Math.ceil(receipt.design.minAudioSettleSeconds*receipt.sampleRate/4096)+receipt.design.minExtraCapturedBlocks;await page.waitForFunction(({target,change,seconds,requiredBlocks})=>{const r=window.__r229,g=r.gainChanges.at(-1);return g&&g.value===target&&g.startTime===change.startTime&&r.audio.ctx.currentTime>=change.startTime+seconds&&r.blocks.length>=change.blocks+requiredBlocks;},{target,change,seconds:receipt.design.minAudioSettleSeconds,requiredBlocks},{timeout:20000});const b=await read();receipt.settlements.push({name,target,change,requiredBlocks,from:change.blocks,to:b.blocks,start:a,end:b});await save();}
+ assert.equal((await read()).graphAdmitted,true);await settle('normal',.20);await seg('normal',8000);await page.locator('#audio-level').selectOption('0.10');await settle('quiet',.10);await seg('quiet',8000);await page.locator('#audio-level').selectOption('0.32');await settle('higher',.32);await seg('higher',8000);
+ await page.locator('#btn-pause').click();await settle('paused',0);await seg('paused',2500);
+ await page.locator('#btn-pause').click();await settle('resumed',.32);await seg('resumed',5000);
+ await page.locator('#btn-audio').click();await settle('muted',0);await seg('muted',2500);
+ const result=await page.evaluate(()=>({pcm:window.__r229.blocks.flat(),reference:window.__r229.ref.flat(),master:window.__r229.masterBlocks.flat(),timing:window.__r229.timing,cues:window.__r229.cues,gainChanges:window.__r229.gainChanges}));
+ const {pcm,reference,master,timing,cues,gainChanges}=result;receipt.gainChanges=gainChanges;assert.equal(reference.length,pcm.length);assert.equal(master.length,pcm.length);assert.ok(pcm.length>receipt.sampleRate*10);assert.equal(pcm.length,timing.length*4096);
  assert.ok(cues.length>0);const final=await read();assert.equal(cues.length,final.count);assert.equal(final.enabled,false);
  const meanings={activity:'activity',birth:'population increase',loss:'population decrease',bond:'bond count increase',bloom:'flora energy increase'};
  for(let i=0;i<cues.length;i++){const c=cues[i],e=c.e;assert.equal(e.schema,'evoforge.telemetry-cue.v1');assert.equal(e.count,i+1);assert.equal(e.meaning,meanings[e.legacyKind]);assert.ok(c.visible.includes(e.meaning));assert.equal(e.sample.tick,c.sampleTick);assert.ok(Math.abs(c.contextTime-e.audioTime)<.25);
