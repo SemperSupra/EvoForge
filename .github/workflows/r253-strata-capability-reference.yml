@@ -1,0 +1,38 @@
+name: R253 actual strata reference capability admission
+on:
+  push:
+    branches: [rdte/r253-strata-capability-reference]
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r253-strata-capability-reference'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify bounded source projection and recovered historical blobs
+        run: |
+          set -euo pipefail
+          git diff --name-only d70cec98a7ec6b430c6dd6791cdee2499c175322 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' 'experiments/stratified-arena-r91/strata.mjs' 'experiments/stratified-arena-r91/fixtures.mjs' 'experiments/strata-spatial-r92/world.mjs' 'experiments/r253-strata-capability-reference/adapter.mjs' 'experiments/r253-strata-capability-reference/adapter.test.mjs' 'experiments/r253-strata-capability-reference/doe.mjs' '.github/workflows/r253-strata-capability-reference.yml' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          test "$(git hash-object experiments/stratified-arena-r91/strata.mjs)" = 09cb0d585c31aafc571615624198bccea929c2cf
+          test "$(git hash-object experiments/stratified-arena-r91/fixtures.mjs)" = 3e1aecb6990da492b546d8957f5d65eee77463d6
+          test "$(git hash-object experiments/strata-spatial-r92/world.mjs)" = 77f6548755373673beb14ecd606a6d5fb2fd4179
+      - name: Approved tooling container
+        run: |
+          set -euo pipefail
+          mkdir -p r253-evidence
+          docker compose -f docker-compose.tooling.yml run --rm --build -e GITHUB_SHA="$GITHUB_SHA" tooling bash -lc 'set -euo pipefail; node --test experiments/r253-strata-capability-reference/adapter.test.mjs 2>&1 | tee r253-evidence/test.log; node experiments/r253-strata-capability-reference/doe.mjs 2>&1 | tee r253-evidence/doe.log'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r253-reference
+          path: r253-evidence/
+          if-no-files-found: error
+          retention-days: 30
