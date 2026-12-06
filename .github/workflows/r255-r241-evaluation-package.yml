@@ -71,7 +71,7 @@ jobs:
           curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15691365554/zip' -o prior.zip
           echo 'ad76f8222ad57b62e5f0704f39905add2607ec6236c53bc36933742b25276570  prior.zip' | sha256sum -c -
           python3 - <<'PY'
-          import zipfile,pathlib,hashlib,urllib.request,urllib.parse,json
+          import zipfile,pathlib,hashlib,urllib.request,urllib.parse,json,time
           from concurrent.futures import ThreadPoolExecutor
           H=lambda b:hashlib.sha256(b).hexdigest()
           with zipfile.ZipFile('prior.zip') as z:m=z.read('combined.sha256')
@@ -80,12 +80,19 @@ jobs:
           assert len(old)==250 and sum(not n.startswith('preview/') for n in old)==13 and not any(n.startswith('preview/r241/') for n in old)
           base='https://sempersupra.github.io/EvoForge/'
           def check(item):
-              n,d=item
-              try:
-                  with urllib.request.urlopen(urllib.request.Request(base+urllib.parse.quote(n,safe='/')+'?r255-preflight=1',headers={'Cache-Control':'no-cache'}),timeout=12) as res:
-                      assert res.url.startswith(base);data=res.read(2097153)
-                  actual=H(data);return n,{'expected':d,'actual':actual,'pass':len(data)<=2097152 and d==actual}
-              except Exception as e:return n,{'expected':d,'pass':False,'error':str(e)}
+              n,d=item;attempts=[]
+              for attempt in range(5):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(base+urllib.parse.quote(n,safe='/')+'?r255-preflight='+str(attempt),headers={'Cache-Control':'no-cache'}),timeout=12) as res:
+                          assert res.url.startswith(base);data=res.read(2097153)
+                      actual=H(data);ok=len(data)<=2097152 and d==actual
+                      attempts.append({'actual':actual,'pass':ok})
+                      # Content mismatches are not retried away.
+                      return n,{'expected':d,'actual':actual,'pass':ok,'attempts':attempts}
+                  except Exception as e:
+                      attempts.append({'error':str(e)})
+                      if attempt==4:return n,{'expected':d,'pass':False,'error':str(e),'attempts':attempts}
+                      time.sleep(2**attempt)
           with ThreadPoolExecutor(max_workers=4) as ex:results=dict(ex.map(check,old.items()))
           pathlib.Path('r255-evidence/prior-live.json').write_text(json.dumps(results,indent=2))
           count=sum(x['pass'] for x in results.values());print('Existing published bytes matched:',count,'/250');assert count==250
