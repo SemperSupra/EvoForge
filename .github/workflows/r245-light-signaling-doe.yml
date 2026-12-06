@@ -1,0 +1,35 @@
+name: R245 matched costed light signaling on admitted reference baseline
+on:
+  push:
+    branches: [rdte/r245-light-signaling-doe]
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r245-light-signaling-doe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify bounded source projection
+        run: |
+          set -euo pipefail
+          git diff --name-only 8afad5b873a32c12e906163b2efc77ee3b3a9511 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r245-light-signaling-doe.yml' 'experiments/r245-light-signaling-doe/doe.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+      - name: Approved tooling container reference tests and matched DOE
+        run: |
+          set -euo pipefail
+          mkdir -p r245-evidence
+          docker compose -f docker-compose.tooling.yml run --rm --build -e GITHUB_SHA="$GITHUB_SHA" tooling bash -lc 'set -euo pipefail; node --test experiments/r244-light-ecology-viability/model.test.mjs 2>&1 | tee r245-evidence/test.log; node experiments/r245-light-signaling-doe/doe.mjs 2>&1 | tee r245-evidence/doe.log'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r245-signaling
+          path: r245-evidence/
+          if-no-files-found: error
+          retention-days: 30
