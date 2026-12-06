@@ -1,0 +1,35 @@
+name: R242 finite heat capacity reference
+on:
+  push:
+    branches: [rdte/r242-thermal-reference]
+permissions:
+  contents: read
+jobs:
+  reference:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r242-thermal-reference'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify bounded source projection
+        run: |
+          set -euo pipefail
+          git diff --name-only d7921292749802f470f2c4452b3c24690e3ed08b HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r242-thermal-reference.yml' 'experiments/r242-thermal-reference/model.mjs' 'experiments/r242-thermal-reference/model.test.mjs' 'experiments/r242-thermal-reference/doe.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+      - name: Approved tooling container reference tests and matched DOE
+        run: |
+          set -euo pipefail
+          mkdir -p r242-evidence
+          docker compose -f docker-compose.tooling.yml run --rm --build -e GITHUB_SHA="$GITHUB_SHA" tooling bash -lc 'set -euo pipefail; node --test experiments/r242-thermal-reference/model.test.mjs 2>&1 | tee r242-evidence/test.log; node experiments/r242-thermal-reference/doe.mjs 2>&1 | tee r242-evidence/doe.log'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r242-reference
+          path: r242-evidence/
+          if-no-files-found: error
+          retention-days: 30
