@@ -1,0 +1,77 @@
+name: R256 optional field instrument composition
+on:
+  push:
+    branches: [rdte/r256-field-instrument-composition]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostic:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r256-field-instrument-composition'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lane: chromium}
+          - {os: macos-15, lane: metal}
+          - {os: ubuntu-24.04, lane: webkit}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Verify exact immutable beta and diagnostic-only allowlist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only d70cec98a7ec6b430c6dd6791cdee2499c175322 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r256-field-instrument-composition.yml' 'experiments/r256-field-instrument-composition/patch.mjs' 'experiments/r256-field-instrument-composition/runtime.js' 'experiments/r256-field-instrument-composition/probe.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/observe-v0.1.0-beta.1" --jq .object.sha)" = d7921292749802f470f2c4452b3c24690e3ed08b
+          mkdir -p r256-evidence r235-evidence paired/r197/dist
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15586726591/zip' -o paired/r197.zip
+          echo '9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb  paired/r197.zip' | shasum -a 256 -c -
+          unzip -q paired/r197.zip -d paired/r197/dist
+          test "$(find paired/r197/dist -type f | wc -l | tr -d ' ')" = 32
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  paired/r197/dist/experiences/alife/compiled.wasm' | shasum -a 256 -c -
+          node experiments/r241-night-quick-controls/patch.mjs
+          node experiments/r252-observation-capability-registry/patch.mjs
+          node experiments/r256-field-instrument-composition/patch.mjs
+          node --check experiments/r256-field-instrument-composition/probe.mjs
+          python3 - <<'PY'
+          import zipfile,pathlib,hashlib,json
+          p=pathlib.Path('paired/r197/dist');H=lambda b:hashlib.sha256(b).hexdigest()
+          with zipfile.ZipFile('paired/r197.zip') as z:old={f.filename:H(z.read(f)) for f in z.infolist() if not f.is_dir()}
+          new={x.relative_to(p).as_posix():H(x.read_bytes()) for x in p.rglob('*') if x.is_file()}
+          assert len(new)==32 and set(new)==set(old)
+          changed={k for k in old if old[k]!=new[k]}
+          assert changed=={'release.json','experiences/alife/index.html','experiences/alife/sw.js'},changed
+          pathlib.Path('r256-evidence/site-delta.json').write_text(json.dumps({'old':old,'new':new,'changed':sorted(changed)},indent=2))
+          PY
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+        if: matrix.lane == 'chromium'
+      - run: npx playwright install --with-deps webkit
+        if: matrix.lane == 'webkit'
+      - run: npx playwright install chromium
+        if: runner.os == 'macOS'
+      - name: Actual camera, frame, night vision and restore
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/r256-field-instrument-composition/probe.mjs ${{ matrix.lane }} 2>&1 | tee r256-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r256-field-${{ matrix.lane }}
+          path: r256-evidence/
+          if-no-files-found: error
+          retention-days: 30
