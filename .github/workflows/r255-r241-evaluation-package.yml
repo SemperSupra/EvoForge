@@ -1,0 +1,99 @@
+name: R255 exact R241 evaluation package and live preflight
+on:
+  push:
+    branches: [rdte/r255-r241-evaluation-package]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r255-r241-evaluation-package'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Exact candidate, completed scoped qualification and protected refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only ecedb814e321dc8f1fec389e30efdacdf1e3759e HEAD)" = '.github/workflows/r255-r241-evaluation-package.yml'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = 02d587a0d684fb59af5d097ca6b81dfd5c87bf0a
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/gh-pages" --jq .object.sha)" = bfe60023d8c99e53b26c1aaed4528360d9cb8d8c
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/observe-v0.1.0-beta.1" --jq .object.sha)" = d7921292749802f470f2c4452b3c24690e3ed08b
+          mkdir -p r255-evidence paired/r197/dist
+          for run in 47677181783 47678627487; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "r255-evidence/run-$run.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" > "r255-evidence/jobs-$run.json"
+          done
+          python3 - <<'PY'
+          import json,os
+          for run,sha in [(47677181783,'ecedb814e321dc8f1fec389e30efdacdf1e3759e'),(47678627487,'63d3d6de32bc317dc444fa4c3cf83b3aba1399e1')]:
+              r=json.load(open(f'r255-evidence/run-{run}.json'));j=json.load(open(f'r255-evidence/jobs-{run}.json'))['jobs']
+              assert r['head_sha']==sha and r['status']=='completed' and r['conclusion']=='success' and r['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY']
+              assert len(j)==3 and all(x['conclusion']=='success' for x in j)
+          PY
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15586726591/zip' -o paired/r197.zip
+          echo '9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb  paired/r197.zip' | sha256sum -c -
+          unzip -q paired/r197.zip -d paired/r197/dist
+          node experiments/r241-night-quick-controls/patch.mjs
+          echo 'd3e3b9847e176ce2cdafd1a0d389902cec7e6ec9c9c937d4a8e6ea373a0fd37a  paired/r197/dist/experiences/alife/index.html' | sha256sum -c -
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  paired/r197/dist/experiences/alife/compiled.wasm' | sha256sum -c -
+          python3 - <<'PY'
+          import json,zipfile,pathlib,hashlib
+          p=pathlib.Path('paired/r197/dist');H=lambda b:hashlib.sha256(b).hexdigest()
+          with zipfile.ZipFile('paired/r197.zip') as z:old={f.filename:H(z.read(f)) for f in z.infolist() if not f.is_dir()}
+          new={x.relative_to(p).as_posix():H(x.read_bytes()) for x in p.rglob('*') if x.is_file()}
+          assert len(new)==32 and set(new)==set(old)
+          assert {k for k in old if old[k]!=new[k]}=={'release.json','experiences/alife/index.html','experiences/alife/sw.js'}
+          m=json.loads((p/'release.json').read_text());assert m['version']=='0.2.0-rdte.241' and m['arenaVersion']=='0.1.0-rdte.55' and m['channel']=='research-only'
+          pathlib.Path('r255-evidence/site.sha256').write_text(''.join(d+'  ./'+n+'\n' for n,d in sorted(new.items())))
+          pathlib.Path('r255-evidence/site-delta.json').write_text(json.dumps({'old':old,'new':new},indent=2))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: r241-evaluation-site
+          path: paired/r197/dist/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Read-only preflight of all 250 currently published file identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15691365554/zip' -o prior.zip
+          echo 'ad76f8222ad57b62e5f0704f39905add2607ec6236c53bc36933742b25276570  prior.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile,pathlib,hashlib,urllib.request,urllib.parse,json
+          from concurrent.futures import ThreadPoolExecutor
+          H=lambda b:hashlib.sha256(b).hexdigest()
+          with zipfile.ZipFile('prior.zip') as z:m=z.read('combined.sha256')
+          assert H(m)=='782b95349f4f8eee617f6a08f38d7d84a43bce874988885fc64263403d6aa8a9'
+          old={l.split('  ./',1)[1]:l.split('  ./',1)[0] for l in m.decode().splitlines()}
+          assert len(old)==250 and sum(not n.startswith('preview/') for n in old)==13 and not any(n.startswith('preview/r241/') for n in old)
+          base='https://sempersupra.github.io/EvoForge/'
+          def check(item):
+              n,d=item
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(base+urllib.parse.quote(n,safe='/')+'?r255-preflight=1',headers={'Cache-Control':'no-cache'}),timeout=12) as res:
+                      assert res.url.startswith(base);data=res.read(2097153)
+                  actual=H(data);return n,{'expected':d,'actual':actual,'pass':len(data)<=2097152 and d==actual}
+              except Exception as e:return n,{'expected':d,'pass':False,'error':str(e)}
+          with ThreadPoolExecutor(max_workers=4) as ex:results=dict(ex.map(check,old.items()))
+          pathlib.Path('r255-evidence/prior-live.json').write_text(json.dumps(results,indent=2))
+          count=sum(x['pass'] for x in results.values());print('Existing published bytes matched:',count,'/250');assert count==250
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r255-preflight
+          path: r255-evidence/
+          if-no-files-found: error
+          retention-days: 30
