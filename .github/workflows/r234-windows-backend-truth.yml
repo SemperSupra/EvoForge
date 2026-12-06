@@ -1,0 +1,71 @@
+name: R234 Windows backend truth
+on:
+  push:
+    branches: [rdte/r234-windows-backend-truth]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostic:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r234-windows-backend-truth'
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [edge, chromium]
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Verify exact immutable beta and diagnostic-only allowlist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only 8baf8b2c0c31f8e6aab909154b66d1063dd7511e HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r234-windows-backend-truth.yml' 'experiments/r234-windows-backend-truth/probe.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/observe-v0.1.0-beta.1" --jq .object.sha)" = d7921292749802f470f2c4452b3c24690e3ed08b
+          mkdir -p r234-evidence paired/r197/dist
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15586726591/zip' -o paired/r197.zip
+          python - <<'PY'
+          import zipfile,pathlib,hashlib,json
+          H=lambda b:hashlib.sha256(b).hexdigest()
+          p=pathlib.Path('paired/r197/dist');zpath=pathlib.Path('paired/r197.zip')
+          assert H(zpath.read_bytes())=='9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb'
+          with zipfile.ZipFile(zpath) as z:
+              old={f.filename:H(z.read(f)) for f in z.infolist() if not f.is_dir()}
+              assert len(old)==32
+              z.extractall(p)
+          new={x.relative_to(p).as_posix():H(x.read_bytes()) for x in p.rglob('*') if x.is_file()}
+          assert old==new
+          assert new['experiences/alife/compiled.wasm']=='6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4'
+          pathlib.Path('r234-evidence/site-hashes.json').write_text(json.dumps(new,indent=2))
+          PY
+          node --check experiments/r234-windows-backend-truth/probe.mjs
+      - name: Bounded video controller inventory
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion,AdapterRAM,VideoProcessor | ConvertTo-Json -Depth 3 | Set-Content -Encoding utf8 r234-evidence/video-controllers.json
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install chromium
+        if: matrix.lane == 'chromium'
+      - name: Actual Windows browser selection and strict admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/r234-windows-backend-truth/probe.mjs ${{ matrix.lane }} 2>&1 | tee r234-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r234-windows-${{ matrix.lane }}
+          path: r234-evidence/
+          if-no-files-found: error
+          retention-days: 30
