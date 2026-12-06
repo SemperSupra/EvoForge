@@ -1,0 +1,8 @@
+import * as old from '../r242-thermal-reference/model.mjs';import * as refined from './model.mjs';import {mkdir,writeFile} from 'node:fs/promises';import assert from 'node:assert/strict';
+const rows=[];for(const capacity of [4,8,16])for(const rate of [0,1,2,6,12]){
+ const a=old.createThermal(Array(64).fill(capacity),20,4096),b=refined.createThermal(Array(64).fill(capacity),20,4096),trace=[];
+ for(let t=0;t<480;t++){if(t<120){old.activity(a,27,rate,6);refined.activity(b,27,rate,6);}old.stepThermal(a);refined.stepThermal(b);if(t%12===11)trace.push({tick:t+1,original:old.sample(a,27).excess,refined:refined.sample(b,27).excess,neighbor:refined.sample(b,28).excess,ledger:refined.check(b)});}
+ const peak=k=>Math.max(...trace.map(x=>x[k]));rows.push({capacity,rate,trace,peakOriginal:peak('original'),peakRefined:peak('refined'),final:refined.check(b)});
+}
+for(const c of [4,8,16]){const r=rows.filter(x=>x.capacity===c);assert.equal(r[0].peakRefined,0);assert.ok(r[1].peakRefined>0&&r[2].peakRefined>0);assert.ok(r.every((x,i)=>i===0||x.peakRefined>=r[i-1].peakRefined));}
+await mkdir('r248-evidence',{recursive:true});await writeFile('r248-evidence/receipt.json',JSON.stringify({source:process.env.GITHUB_SHA,scale:refined.Q,scope:'abstract fixed-point model units; not physical IR or Arena',design:{capacities:[4,8,16],rates:[0,1,2,6,12],heatingTicks:120,coolingTicks:360,gate:'zero inactive; positive low rates; nondecreasing response; exact integer ledger'},rows},null,2));console.log(JSON.stringify(rows.map(r=>({capacity:r.capacity,rate:r.rate,peakOriginal:r.peakOriginal,peakRefined:r.peakRefined,remainingHeat:r.final.heat})),null,2));
