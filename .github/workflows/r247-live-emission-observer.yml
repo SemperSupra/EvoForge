@@ -1,0 +1,43 @@
+name: R247 actual live reference emission observer
+on:
+  push:
+    branches: [rdte/r247-live-emission-observer]
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r247-live-emission-observer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Verify bounded source projection
+        run: |
+          set -euo pipefail
+          git diff --name-only fc73f38e4a6b05d64348ee022be6946cdbbda1ed HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r247-live-emission-observer.yml' 'experiments/r247-live-emission-observer/index.html' 'experiments/r247-live-emission-observer/app.mjs' 'experiments/r247-live-emission-observer/probe.mjs' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          mkdir -p r247-evidence
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.lane }}
+      - run: |
+          set -euo pipefail
+          node experiments/r247-live-emission-observer/probe.mjs ${{ matrix.lane }} 2>&1 | tee r247-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r247-emissions-${{ matrix.lane }}
+          path: r247-evidence/
+          if-no-files-found: error
+          retention-days: 30
