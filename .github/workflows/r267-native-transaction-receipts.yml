@@ -1,13 +1,13 @@
-name: R267 artifact-wide source recovery audit
+name: R268 exact native runtime transaction diagnostic
 on:
   push:
-    branches: [rdte/r267-native-transaction-receipts]
+    branches: [rdte/r268-native-runtime-receipts]
 permissions:
   contents: read
   actions: read
 jobs:
   diagnostic:
-    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r267-native-transaction-receipts'
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r268-native-runtime-receipts'
     strategy:
       fail-fast: false
       matrix:
@@ -34,7 +34,7 @@ jobs:
           printf '%s\n' '.github/workflows/r267-native-transaction-receipts.yml' 'experiments/r267-native-transaction-receipts/patch.mjs' 'experiments/r267-native-transaction-receipts/probe.mjs' | LC_ALL=C sort >/tmp/expected
           cmp /tmp/actual /tmp/expected
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/observe-v0.1.0-beta.1" --jq .object.sha)" = d7921292749802f470f2c4452b3c24690e3ed08b
-          mkdir -p r262-evidence r235-evidence paired/r197/dist
+          mkdir -p r267-evidence r262-evidence r235-evidence paired/r197/dist
           curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15586726591/zip' -o paired/r197.zip
           echo '9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb  paired/r197.zip' | shasum -a 256 -c -
           unzip -q paired/r197.zip -d paired/r197/dist
@@ -43,32 +43,35 @@ jobs:
           node experiments/r241-night-quick-controls/patch.mjs
           node experiments/r260-terrain-framing-experience/patch.mjs
           node experiments/r262-water-niche-experiment/patch.mjs
-          mkdir -p r267-evidence
+          node experiments/r267-native-transaction-receipts/patch.mjs
+          node --check paired/r197/dist/experiences/alife/webgpu-backend.js
+          node --check experiments/r267-native-transaction-receipts/probe.mjs
           python3 - <<'PY'
-          import pathlib,hashlib,json,re
-          root=pathlib.Path('paired/r197/dist')
-          needles=[b'fn takeEnergy',b'fn creditEnergy',b'creditEnergy(',b'fn clearGrid',b'WGSL_COMPUTE',b'statsBuffer',b'transactionReceipts',b'atomicStore(&creatures',b'takeFlora',b'createShaderModule',b'statsReadBuffer',b'fallenCreatures',b'compiled.wasm']
-          rows=[]
-          for p in sorted(root.rglob('*')):
-           if not p.is_file():continue
-           data=p.read_bytes()
-           hits={n.decode():data.count(n) for n in needles if n in data}
-           row={'path':p.relative_to(root).as_posix(),'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest(),'anchors':hits}
-           rows.append(row);print(json.dumps(row))
-           if hits and p.suffix in ('.js','.mjs','.html','.wgsl','.ts'):
-            for n in needles:
-             if n not in data:continue
-             i=data.index(n);print('EXCERPT',row['path'],n.decode(),repr(data[max(0,i-160):i+450].decode('utf-8','replace')))
-          html=(root/'experiences/alife/index.html').read_text()
-          scripts=re.findall(r'<script[^>]*>',html)
-          print('ALIFE_SCRIPT_TAGS',json.dumps(scripts))
-          pathlib.Path('r267-evidence/source-inventory.json').write_text(json.dumps({'files':rows,'scripts':scripts,'status':'SOURCE_AUDIT_ONLY_NO_RUNTIME'},indent=2))
-          assert len(rows)==32
+          import zipfile,pathlib,hashlib,json
+          p=pathlib.Path('paired/r197/dist');H=lambda b:hashlib.sha256(b).hexdigest()
+          with zipfile.ZipFile('paired/r197.zip') as z:old={f.filename:H(z.read(f)) for f in z.infolist() if not f.is_dir()}
+          new={x.relative_to(p).as_posix():H(x.read_bytes()) for x in p.rglob('*') if x.is_file()}
+          assert len(new)==32 and set(new)==set(old)
+          changed={k for k in old if old[k]!=new[k]}
+          assert changed=={'release.json','experiences/alife/index.html','experiences/alife/sw.js','experiences/alife/webgpu-backend.js'},changed
+          pathlib.Path('r267-evidence/site-delta.json').write_text(json.dumps({'old':old,'new':new,'changed':sorted(changed)},indent=2))
           PY
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+        if: matrix.lane == 'chromium'
+      - run: npx playwright install --with-deps webkit
+        if: matrix.lane == 'webkit'
+      - run: npx playwright install chromium
+        if: runner.os == 'macOS'
+      - name: Actual native sampled transaction diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/r267-native-transaction-receipts/probe.mjs 2>&1 | tee r267-evidence/test.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: r267-source-audit-${{ matrix.lane }}
+          name: r268-native-${{ matrix.lane }}
           path: r267-evidence/
           if-no-files-found: error
           retention-days: 30
