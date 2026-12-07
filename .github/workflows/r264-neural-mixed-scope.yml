@@ -1,0 +1,41 @@
+name: R264 mixed-scope neural behavior reference DOE
+on:
+  push:
+    branches: [rdte/r264-neural-mixed-scope]
+permissions:
+  contents: read
+jobs:
+  screen:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r264-neural-mixed-scope'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        regime: [steady, pulsed, patchy]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify bounded source projection
+        run: |
+          set -euo pipefail
+          git diff --name-only 8944a3bc1d5b9794bbf98295322d10994d73c82f HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' 'experiments/r264-neural-mixed-scope/model.mjs' 'experiments/r264-neural-mixed-scope/model.test.mjs' 'experiments/r264-neural-mixed-scope/doe.mjs' 'experiments/r264-neural-mixed-scope/design.json' '.github/workflows/r264-neural-mixed-scope.yml' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+      - name: Approved tooling container
+        env:
+          REGIME: ${{ matrix.regime }}
+        run: |
+          set -euo pipefail
+          mkdir -p r264-evidence
+          docker compose -f docker-compose.tooling.yml run --rm --build -e GITHUB_SHA="$GITHUB_SHA" -e REGIME="$REGIME" tooling bash -lc 'set -euo pipefail; node --test experiments/r264-neural-mixed-scope/model.test.mjs 2>&1 | tee r264-evidence/test.log; node experiments/r264-neural-mixed-scope/doe.mjs 2>&1 | tee r264-evidence/doe.log'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r264-${{ matrix.regime }}
+          path: r264-evidence/
+          if-no-files-found: error
+          retention-days: 30
