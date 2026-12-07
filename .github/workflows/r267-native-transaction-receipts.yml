@@ -1,4 +1,4 @@
-name: R267 native sampled transaction diagnostic
+name: R267 artifact-wide source recovery audit
 on:
   push:
     branches: [rdte/r267-native-transaction-receipts]
@@ -45,48 +45,30 @@ jobs:
           node experiments/r262-water-niche-experiment/patch.mjs
           mkdir -p r267-evidence
           python3 - <<'PY'
-          import pathlib,re,hashlib
-          p=pathlib.Path('paired/r197/dist/experiences/alife/index.html')
-          s=p.read_text()
-          print('exact R262 derived HTML sha256',hashlib.sha256(p.read_bytes()).hexdigest())
-          needles=['fn takeEnergy','fn creditEnergy','takeFlora(gIdx','creditEnergy(','atomicStore(&creatures[c].energy','fn clearGrid','statsBuffer =','statsReadBuffer =','Uint32Array(46)','statsReadBuffer, 0, 184','telemetry.latest.environmentalEffects','atomicAdd(&stats[42u]','WGSL_COMPUTE']
-          lines=s.splitlines()
-          for n in needles:
-           hits=[i for i,l in enumerate(lines) if n in l]
-           print('ANCHOR',repr(n),'matches',len(hits))
-           for i in hits[:12]:
-            lo=max(0,i-2); hi=min(len(lines),i+(13 if n.startswith('fn ') else 3))
-            for j in range(lo,hi):print(str(j+1)+': '+lines[j][:1200])
-          pathlib.Path('r267-evidence/source-sha256.txt').write_text(hashlib.sha256(p.read_bytes()).hexdigest()+'\n')
+          import pathlib,hashlib,json,re
+          root=pathlib.Path('paired/r197/dist')
+          needles=[b'fn takeEnergy',b'fn creditEnergy',b'creditEnergy(',b'fn clearGrid',b'WGSL_COMPUTE',b'statsBuffer',b'transactionReceipts',b'atomicStore(&creatures',b'takeFlora',b'createShaderModule',b'statsReadBuffer',b'fallenCreatures',b'compiled.wasm']
+          rows=[]
+          for p in sorted(root.rglob('*')):
+           if not p.is_file():continue
+           data=p.read_bytes()
+           hits={n.decode():data.count(n) for n in needles if n in data}
+           row={'path':p.relative_to(root).as_posix(),'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest(),'anchors':hits}
+           rows.append(row);print(json.dumps(row))
+           if hits and p.suffix in ('.js','.mjs','.html','.wgsl','.ts'):
+            for n in needles:
+             if n not in data:continue
+             i=data.index(n);print('EXCERPT',row['path'],n.decode(),repr(data[max(0,i-160):i+450].decode('utf-8','replace')))
+          html=(root/'experiences/alife/index.html').read_text()
+          scripts=re.findall(r'<script[^>]*>',html)
+          print('ALIFE_SCRIPT_TAGS',json.dumps(scripts))
+          pathlib.Path('r267-evidence/source-inventory.json').write_text(json.dumps({'files':rows,'scripts':scripts,'status':'SOURCE_AUDIT_ONLY_NO_RUNTIME'},indent=2))
+          assert len(rows)==32
           PY
-          node experiments/r267-native-transaction-receipts/patch.mjs
-          node --check experiments/r267-native-transaction-receipts/probe.mjs
-          python3 - <<'PY'
-          import zipfile,pathlib,hashlib,json
-          p=pathlib.Path('paired/r197/dist');H=lambda b:hashlib.sha256(b).hexdigest()
-          with zipfile.ZipFile('paired/r197.zip') as z:old={f.filename:H(z.read(f)) for f in z.infolist() if not f.is_dir()}
-          new={x.relative_to(p).as_posix():H(x.read_bytes()) for x in p.rglob('*') if x.is_file()}
-          assert len(new)==32 and set(new)==set(old)
-          changed={k for k in old if old[k]!=new[k]}
-          assert changed=={'release.json','experiences/alife/index.html','experiences/alife/sw.js'},changed
-          pathlib.Path('r267-evidence/site-delta.json').write_text(json.dumps({'old':old,'new':new,'changed':sorted(changed)},indent=2))
-          PY
-      - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
-        if: matrix.lane == 'chromium'
-      - run: npx playwright install --with-deps webkit
-        if: matrix.lane == 'webkit'
-      - run: npx playwright install chromium
-        if: runner.os == 'macOS'
-      - name: Actual native sampled transaction diagnostic
-        shell: bash
-        run: |
-          set -euo pipefail
-          node experiments/r267-native-transaction-receipts/probe.mjs 2>&1 | tee r267-evidence/test.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: r267-native-${{ matrix.lane }}
+          name: r267-source-audit-${{ matrix.lane }}
           path: r267-evidence/
           if-no-files-found: error
           retention-days: 30
