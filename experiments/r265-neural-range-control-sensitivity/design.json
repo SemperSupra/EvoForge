@@ -1,0 +1,77 @@
+{
+  "schema": "evoforge.r265.design.v1",
+  "revision": "R265",
+  "purpose": "R264 screening follow-up; isolate modulation gain and rule-control bias, same screening seeds, no reserved holdout use",
+  "ruleArms": [
+    {
+      "ruleRest": 54,
+      "ruleBrainCost": 0
+    },
+    {
+      "ruleRest": 54,
+      "ruleBrainCost": 1
+    },
+    {
+      "ruleRest": 76,
+      "ruleBrainCost": 0
+    },
+    {
+      "ruleRest": 76,
+      "ruleBrainCost": 1
+    }
+  ],
+  "neuralArms": [
+    {
+      "controller": "select",
+      "gain": 0
+    },
+    {
+      "controller": "modulate",
+      "gain": 2
+    },
+    {
+      "controller": "modulate",
+      "gain": 4
+    },
+    {
+      "controller": "modulate",
+      "gain": 8
+    },
+    {
+      "controller": "permuted",
+      "gain": 8
+    }
+  ],
+  "scope": "mixed",
+  "regimes": [
+    "steady",
+    "pulsed",
+    "patchy"
+  ],
+  "seedSource": "R264 SEEDS unchanged",
+  "cases": 216,
+  "ticks": 192,
+  "gates": [
+    "exact R264 default state replication ignoring added inference count",
+    "zero gain exact selection placebo",
+    "bounded individual outputs and protected shared traits",
+    "zero ledger residual",
+    "no advancement merely on births or motion"
+  ],
+  "analysis": "paired descriptive screening, compare survival, extinction, food transfer, births, alive ticks, lineage diversity, effort cost; no selection on reserved holdout; no universal gain benefit claim",
+  "triz": {
+    "principles": [
+      15,
+      23,
+      35
+    ],
+    "resolution": "bounded variable gain, feedback, parameter sensitivity rather than full unrestricted output; preserve shared constraints"
+  },
+  "limitations": [
+    "rule rest at 54 structurally prevents birth threshold 64; corrected contrast 76",
+    "one energy unit is a modeled inference cost proxy, not measured hardware; count neural evaluations separately from paid calls, some last-tick evaluations occur before maintenance exhaustion",
+    "not Arena LGP or actual predation, no evolved repertoire or physiological factorial",
+    "screening reuse not independent confirmation"
+  ],
+  "releaseEligible": false
+}
