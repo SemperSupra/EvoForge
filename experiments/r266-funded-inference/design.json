@@ -1,0 +1,22 @@
+{
+  "version": "r266",
+  "purpose": "Correct actual inference ordering; no performance or ecological superiority claim",
+  "reference": "R265",
+  "regimes": [
+    "steady",
+    "pulsed",
+    "patchy"
+  ],
+  "seedPolicy": "same eight screening seeds; holdout untouched",
+  "arms": 9,
+  "trials": 216,
+  "gates": [
+    "exact R265 final state excluding neural evaluation and attempt counts",
+    "every evaluated neural call fully funded",
+    "no inference on basal exhaustion",
+    "conservation and no action on denial",
+    "observer parity",
+    "zero modulation placebo"
+  ],
+  "limits": "Current fixed integer fee 1; positive reserve below fee is unreachable in this reference; branch retained for future fee schedules. No measured hardware cost."
+}
