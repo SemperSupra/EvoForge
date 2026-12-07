@@ -6,12 +6,12 @@ const before=H(s), prior=JSON.parse(await readFile('r262-evidence/patch.json','u
 function rep(a,b,n=1){assert.equal(s.split(a).length-1,n,a);s=s.replaceAll(a,()=>b);}
 const recordCode=[
 '// R267: bounded sampled transaction recorder, existing stats binding.',
-'fn receipt(kind:u32,actor:u32,actorBirth:u32,target:u32,targetBirth:u32,requested:u32,debit:u32,credit:u32){',
+'fn receipt(kind:u32,actor:u32,actorBirth:u32,targetSlot:u32,targetBirth:u32,requested:u32,debit:u32,credit:u32){',
 '  if (RECORDER_DISABLED || params.simTick%15u!=0u){return;}',
 '  let slot=atomicAdd(&stats[46u],1u);',
 '  if(slot>=512u){atomicAdd(&stats[47u],1u);return;}',
 '  let b=48u+slot*8u;',
-'  atomicStore(&stats[b],kind);atomicStore(&stats[b+1u],actor);atomicStore(&stats[b+2u],actorBirth);atomicStore(&stats[b+3u],target);',
+'  atomicStore(&stats[b],kind);atomicStore(&stats[b+1u],actor);atomicStore(&stats[b+2u],actorBirth);atomicStore(&stats[b+3u],targetSlot);',
 '  atomicStore(&stats[b+4u],targetBirth);atomicStore(&stats[b+5u],requested);atomicStore(&stats[b+6u],debit);atomicStore(&stats[b+7u],credit);',
 '}'
 ].join('\n').replace('RECORDER_DISABLED','$'+"{new URLSearchParams(globalThis.location.search).get('studyReceipts')==='on'?'false':'true'}");
