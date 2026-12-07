@@ -1,0 +1,53 @@
+name: R269 independent ecology receipt and media integrity audit
+on:
+  push:
+    branches: [rdte/r269-independent-ecology-artifact-audit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r269-independent-ecology-artifact-audit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {study: '261', lane: metal, id: '16028614319', digest: '5364f5e79f9ca125b3244b6188a221778984d1c9bd1b34e46f45bbaa96befb14'}
+          - {study: '261', lane: chromium, id: '16028408693', digest: 'd362f80fbe7ba144058d1fcb1df07cfc2ceacb609316c6b11ee0ceddfb1458ca'}
+          - {study: '261', lane: webkit, id: '16028249850', digest: 'b39dbb9d41594acf6b0e9add4b2e8134f8e64b99437d06a0ec18761b82c83d66'}
+          - {study: '262', lane: chromium, id: '16028784262', digest: 'abc47d188fa77a8a59a21d3f2db8c4966fd681eb7c1e9deb6f53d3a2eff03128'}
+          - {study: '262', lane: metal, id: '16028658722', digest: '3fd4d6d3a7c28a873ef3979aee02e20130da38c5782700b83fd8e3ba25c1998d'}
+          - {study: '262', lane: webkit, id: '16028374283', digest: '2b362785b5c9f41e08819372541775b611a595233e56ebdfe56294e69629443f'}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify isolated projection and exact artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ matrix.id }}
+          DIGEST: ${{ matrix.digest }}
+          STUDY: ${{ matrix.study }}
+          LANE: ${{ matrix.lane }}
+        run: |
+          set -euo pipefail
+          mkdir -p r269-evidence
+          git diff --name-only d8c0c10884c242f3376f5f3f2a4ea157724dcb04 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r269-independent-ecology-artifact-audit.yml' 'experiments/r269-independent-ecology-artifact-audit/audit.py' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          command -v ffmpeg
+          command -v ffprobe
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$ARTIFACT/zip" -o /tmp/source.zip
+          echo "$DIGEST  /tmp/source.zip" | sha256sum -c -
+          python3 experiments/r269-independent-ecology-artifact-audit/audit.py /tmp/source.zip "$DIGEST" "$STUDY" "$LANE" 2>&1 | tee r269-evidence/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r269-${{ matrix.study }}-${{ matrix.lane }}
+          path: r269-evidence/
+          if-no-files-found: error
+          retention-days: 30
