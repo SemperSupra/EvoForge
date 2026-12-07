@@ -43,6 +43,22 @@ jobs:
           node experiments/r241-night-quick-controls/patch.mjs
           node experiments/r260-terrain-framing-experience/patch.mjs
           node experiments/r262-water-niche-experiment/patch.mjs
+          mkdir -p r267-evidence
+          python3 - <<'PY'
+          import pathlib,re,hashlib
+          p=pathlib.Path('paired/r197/dist/experiences/alife/index.html')
+          s=p.read_text()
+          print('exact R262 derived HTML sha256',hashlib.sha256(p.read_bytes()).hexdigest())
+          needles=['fn takeEnergy','fn creditEnergy','takeFlora(gIdx','creditEnergy(','atomicStore(&creatures[c].energy','fn clearGrid','statsBuffer =','statsReadBuffer =','Uint32Array(46)','statsReadBuffer, 0, 184','telemetry.latest.environmentalEffects','atomicAdd(&stats[42u]','WGSL_COMPUTE']
+          lines=s.splitlines()
+          for n in needles:
+           hits=[i for i,l in enumerate(lines) if n in l]
+           print('ANCHOR',repr(n),'matches',len(hits))
+           for i in hits[:12]:
+            lo=max(0,i-2); hi=min(len(lines),i+(13 if n.startswith('fn ') else 3))
+            for j in range(lo,hi):print(str(j+1)+': '+lines[j][:1200])
+          pathlib.Path('r267-evidence/source-sha256.txt').write_text(hashlib.sha256(p.read_bytes()).hexdigest()+'\n')
+          PY
           node experiments/r267-native-transaction-receipts/patch.mjs
           node --check experiments/r267-native-transaction-receipts/probe.mjs
           python3 - <<'PY'
