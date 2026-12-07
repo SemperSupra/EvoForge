@@ -9,15 +9,16 @@ const tally={};let records=0,overflow=0,actualFood=0,actualContact=0;
 try{
  for(const world of ['coastal/aquatic/lean','tropical/balanced/rich'])for(const enabled of [false,true]){
   const row={world,enabled,samples:[],errors:[],status:'NOT_RUN'};rows.push(row);
-  const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,deviceScaleFactor:1,serviceWorkers:'block'});const page=await ctx.newPage();page.on('pageerror',e=>row.errors.push(String(e)));page.setDefaultTimeout(25000);
+  const ctx=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,deviceScaleFactor:1,serviceWorkers:'block'});const page=await ctx.newPage();page.on('pageerror',e=>row.errors.push(String(e)));row.console=[];page.on('console',m=>{if(['warning','error'].includes(m.type()))row.console.push(m.text().slice(0,2000));});page.setDefaultTimeout(25000);
   try{
    await page.goto(server.base+'experiences/alife/index.html?profile=observe-lite&mode=observe&backend=webgpu&lang=en&starter='+world+'&studyGeometry=distinct&studyFraming=close&studyWater=baseline&studyReceipts='+(enabled?'on':'off'));
    await page.locator('#mobile-start').waitFor({state:'visible'});await page.locator('#scene-starter').selectOption(world);await page.locator('#scene-seed').evaluate(e=>{e.value='42';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));});await page.locator('#mobile-start-button').click();
+   if(!result.keywordCheck){result.keywordCheck=await page.evaluate(async()=>{const adapter=await navigator.gpu?.requestAdapter();if(!adapter)return {status:'NO_ADAPTER'};const d=await adapter.requestDevice();try{const compile=async name=>{const m=d.createShaderModule({code:'fn probe('+name+':u32)->u32{return '+name+';}'});return (await m.getCompilationInfo()).messages.map(x=>({type:x.type,message:x.message}));};return {old:await compile('target'),corrected:await compile('targetSlot')};}finally{d.destroy();}});console.log('WGSL_KEYWORD_CHECK',JSON.stringify(result.keywordCheck));assert.ok(result.keywordCheck.old?.some(x=>x.type==='error'));assert.ok(result.keywordCheck.corrected&&!result.keywordCheck.corrected.some(x=>x.type==='error'));}
    let last=0;
    while(last<180){
     await page.waitForFunction(t=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||s?.telemetry?.tick>t;},last,{timeout:180000,polling:50});
     const v=await page.evaluate(()=>{const a=window.__ARENA_RPC__,s=a.getState();return {phase:s.phase,backend:a.getCapabilities().activeBackend,scene:a.getSceneRecipe(),tick:s.telemetry.tick,data:s.telemetry.transactionReceipts};});
-    assert.equal(v.phase,'running');assert.equal(v.backend,'webgpu');assert.equal(v.scene.starter,world);assert.equal(v.scene.seed,42);
+    if(v.phase!=='running'){row.startup=await page.evaluate(()=>({state:window.__ARENA_RPC__?.getState(),capabilities:window.__ARENA_RPC__?.getCapabilities(),visibleText:document.body.innerText.slice(0,6000)}));console.log('STARTUP_DIAGNOSTIC',JSON.stringify({world,enabled,state:row.startup.state,capabilities:row.startup.capabilities,visibleText:row.startup.visibleText,console:row.console}).slice(0,24000));}assert.equal(v.phase,'running');assert.equal(v.backend,'webgpu');assert.equal(v.scene.starter,world);assert.equal(v.scene.seed,42);
     const d=v.data;assert.ok(d);assert.equal(d.enabled,enabled);assert.equal(d.sampleTick,v.tick);assert.equal(d.capacity,512);assert.equal(d.attempted,d.events.length+d.overflow);
     if(!enabled){assert.equal(d.attempted,0);assert.equal(d.overflow,0);}
     for(const ev of d.events){
