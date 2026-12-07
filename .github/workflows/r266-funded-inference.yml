@@ -1,0 +1,41 @@
+name: R266 funded inference regression
+on:
+  push:
+    branches: [rdte/r266-funded-inference]
+permissions:
+  contents: read
+jobs:
+  screen:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r266-funded-inference'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        regime: [steady, pulsed, patchy]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify bounded source projection
+        run: |
+          set -euo pipefail
+          git diff --name-only d1a8aca5045fb040575b44dad93888cddaffad86 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' 'experiments/r266-funded-inference/model.mjs' 'experiments/r266-funded-inference/model.test.mjs' 'experiments/r266-funded-inference/design.json' '.github/workflows/r266-funded-inference.yml' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+      - name: Approved tooling container
+        env:
+          REGIME: ${{ matrix.regime }}
+        run: |
+          set -euo pipefail
+          mkdir -p r266-evidence
+          docker compose -f docker-compose.tooling.yml run --rm --build -e GITHUB_SHA="$GITHUB_SHA" -e REGIME="$REGIME" tooling bash -lc 'set -euo pipefail; node --test experiments/r266-funded-inference/model.test.mjs 2>&1 | tee r266-evidence/test.log'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r266-${{ matrix.regime }}
+          path: r266-evidence/
+          if-no-files-found: error
+          retention-days: 30
