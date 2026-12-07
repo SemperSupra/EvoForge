@@ -39,8 +39,13 @@ jobs:
           git diff --name-only d8c0c10884c242f3376f5f3f2a4ea157724dcb04 HEAD | LC_ALL=C sort >/tmp/actual
           printf '%s\n' '.github/workflows/r269-independent-ecology-artifact-audit.yml' 'experiments/r269-independent-ecology-artifact-audit/audit.py' | LC_ALL=C sort >/tmp/expected
           cmp /tmp/actual /tmp/expected
-          command -v ffmpeg
-          command -v ffprobe
+          printf '%s\n' 'Projection verified; checking native media tools' | tee r269-evidence/preflight.log
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update 2>&1 | tee -a r269-evidence/preflight.log
+            sudo apt-get install -y --no-install-recommends ffmpeg 2>&1 | tee -a r269-evidence/preflight.log
+          fi
+          ffmpeg -version | tee -a r269-evidence/preflight.log
+          ffprobe -version | tee -a r269-evidence/preflight.log
           curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/$ARTIFACT/zip" -o /tmp/source.zip
           echo "$DIGEST  /tmp/source.zip" | sha256sum -c -
           python3 experiments/r269-independent-ecology-artifact-audit/audit.py /tmp/source.zip "$DIGEST" "$STUDY" "$LANE" 2>&1 | tee r269-evidence/test.log
