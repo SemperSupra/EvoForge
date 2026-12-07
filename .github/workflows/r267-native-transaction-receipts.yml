@@ -1,13 +1,13 @@
-name: R268 exact native runtime transaction diagnostic
+name: R270 native shader correction and diagnostic
 on:
   push:
-    branches: [rdte/r268-native-runtime-receipts]
+    branches: [rdte/r270-native-shader-correction]
 permissions:
   contents: read
   actions: read
 jobs:
   diagnostic:
-    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r268-native-runtime-receipts'
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/r270-native-shader-correction'
     strategy:
       fail-fast: false
       matrix:
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: r268-native-${{ matrix.lane }}
+          name: r270-native-${{ matrix.lane }}
           path: r267-evidence/
           if-no-files-found: error
           retention-days: 30
