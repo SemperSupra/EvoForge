@@ -311,3 +311,48 @@ button, select { font: inherit; }
   .header>.controls>.cluster-evolution{flex-direction:row;align-items:center}
   .control-cluster .picked-count{flex:1 1 100%;min-width:0}
 }
+
+
+/* R273: population context is progressive disclosure, available only in candidate detail. */
+.focus-playback-state{font-size:12px;line-height:1.35;opacity:.85;flex:1 1 190px;min-width:0;cursor:default}
+.focus-population-heading,.focus-population-note{grid-column:1/-1;min-width:0;margin:0}
+.focus-population-heading{font-size:18px;line-height:1.4;padding-top:10px;border-top:1px solid #8886}
+.focus-population-note{font-size:13px}
+.evolution-lenses.mosaic-workspace.focus-context-lenses{
+  grid-column:1/-1;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:12px;padding:0;margin:0;box-sizing:border-box;min-width:0;max-width:100%;
+  align-items:start;
+}
+.evolution-lenses.mosaic-workspace.focus-context-lenses>.lens-pane{
+  display:block!important;position:static!important;grid-column:auto!important;grid-row:auto!important;
+  width:100%!important;max-width:100%;max-height:none!important;min-height:0!important;
+  overflow:visible!important;margin:0!important;min-width:0;scrollbar-gutter:auto;
+  border:1px solid #8886;border-radius:8px;padding:10px;
+  box-shadow:none!important;writing-mode:horizontal-tb!important;
+  transform:none!important;
+}
+.evolution-lenses.mosaic-workspace.focus-context-lenses>.lens-pane>summary{
+  position:static!important;writing-mode:horizontal-tb!important;min-height:44px!important;
+  padding:8px 4px;box-sizing:border-box;font-size:15px;
+}
+.evolution-lenses.mosaic-workspace.focus-context-lenses>.lens-pane:not([open])>summary{
+  writing-mode:horizontal-tb!important;min-height:44px!important;white-space:normal;
+}
+.focus-context-lenses .lens-pane .ring-visual,.focus-context-lenses .lens-pane .population-plot{max-width:100%}
+.focus-context-lenses .lens-pane svg{width:100%;height:auto;max-height:420px;display:block}
+.focus-context-lenses svg g[data-focused="true"]>circle:first-of-type{stroke:#f3c75e!important;stroke-width:3.5!important}
+.focus-context-lenses [data-focused="true"]:is(button,.lens-candidate){outline:2px solid #db9d18;outline-offset:1px}
+.focus-context-lenses .lens-pane .radar-roster{display:flex;flex-wrap:wrap}
+.focus-context-lenses .radar-cards{display:none!important}
+.focus-context-lenses .radar-plot-toggle{display:none!important}
+.focus-context-lenses .lens-pane[data-layout=auto] .ring-visual{display:block!important}
+.focus-context-lenses .lens-pane[data-layout=auto] .ring-lanes{display:none!important}
+@media(max-width:980px){
+  .evolution-lenses.mosaic-workspace.focus-context-lenses{grid-template-columns:minmax(0,1fr)!important;gap:10px}
+  .evolution-lenses.mosaic-workspace.focus-context-lenses>.lens-pane{width:100%!important;max-height:none!important}
+  .focus-context-lenses .lens-pane .radar-roster{display:flex!important}
+  .focus-context-lenses .lens-pane .population-plot{display:block!important}
+}
+@media(pointer:coarse){
+  .focus-context-lenses button,.focus-context-lenses select,.focus-context-lenses summary{min-height:44px}
+}
