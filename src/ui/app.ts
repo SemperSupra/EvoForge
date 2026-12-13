@@ -10,7 +10,7 @@ import { randomGenome, advanceGeneration } from "../core/ga";
 import { makeRecipe } from "../core/recipe";
 import { putFavorite, listFavorites, deleteFavorite, getSetting, putSetting, importFavoritesBatch, type FavoriteRecord } from "../storage/db";
 import { deriveSessionSeedFromFavorites } from "../core/session-seed";
-import { canAutoAdvance, canManualNext, shouldShowReadyLatch, type AdvanceGate } from "../core/ux-gating";
+import { canAutoAdvance, canManualNext, type AdvanceGate } from "../core/ux-gating";
 import { parseRecipe, recipeGenomeU16 } from "../core/recipe";
 import { getEngine } from "../engines/registry";
 import {assertRenderRequest} from "../core/render-contract.mjs";
@@ -46,7 +46,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
   let playback: Playback = "paused";
   let pace: Pace = atelier ? "slow" : "medium";
-  let reviewSeconds=20;
+  let reviewSeconds=12;
   let interactionHeld=false,interactionRelease:number|null=null;
   let editingControl:HTMLElement|null=null;
 
@@ -68,6 +68,11 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   let renderIntentId = 0;
   let refineHold = false;
   let readyTimer: number | null = null;
+  let readyTicker: number | null = null;
+  let readyDeadline: number | null = null;
+  let generationImpact = "Star favorites to guide breeding. Open stars are not selected.";
+  const candidateFavoriteIds=new Map<string,string>();
+  const favoriteInFlight=new Set<string>();
 
   let gen: GenerationState = { generationId, renderIntentId, candidates: [] };
   const thumbMap = new Map<string, { w:number; h:number; rgba: Uint8ClampedArray; status: "gen"|"ready"|"err" }>();
@@ -76,7 +81,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   let focusRender: { candidateId: string; w:number; h:number; rgba: Uint8ClampedArray; status: "gen"|"ready"|"err" } | null = null;
 
   const compactLens=window.matchMedia("(max-width: 999px)");
-  const lensState:LensState={ringsOpen:!compactLens.matches,radarOpen:!compactLens.matches,selected:null,filters:[],stage:0,pipelineMode:"walkthrough",...readLensLayout()};
+  const lensState:LensState={ringsOpen:!compactLens.matches,radarOpen:!compactLens.matches,selected:null,filters:[],stage:0,...readLensLayout(),pipelineMode:"live"};
   if(compactLens.matches){lensState.ringsOpen=false;lensState.radarOpen=false;}
   let presentationKey="",presentationElapsed=0,presentationLast:number|null=null,presentationTimer:number|null=null,presentationStarted=false;
   let presentationRecords=new Map<string,PresentationRecord>(),presentationStages=new Map<string,PresentationStage>();
@@ -117,7 +122,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   el.addEventListener("click",e=>{const target=actionable(e.target);if(target?.matches("button,summary,canvas,[role=button]"))commitInteraction();},true);
   el.addEventListener("change",()=>commitInteraction(),true);
   el.addEventListener("keydown",e=>{const target=actionable(e.target);if(target){if(target.matches("[role=button]")&&(e.key==="Enter"||e.key===" ")){commitInteraction();return;}holdInteraction();if(target.matches("select,input:not([type=range])"))editingControl=target;else releaseInteraction();}},true);
-  let designExpanded=!(window.matchMedia?.('(max-width: 640px), (max-height: 500px)')?.matches??false);
+  let designExpanded=true;
   compactLens.addEventListener("change",()=>{if(el.isConnected)render();});
   document.addEventListener("visibilitychange",()=>{if(!el.isConnected)return;presentationLast=null;stopPresentationTimer();stopHistoryTimer();cancelReadyTimer();render();});
   // First session seed is derived from favorites (if any). App() can't be async, so bootstrap.
@@ -133,6 +138,8 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     cancelReadyTimer();
     focusCandidateId = null;
     focusRender = null;
+    candidateFavoriteIds.clear();
+    generationImpact="Star favorites to guide breeding. Open stars are not selected.";
 
     const request=++sessionRequest;
     generationIndex = 0;
@@ -354,7 +361,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     const section=document.createElement("section");section.className="stage-transport";
     section.setAttribute("aria-label","Reality Rings and radar timeline");
     section.dataset.history=String(journal.reviewing);section.dataset.frame=String(journal.index);section.dataset.frames=String(journal.length);section.dataset.direction=String(historyDirection);
-    const heading=document.createElement("div");heading.className="stage-transport-heading";heading.textContent=journal.reviewing?"Timeline · frame "+(journal.index+1)+" / "+journal.length+" · evolution paused":"Stage timeline · "+(journal.length?journal.length+" recorded states":"ready to record");
+    const heading=document.createElement("div");heading.className="stage-transport-heading";heading.textContent=journal.reviewing?"Stage replay · frame "+(journal.index+1)+" / "+journal.length+" · evolution paused":"Advanced: stage replay (visual only, does not breed)";
     const buttons=document.createElement("div");buttons.className="stage-transport-buttons";
     const add=(glyph:string,label:string,command:Parameters<typeof timelineAction>[0],disabled=false)=>{const b=document.createElement("button");b.type="button";b.textContent=glyph;b.title=label;b.setAttribute("aria-label",label);b.dataset.lensFocus="timeline-"+command;b.disabled=disabled;b.onclick=()=>timelineAction(command);buttons.append(b);return b;};
     const empty=!gen.candidates.length;
@@ -373,7 +380,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     range.oninput=()=>{lensState.stageMs=clampDwell(Number(range.value));show();stopHistoryTimer();};
     range.onchange=()=>{saveLensLayout(lensState);commitInteraction();render();};rate.append(label,range,output);
     section.dataset.options=String(timelineOptionsExpanded);
-    const options=document.createElement("button");options.type="button";options.className="stage-options-toggle";options.textContent=timelineOptionsExpanded?"Less":"Stage options";options.setAttribute("aria-label","Stage timing and position options");options.setAttribute("aria-expanded",String(timelineOptionsExpanded));options.dataset.lensFocus="stage-options";
+    const options=document.createElement("button");options.type="button";options.className="stage-options-toggle";options.textContent=timelineOptionsExpanded?"Hide stage replay":"Show stage replay";options.setAttribute("aria-label","Show or hide stage replay and timing controls");options.setAttribute("aria-expanded",String(timelineOptionsExpanded));options.dataset.lensFocus="stage-options";
     options.onclick=()=>{timelineOptionsExpanded=!timelineOptionsExpanded;render();};
     section.append(heading,options,buttons,scrub,rate);
     return section;
@@ -385,7 +392,26 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   }
   function readyToAdvance(): boolean { return actualReady()&&(!activePresentation()||presentationComplete(gen.candidates.map(c=>c.id),presentationStages)); }
 
-  function cancelReadyTimer() { if (readyTimer !== null) { clearTimeout(readyTimer); readyTimer = null; } }
+  function cancelReadyTimer() {
+    if (readyTimer !== null) { clearTimeout(readyTimer); readyTimer = null; }
+    if (readyTicker !== null) { clearInterval(readyTicker); readyTicker=null; }
+    readyDeadline=null;
+  }
+  function advanceStatusText() {
+    if(journal.reviewing)return "Reviewing recorded stages · generation paused";
+    if(playback==="paused")return "Paused · automatic evolution stopped";
+    if(favoriteInFlight.size)return "Saving favorite selection · evolution held";
+    if(currentGate()==="focus_open")return "Playing · paused for inspection or controls";
+    if(refineHold)return "Playing · refining previews";
+    if(!actualReady())return "Playing · rendering candidates";
+    if(activePresentation()&&!readyToAdvance())return "Playing · revealing candidates";
+    if(readyDeadline!==null)return "Playing · next generation in "+Math.max(0,Math.ceil((readyDeadline-performance.now())/1000))+"s";
+    return "Playing · preparing the next generation";
+  }
+  function refreshAdvanceStatus() {
+    const status=el.querySelector<HTMLElement>(".advance-status");
+    if(status)status.textContent=advanceStatusText();
+  }
 
   function setLastAction(msg: string) {
     lastActionMsg = msg;
@@ -465,22 +491,25 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   function currentGate(): AdvanceGate {
     if (journal.reviewing || focusCandidateId !== null || libraryOpen || interactionHeld || document.hidden) return "focus_open";
     if (playback === "paused") return "paused";
-    if (refineHold) return "hold_refine";
+    if (refineHold || favoriteInFlight.size>0) return "hold_refine";
     return "open";
   }
 
   function armReadyTimerIfNeeded() {
     const prof = paceProfile(pace);
     if (!canAutoAdvance({ playback, pace, gate: currentGate(), readyToAdvance: readyToAdvance() })) { cancelReadyTimer(); return; }
-    // Rendering/status refreshes must not indefinitely postpone a valid deadline.
-    if (readyTimer !== null) return;
+    // Preserve the exact deadline through status renders; expose the remaining time.
+    if (readyTimer !== null) { refreshAdvanceStatus(); return; }
     const expectedGeneration = gen.generationId, expectedIntent = gen.renderIntentId;
+    readyDeadline=performance.now()+reviewSeconds*1000;
+    readyTicker=window.setInterval(()=>{if(!el.isConnected){cancelReadyTimer();return;}refreshAdvanceStatus();},500);
     readyTimer = window.setTimeout(() => {
-      readyTimer = null;
+      cancelReadyTimer();
       if (gen.generationId !== expectedGeneration || gen.renderIntentId !== expectedIntent) return;
       if (!canAutoAdvance({ playback, pace, gate: currentGate(), readyToAdvance: readyToAdvance() })) return;
       advanceOneGeneration();
     }, reviewSeconds*1000);
+    refreshAdvanceStatus();
   }
 
   function advanceOneGeneration() {
@@ -494,7 +523,12 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     renderIntentId = 0;
 
     const out = advanceGeneration({ sessionSeed:atelier?effectiveSessionSeed:sessionSeed, generationIndex: generationIndex-1, candidates: gen.candidates, settings, ...(atelier?{engine}:{}), ...(novelty?{noveltyKey:novelty}:{}) });
+    const impact=out.selectionImpact;
+    generationImpact=impact.starredParents
+      ? `Gen ${generationIndex}: ${impact.starredParents} favorite parent(s) → ${impact.retainedFavorites} retained, ${impact.descendantsFromFavorites} offspring, ${impact.newBlood} new blood${impact.retiredFavorites?`, ${impact.retiredFavorites} retired`:""}.`
+      : `Gen ${generationIndex}: no favorites chosen; the available population bred normally (${impact.newBlood} new blood).`;
     gen = { generationId, renderIntentId, candidates: out.nextCandidates };
+    for(const id of candidateFavoriteIds.keys())if(!gen.candidates.some(c=>c.id===id&&c.status==="picked"))candidateFavoriteIds.delete(id);
     activeFocusJob=null;
     replaceGalleryPool();
 
@@ -504,11 +538,14 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   }
 
   function refreshDesign() {
-    cancelReadyTimer(); refineHold=false; focusCandidateId=null; focusRender=null;
+    // A refinement edit made in expanded focus must not unexpectedly close the view.
+    cancelReadyTimer();refineHold=false;focusRender=null;
     activeFocusJob=null;
     replaceGalleryPool();
     renderIntentId++;gen={...gen,renderIntentId};
-    thumbMap.clear();scheduleThumbs();render();
+    thumbMap.clear();scheduleThumbs();
+    if(focusCandidateId)scheduleFocusRender(focusCandidateId);
+    render();
   }
 
   function setPlayback(p: Playback) {
@@ -541,22 +578,44 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     render();
   }
 
-  async function favoriteCandidate(c: Candidate) {
-    if(journal.reviewing)return;
-    const prof = paceProfile(pace);
-    const recipe = makeRecipe({
-      engineId: engineRef.engineId,
-      engineVersion: engineRef.engineVersion,
-      genomeQ16: c.genomeQ16,
-      engineConfig: { ...engineConfig },
-      renderIntent: { kind: "full", width: 1920, height: 1080, lod: Math.max(2, prof.lod), format: "png" },
-      provenance: { sessionSeed, ...(atelier?{effectiveSessionSeed}:{}), generationIndex, gaSettings: settings }
-    });
-
-    const rec: FavoriteRecord = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), label: `${engine.spec().displayName} g${generationIndex}`, tags: motif?[String(engineConfig.motifId)]:craft?[CRAFT_PALETTES[(engine.decode(c.genomeQ16,engineConfig) as {palette:number}).palette]]:emblem?[String(engineConfig.symbolId)]:atelier?[String((engine.decode(c.genomeQ16,engineConfig) as {paletteId:string}).paletteId)]:[], recipeJson: recipe };
-    await putFavorite(rec);
-    if (libraryOpen) await refreshLibrary();
-    setLastAction("Saved to Library");
+  // The only candidate-level preference: the filled star both guides reproduction
+  // and saves the design for reuse. Removing the star undoes this session's saved item.
+  async function toggleFavorite(c: Candidate) {
+    if(journal.reviewing || c.status==="retired" || favoriteInFlight.has(c.id))return;
+    if(!gen.candidates.some(item=>item.id===c.id))return;
+    const origin=gen.generationId,previousStatus=c.status,selected=c.status!=="picked";
+    const savedId=candidateFavoriteIds.get(c.id);
+    favoriteInFlight.add(c.id);
+    toggleCandidateStatus(c.id,selected?"picked":"normal");
+    setLastAction(selected?"★ Favorite selected · next-generation parent":"☆ Favorite removed");
+    try {
+      if(selected){
+        const prof=paceProfile(pace);
+        const recipe=makeRecipe({
+          engineId:engineRef.engineId,engineVersion:engineRef.engineVersion,
+          genomeQ16:c.genomeQ16,engineConfig:{...engineConfig},
+          renderIntent:{kind:"full",width:1920,height:1080,lod:Math.max(2,prof.lod),format:"png"},
+          provenance:{sessionSeed,...(atelier?{effectiveSessionSeed}:{}),generationIndex,gaSettings:settings}
+        });
+        const rec:FavoriteRecord={id:crypto.randomUUID(),createdAt:new Date().toISOString(),
+          label:`${engine.spec().displayName} g${generationIndex}`,
+          tags:motif?[String(engineConfig.motifId)]:craft?[CRAFT_PALETTES[(engine.decode(c.genomeQ16,engineConfig) as {palette:number}).palette]]:emblem?[String(engineConfig.symbolId)]:atelier?[String((engine.decode(c.genomeQ16,engineConfig) as {paletteId:string}).paletteId)]:[],
+          recipeJson:recipe};
+        await putFavorite(rec);
+        if(gen.generationId===origin)candidateFavoriteIds.set(c.id,rec.id);
+      }else if(savedId){
+        await deleteFavorite(savedId);
+        if(gen.generationId===origin)candidateFavoriteIds.delete(c.id);
+      }
+      if(libraryOpen)await refreshLibrary();
+    }catch(error){
+      if(gen.generationId===origin)toggleCandidateStatus(c.id,previousStatus);
+      setLastAction("Favorite update failed; selection restored");
+      console.warn("EvoForge favorite persistence failed",error);
+    }finally{
+      favoriteInFlight.delete(c.id);
+      if(el.isConnected)render();
+    }
   }
 
   function toggleCandidateStatus(id: string, next: CandidateStatus) {
@@ -718,6 +777,10 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
   async function removeFavorite(id: string) {
     await deleteFavorite(id);
+    for(const [cid,saved] of candidateFavoriteIds)if(saved===id){
+      candidateFavoriteIds.delete(cid);
+      if(gen.candidates.some(c=>c.id===cid&&c.status==="picked"))toggleCandidateStatus(cid,"normal");
+    }
     if (Array.isArray(seedFavoriteIds)) {
       seedFavoriteIds = seedFavoriteIds.filter(x => x !== id);
       await putSetting(SEED_FAVORITE_IDS_KEY, seedFavoriteIds);
@@ -781,9 +844,21 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
     const controls = document.createElement("div");
     controls.className = "controls";
+    const cluster=(name:string,cssClass:string)=>{
+      const section=document.createElement("section");section.className="control-cluster "+cssClass;
+      section.setAttribute("aria-label",name);
+      const heading=document.createElement("h2");heading.className="cluster-heading";heading.textContent=name;section.appendChild(heading);
+      controls.appendChild(section);return section;
+    };
+    const evolveCluster=cluster("Evolution","cluster-evolution");
+    const sessionCluster=cluster("Session","cluster-session");
+    // Detailed controls are created each render but mounted only in expanded candidate focus.
+    const timingPanel=document.createElement("section");timingPanel.className="focus-timing";
+    timingPanel.setAttribute("aria-label","Evolution review and rendering settings");
+    let designPanel:HTMLElement|null=null;
     if(atelier){
-      const designControls=document.createElement('div');designControls.className='design-controls';designControls.id='mosaic-design-controls';designControls.hidden=!designExpanded;
-      const configToggle=document.createElement('button');configToggle.type='button';configToggle.className='design-toggle';configToggle.textContent=designExpanded?'Hide design options':'Design options';configToggle.setAttribute('aria-expanded',String(designExpanded));configToggle.setAttribute('aria-controls',designControls.id);configToggle.onclick=()=>{designExpanded=!designExpanded;designControls.hidden=!designExpanded;configToggle.textContent=designExpanded?'Hide design options':'Design options';configToggle.setAttribute('aria-expanded',String(designExpanded));};controls.appendChild(configToggle);controls.appendChild(designControls);
+      const designControls=document.createElement('div');designControls.className='design-controls design-panel';designControls.id='mosaic-design-controls';designControls.hidden=!designExpanded;
+      designPanel=designControls;
       const seed=document.createElement("input"); seed.type="number";seed.min="0";seed.max="4294967295";seed.step="1";seed.value=String(sessionSeed);seed.setAttribute("aria-label","Session seed");seed.title="Explicit replay seed";seed.style.width="110px";
       seed.onchange=()=>{const n=Number(seed.value);if(!Number.isInteger(n)||n<0||n>0xffffffff){seed.value=String(sessionSeed);return;}sessionSeed=n;void startNewSession();};
       designControls.appendChild(seed);
@@ -848,9 +923,11 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
     const playBtn = document.createElement("button");
     playBtn.className="playback-toggle";
-    playBtn.textContent = (playback === "playing") ? "Pause" : "Play";
-    playBtn.onclick = () => setPlayback(playback === "playing" ? "paused" : "playing");
-    controls.appendChild(playBtn);
+    playBtn.textContent=playback==="playing"?"Pause evolution":"Play evolution";
+    playBtn.setAttribute("aria-pressed",String(playback==="playing"));
+    playBtn.title=playback==="playing"?"Stop automatic generation advancement":"Automatically advance after previews and review delay";
+    playBtn.onclick = () => {setPlayback(playback==="playing"?"paused":"playing");setLastAction(playback==="playing"?"Automatic generations running":"Automatic generations paused");};
+    evolveCluster.appendChild(playBtn);
 
     const paceSel = document.createElement("select");
     paceSel.setAttribute("aria-label","Preview quality");
@@ -861,47 +938,48 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       paceSel.appendChild(opt);
     }
     paceSel.onchange = () => setPace(paceSel.value as Pace);
-    controls.appendChild(paceSel);
+    timingPanel.appendChild(paceSel);
     const speed=document.createElement("div");speed.className="review-speed";
-    const slow=document.createElement("span");slow.textContent="Slow";const fast=document.createElement("span");fast.textContent="Fast";
-    const slider=document.createElement("input");slider.type="range";slider.min="0";slider.max="59";slider.step="1";slider.value=String(60-reviewSeconds);slider.setAttribute("aria-label","Review speed");slider.setAttribute("aria-valuetext",reviewSeconds+" seconds per generation");
-    const reading=document.createElement("output");reading.textContent=reviewSeconds+"s / generation";
-    slider.oninput=()=>{reviewSeconds=60-Number(slider.value);reading.textContent=reviewSeconds+"s / generation";slider.setAttribute("aria-valuetext",reviewSeconds+" seconds per generation");cancelReadyTimer();};slider.onchange=()=>{cancelReadyTimer();if(!interactionHeld)render();};
-    speed.append(slow,slider,fast,reading);controls.append(speed);
+    const slow=document.createElement("span");slow.textContent="Long wait";const fast=document.createElement("span");fast.textContent="Short wait";
+    const slider=document.createElement("input");slider.type="range";slider.min="0";slider.max="59";slider.step="1";slider.value=String(60-reviewSeconds);slider.setAttribute("aria-label","Review time after previews finish");slider.setAttribute("aria-valuetext",reviewSeconds+" seconds after previews finish");
+    const reading=document.createElement("output");reading.textContent=reviewSeconds+"s after previews";
+    slider.oninput=()=>{reviewSeconds=60-Number(slider.value);reading.textContent=reviewSeconds+"s after previews";slider.setAttribute("aria-valuetext",reviewSeconds+" seconds after previews finish");cancelReadyTimer();};slider.onchange=()=>{cancelReadyTimer();if(!interactionHeld)render();};
+    speed.append(slow,slider,fast,reading);timingPanel.append(speed);
 
     const nextBtn = document.createElement("button");
-    nextBtn.textContent = "Next";
-    nextBtn.disabled = gen.candidates.length===0 || !canManualNext({ playback, pace, gate: currentGate() });
-    nextBtn.onclick = () => advanceOneGeneration();
-    controls.appendChild(nextBtn);
+    nextBtn.textContent = "Next generation";
+    nextBtn.title="Use the current starred favorites as parents; available when previews are complete";
+    nextBtn.disabled=gen.candidates.length===0 || !canManualNext({playback,pace,gate:currentGate(),readyToAdvance:actualReady()});
+    nextBtn.onclick=()=>advanceOneGeneration();
+    evolveCluster.appendChild(nextBtn);
 
     const picked = document.createElement("div");
-    picked.className = "small picked-count";
-    picked.textContent = `Picked ${pickedCount()} · optional parents`;
-    controls.appendChild(picked);
-
-    const spacer = document.createElement("div"); spacer.className = "spacer"; controls.appendChild(spacer);
+    picked.className="small picked-count";
+    picked.setAttribute("role","status");
+    picked.textContent=pickedCount()? `★ ${pickedCount()} favorite parent(s) selected`:"☆ No favorites · breed from the full population";
+    evolveCluster.appendChild(picked);
 
     const libBtn = document.createElement("button");
     libBtn.textContent = "Library";
     libBtn.onclick = () => openLibrary();
-    controls.appendChild(libBtn);
+    sessionCluster.appendChild(libBtn);
 
     const newBtn = document.createElement("button");
     newBtn.textContent = atelier?"New Seed":"New Session";
+    newBtn.disabled=favoriteInFlight.size>0;
     newBtn.onclick = () => { if(atelier)sessionSeed=(sessionSeed+1)>>>0; void startNewSession(); };
-    controls.appendChild(newBtn);
+    sessionCluster.appendChild(newBtn);
 
     header.appendChild(controls);
     el.appendChild(header);
 
     const prof = paceProfile(pace);
-    const readyLatch=shouldShowReadyLatch({ playback, pace, gate: currentGate(), readyToAdvance: readyToAdvance() });
     const latch=document.createElement("div");latch.className="advance-strip";
-    const status=document.createElement("span");status.className="advance-status";status.textContent=journal.reviewing?"Recorded stages · live gallery":readyLatch?"Ready · continuing in "+reviewSeconds+"s":currentGate()==="hold_refine"?"Refining generation…":playback==="playing"&&actualReady()?"Showing candidate stages…":playback==="playing"?"Rendering / exploring":"Paused";
-    const hold=document.createElement("button");hold.textContent="Hold";hold.disabled=!readyLatch;hold.onclick=()=>setPlayback("paused");
-    const adv=document.createElement("button");adv.textContent="Advance now";adv.disabled=!readyLatch;adv.onclick=()=>advanceOneGeneration();
-    latch.append(status,hold,adv);el.append(latch,renderTimeline());
+    latch.setAttribute("aria-label","Evolution progress and parent impact");
+    const status=document.createElement("span");status.className="advance-status";status.setAttribute("role","status");
+    status.textContent=advanceStatusText();
+    const impact=document.createElement("span");impact.className="generation-impact";impact.textContent=generationImpact;
+    latch.append(status,impact);el.append(latch);
     const notification=document.createElement("div");notification.className="gallery-notice";notification.setAttribute("role","status");notification.textContent=lastActionMsg??"";el.append(notification);
     armReadyTimerIfNeeded();
 
@@ -939,14 +1017,14 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
         ctx.fillStyle = "rgba(255,255,255,0.75)"; ctx.fillText(entry?.status === "err" ? "render error" : "…", 10, 20);
       }
 
-      canvas.onclick = () => { if (c.status !== "retired") openFocus(c.id); };
+      canvas.onclick = () => {if(c.status!=="retired")openFocus(c.id);};
+      canvas.setAttribute("role","button");
+      canvas.tabIndex=c.status==="retired"?-1:0;
+      canvas.onkeydown=e=>{if((e.key==="Enter"||e.key===" ")&&c.status!=="retired"){e.preventDefault();openFocus(c.id);}};
       wrap.appendChild(canvas);
 
-      if (c.status !== "normal") {
-        const badge = document.createElement("div");
-        badge.className = "badge " + c.status;
-        badge.textContent = c.status.toUpperCase();
-        card.appendChild(badge);
+      if(c.status==="retired"){
+        const badge=document.createElement("div");badge.className="badge retired";badge.textContent="RETIRED";card.appendChild(badge);
       }
 
       if (c.status === "retired") {
@@ -956,35 +1034,23 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
         card.appendChild(ov);
       }
 
-      const footer = document.createElement("div");
-      footer.className = "candidate-actions";
-      footer.style.borderTop = "1px solid rgba(127,127,127,0.35)";
-      footer.style.borderBottom = "none";
-
-      const pickBtn = document.createElement("button");
-      pickBtn.textContent = "✓";pickBtn.setAttribute("aria-label",c.status==="picked"?"Unpick":"Pick");pickBtn.title=c.status==="picked"?"Unpick":"Pick";pickBtn.setAttribute("aria-pressed",String(c.status==="picked"));
-      pickBtn.disabled = journal.reviewing || c.status === "retired";
-      pickBtn.onclick = () => toggleCandidateStatus(c.id, c.status === "picked" ? "normal" : "picked");
-      footer.appendChild(pickBtn);
-
-      const skipBtn = document.createElement("button");
-      skipBtn.textContent = "×";skipBtn.setAttribute("aria-label",c.status==="skipped"?"Unskip":"Skip");skipBtn.title=c.status==="skipped"?"Unskip":"Skip";skipBtn.setAttribute("aria-pressed",String(c.status==="skipped"));
-      skipBtn.disabled = journal.reviewing || c.status === "retired";
-      skipBtn.onclick = () => toggleCandidateStatus(c.id, c.status === "skipped" ? "normal" : "skipped");
-      footer.appendChild(skipBtn);
-
-      const favBtn = document.createElement("button");
-      favBtn.textContent = "☆";favBtn.setAttribute("aria-label","Favorite");favBtn.title="Save to library";
-      favBtn.disabled = journal.reviewing || c.status === "retired";
-      favBtn.onclick = () => favoriteCandidate(c);
-      footer.appendChild(favBtn);
+      if(c.status!=="retired"){
+        const star=document.createElement("button");
+        star.type="button";star.className="candidate-star";
+        star.textContent=c.status==="picked"?"★":"☆";
+        star.setAttribute("aria-label",c.status==="picked"?"Remove favorite from breeding and Library":"Favorite this design for breeding and Library");
+        star.setAttribute("aria-pressed",String(c.status==="picked"));
+        star.title=c.status==="picked"?"Remove favorite":"Favorite: breed from this design and save it";
+        star.disabled=journal.reviewing||favoriteInFlight.has(c.id);
+        star.onclick=e=>{e.preventDefault();e.stopPropagation();void toggleFavorite(c);};
+        wrap.appendChild(star);
+      }
 
       card.appendChild(wrap);
       if(motif){const d=decodeMotif(c.genomeQ16,engineConfig);const name=document.createElement("div");name.className="atelier-caption";name.textContent=d.title+" · "+MOTIF_TECHNIQUES[d.technique]+" · "+MOTIF_MATERIALS[d.material];card.appendChild(name);}
       else if(craft){const d=engine.decode(c.genomeQ16,engineConfig) as {family:number;palette:number;technique:number;material:number};const name=document.createElement("div");name.className="atelier-caption";name.textContent=CRAFT_FAMILIES[d.family]+" · "+CRAFT_TECHNIQUES[d.technique]+" · "+CRAFT_MATERIALS[d.material];card.appendChild(name);}
       else if(emblem){const design=decodeEmblem(c.genomeQ16,engineConfig);const name=document.createElement("div");name.className="atelier-caption";name.textContent=design.title+" · "+EMBLEM_TECHNIQUES[design.technique]+" · "+EMBLEM_MATERIALS[design.material];card.appendChild(name);}
       else if(atelier){const design=engine.decode(c.genomeQ16,engineConfig) as {family:number;paletteId:string};const name=document.createElement("div");name.className="atelier-caption";name.textContent=ATELIER_FAMILIES[design.family]+" · "+design.paletteId;card.appendChild(name);}
-      card.appendChild(footer);
       grid.appendChild(card);
     }
 
@@ -1008,13 +1074,13 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       back.className = "modalBack";
       back.onclick = (e) => { if (e.target === back) closeFocus(); };
 
-      const modal = document.createElement("div"); modal.className = "modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-label","Candidate focus");modal.setAttribute("aria-modal","true");
+      const modal = document.createElement("div"); modal.className = "modal focus-modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-label","Expanded candidate and refinement controls");modal.setAttribute("aria-modal","true");
       const mh = document.createElement("div"); mh.className = "modalHead";
       mh.innerHTML = `<b>Focus</b> <span class="small">${c.id}</span>`;
       const close = document.createElement("button"); close.textContent = "Close"; close.onclick = () => closeFocus();
       const radarToggle=document.createElement("button");radarToggle.textContent=radarCandidateId===c.id?"Image":"Radar";radarToggle.setAttribute("aria-expanded",String(radarCandidateId===c.id));radarToggle.onclick=()=>{radarCandidateId=radarCandidateId===c.id?null:c.id;render();};mh.append(radarToggle,close); modal.appendChild(mh);
 
-      const body = document.createElement("div"); body.className = "modalBody";
+      const body = document.createElement("div"); body.className = "modalBody focus-modal-body";
       const canvas2 = document.createElement("canvas"); canvas2.width = 960; canvas2.height = 540; canvas2.style.width = "100%";
       const ctx2 = canvas2.getContext("2d");
 
@@ -1033,15 +1099,30 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
         ctx2.fillStyle = "rgba(255,255,255,0.75)";
         ctx2.fillText((focus && focus.status === "err") ? "render error" : "…", 10, 20);
       }
-      const frame=document.createElement("div");frame.className="focus-frame";frame.append(canvas2);const panel=renderCandidateRadar(src??undefined);panel.classList.toggle("open",radarCandidateId===c.id);panel.setAttribute("aria-hidden",String(radarCandidateId!==c.id));frame.append(panel);body.append(frame);
+      const frame=document.createElement("div");frame.className="focus-frame";frame.append(canvas2);const panel=renderCandidateRadar(src??undefined);panel.classList.toggle("open",radarCandidateId===c.id);panel.setAttribute("aria-hidden",String(radarCandidateId!==c.id));frame.append(panel);
+      const media=document.createElement("div");media.className="focus-media";media.append(frame);
+      const detail=document.createElement("aside");detail.className="focus-detail";detail.setAttribute("aria-label","Candidate refinement and settings");
+      const heading=document.createElement("h2");heading.textContent="Refine and evolve this design";detail.append(heading);
+      const explanation=document.createElement("p");explanation.className="focus-help";explanation.textContent="Star this candidate to use it as a parent while it remains alive and save it to your Library. Its genome influences offspring in the next generation; the current artwork does not change.";detail.append(explanation);
+      const facts=document.createElement("p");facts.className="focus-facts";facts.textContent=`Gen ${generationIndex} · ${c.id} · Age ${c.age}/${c.maxAge} · ${c.status==="picked"?"★ Favorite parent":c.status==="retired"?"Retired":"☆ Not selected"}`;detail.append(facts);
+      const impactInfo=document.createElement("p");impactInfo.className="focus-help";impactInfo.textContent="Previous generation: "+generationImpact;detail.append(impactInfo);
       const actions=document.createElement("div");actions.className="focus-actions";
       const items=gen.candidates,at=items.findIndex(x=>x.id===c.id);
-      const action=(label:string,fn:()=>void,disabled=false)=>{const b=document.createElement("button");b.textContent=label;b.disabled=disabled;b.onclick=fn;actions.append(b);};
+      const action=(label:string,fn:()=>void,disabled=false)=>{const b=document.createElement("button");b.textContent=label;b.disabled=disabled;b.onclick=fn;actions.append(b);return b;};
       action("Previous",()=>openFocus(items[at-1].id),at===0);
-      action(c.status==="picked"?"Unpick":"Pick",()=>toggleCandidateStatus(c.id,c.status==="picked"?"normal":"picked"),journal.reviewing||c.status==="retired");
-      action(c.status==="skipped"?"Unskip":"Skip",()=>toggleCandidateStatus(c.id,c.status==="skipped"?"normal":"skipped"),journal.reviewing||c.status==="retired");
+      const starAction=action(c.status==="picked"?"★ Remove favorite":"☆ Favorite this design",()=>{void toggleFavorite(c);},journal.reviewing||c.status==="retired"||favoriteInFlight.has(c.id));
+      starAction.setAttribute("aria-pressed",String(c.status==="picked"));
+      starAction.title="Favorite star affects breeding and Library";
       action("Next image",()=>openFocus(items[at+1].id),at===items.length-1);
-      body.append(actions);
+      detail.append(actions);
+      const fine=document.createElement("details");fine.className="focus-refinement";fine.open=designExpanded;
+      fine.addEventListener("toggle",()=>{designExpanded=fine.open;});
+      const fineTitle=document.createElement("summary");fineTitle.textContent="Detailed controls and refinement";fine.append(fineTitle);
+      const about=document.createElement("p");about.className="focus-help";about.textContent="Preview quality and review timing apply to all candidates. Changing family, palette or construction parameters redraws the entire current generation, not just this design. Changing the fixed subject or session seed starts a new session.";fine.append(about);
+      const timingTitle=document.createElement("h3");timingTitle.textContent="Review timing and quality";fine.append(timingTitle,timingPanel);
+      if(designPanel){designPanel.hidden=false;const designTitle=document.createElement("h3");designTitle.textContent="Design parameters (session-wide)";fine.append(designTitle,designPanel);}
+      detail.append(fine);
+      body.append(media,detail);
       modal.appendChild(body);
       back.appendChild(modal);
       el.appendChild(back);body.scrollTop=priorScroll;
