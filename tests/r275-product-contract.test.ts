@@ -25,7 +25,9 @@ describe("R275 real genome/fitness/algorithm experience source contract",()=>{
   expect(app).toContain("scheduleFocusRender(id)");
  });
  it("fitness rings are actual breeding filters while Radar only measures outcomes",()=>{
-  expect(app).toContain("evaluateFitnessRings(metricsBefore[i],fitnessObjectives)");
+  expect(app).toContain("collectFitnessOracle(eligible.map");
+  expect(app).toContain("fitnessPassingIds:passSummary.passingIds");
+  expect(app).toContain("FITNESS_ORACLE_VERSION");
   expect(app).toContain("fitnessPassingIds:passSummary.passingIds");
   expect(app).toContain("previousPopulation=summarizePopulationMeasurements");
   expect(core).toContain("rankedFitnessPool(eligiblePool,input.fitnessScores!,settings.pickN)");
