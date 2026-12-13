@@ -1,0 +1,64 @@
+name: R275 candidate genome fitness and real GA trace (free-tier RDTE)
+on:
+  push:
+    branches: [rdte/fitness-genome-trace-r275]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Record exact reviewed source
+        run: |
+          mkdir -p r275-contract-evidence
+          git rev-parse HEAD > r275-contract-evidence/source.txt
+          sha256sum src/core/{ga,evolution-cycle-view,fitness-objectives,genome-editor}.ts src/ui/{app.ts,styles.css,evolution-lenses.ts,fitness-ring-editor.ts,genetic-replay.ts} tests/{fitness-objectives,genome-editor,fitness-ga-trace,r275-product-contract}.test.ts > r275-contract-evidence/files.sha256
+      - name: Build approved tooling container
+        run: docker build -f Dockerfile.tooling -t evoforge-r275:tools .
+      - name: Install pinned dependencies in container
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r275:tools npm ci --ignore-scripts
+      - name: Typecheck all source and tests in container
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r275:tools npm run typecheck
+      - name: Run full deterministic unit/contract suite
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r275:tools npm test -- --exclude scripts/wait-for-server.test.mjs
+      - name: Build and verify distribution
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r275:tools sh -lc 'npm run build && npm run verify:dist'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r275-contract-evidence
+          path: r275-contract-evidence/
+          retention-days: 30
+  browser:
+    needs: contracts
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build approved tooling container
+        run: docker build -f Dockerfile.tooling -t evoforge-r275:tools .
+      - name: Real browser interactions and screenshots
+        env:
+          BROWSER_NAME: ${{ matrix.browser }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          docker run --rm --shm-size=1g \
+            -e GITHUB_SHA="$SOURCE_SHA" -e BROWSER_NAME="$BROWSER_NAME" \
+            -v "$PWD:/workspace" -w /workspace evoforge-r275:tools \
+            sh -lc 'set -eu; npm ci --ignore-scripts; npx playwright install --with-deps "$BROWSER_NAME"; npm run build; node experiments/fitness-r275/browser.mjs "$BROWSER_NAME"'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r275-browser-${{ matrix.browser }}
+          path: r275-fitness-genome-evidence/
+          retention-days: 30
