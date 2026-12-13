@@ -1,0 +1,95 @@
+name: R279 independent-batch convergence (free-tier; no deployment)
+on:
+  push:
+    branches: [rdte/r276-r278-convergence]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Record reviewed exact source SHA and file hashes
+        run: |
+          mkdir -p r279-contract-evidence
+          printf '%s\n' "$GITHUB_SHA" > r279-contract-evidence/source.txt
+          sha256sum src/core/{ga,fitness-oracle,fitness-objectives,population-measurements}.ts src/ui/{app,evolution-lenses,fitness-ring-editor,genetic-replay}.ts tests/{fitness-oracle,ga-provenance-r277,fitness-accessibility-r278,r275-product-contract}.test.ts > r279-contract-evidence/source.sha256
+      - name: Approved tooling image
+        run: docker build -f Dockerfile.tooling -t evoforge-r279:tools .
+      - name: Install pinned dependencies
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r279:tools npm ci --ignore-scripts
+      - name: Typecheck all source and tests
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r279:tools npm run typecheck
+      - name: Full deterministic unit/contract suite
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r279:tools npm test -- --exclude scripts/wait-for-server.test.mjs
+      - name: Build and verify exact candidate
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r279:tools sh -lc 'npm run build && npm run verify:dist'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r279-contract-evidence
+          path: r279-contract-evidence/
+          retention-days: 30
+  browser:
+    needs: contracts
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [oracle, accessibility]
+        browser: [chromium, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Approved tooling image
+        run: docker build -f Dockerfile.tooling -t evoforge-r279:tools .
+      - name: Real headless browsers; both independent behavioral suites
+        env:
+          BROWSER_NAME: ${{ matrix.browser }}
+          SUITE: ${{ matrix.suite }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          docker run --rm --shm-size=1g \
+            -e GITHUB_SHA="$SOURCE_SHA" -e BROWSER_NAME="$BROWSER_NAME" -e SUITE="$SUITE" \
+            -v "$PWD:/workspace" -w /workspace evoforge-r279:tools \
+            sh -lc 'set -eu; npm ci --ignore-scripts; npx playwright install --with-deps "$BROWSER_NAME"; npm run build; case "$SUITE" in oracle) node experiments/fitness-oracle-r276/browser.mjs "$BROWSER_NAME";; accessibility) node experiments/fitness-accessibility-r278/browser.mjs "$BROWSER_NAME";; *) exit 2;; esac'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r279-${{ matrix.suite }}-${{ matrix.browser }}
+          path: |
+            r276-oracle-browser-evidence/
+            r278-fitness-accessibility-evidence/
+          retention-days: 30
+  evidence:
+    needs: browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: r279-*
+          path: r279-browser-input/
+          merge-multiple: false
+      - name: Verify same-source cross-preview and cross-browser exact pixels
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          docker build -f Dockerfile.tooling -t evoforge-r279:tools .
+          docker run --rm -e GITHUB_SHA="$SOURCE_SHA" \
+            -v "$PWD:/workspace" -w /workspace evoforge-r279:tools \
+            node experiments/r279/evidence-parity.mjs r279-browser-input
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r279-cross-browser-parity-evidence
+          path: r279-parity-evidence/
+          retention-days: 30
