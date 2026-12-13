@@ -10,7 +10,15 @@ export type AdvanceInput = {
   engine?: Pick<CandidateEngine, "mutate" | "crossover" | "repair">;
   noveltyKey?: (genome:Uint16Array)=>string;
 };
-export type AdvanceOutput = { nextCandidates: Candidate[] };
+// Observed lineage counts from this exact deterministic generation; not estimated UI heuristics.
+export type SelectionImpact = {
+  starredParents: number;
+  retainedFavorites: number;
+  retiredFavorites: number;
+  descendantsFromFavorites: number;
+  newBlood: number;
+};
+export type AdvanceOutput = { nextCandidates: Candidate[]; selectionImpact: SelectionImpact };
 
 function clamp01(x: number) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
@@ -28,20 +36,27 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
   const popSize = candidates.length;
   const genomeLen = candidates[0]?.genomeQ16?.length ?? 64;
   const next: Candidate[] = [];
+  const selectionImpact: SelectionImpact = {starredParents:0,retainedFavorites:0,retiredFavorites:0,descendantsFromFavorites:0,newBlood:0};
 
   const alive = candidates.filter(c => c.status !== "retired");
   const picked = alive.filter(c => c.status === "picked").slice().sort(compare);
+  selectionImpact.starredParents=picked.length;
   const normals = alive.filter(c => c.status === "normal");
   const pool = (picked.length ? picked : (normals.length ? normals : alive))
     .filter(c => c.status !== "skipped")
     .slice()
     .sort(compare);
 
-  // Carry over picked candidates with longevity (age/maxAge). Picks are per-generation and are reset.
+  // A favorite remains a visible selected parent while it is alive; longevity still applies.
   for (const c of picked) {
     const age2 = (c.age | 0) + 1;
-    if (age2 >= (c.maxAge | 0)) next.push({ ...c, status: "retired", age: age2 });
-    else next.push({ ...c, status: "normal", age: age2 });
+    if (age2 >= (c.maxAge | 0)) {
+      next.push({ ...c, status: "retired", age: age2 });
+      selectionImpact.retiredFavorites++;
+    } else {
+      next.push({ ...c, status: "picked", age: age2 });
+      selectionImpact.retainedFavorites++;
+    }
     if (next.length >= popSize) break;
   }
 
@@ -50,8 +65,9 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
     const r = rng.fork(i);
     const immigrant = r.nextFloat01() < clamp01(settings.newBloodRate);
     let genome: Uint16Array;
+    let newBlood = immigrant || pool.length===0;
 
-    if (immigrant || pool.length === 0) {
+    if (newBlood) {
       genome = randomGenome(r, genomeLen);
     } else {
       const a = pool[(r.nextU32() % pool.length) | 0];
@@ -66,12 +82,15 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
     if(noveltyKey){
       let key=noveltyKey(genome);
       for(let attempt=0;attempt<8&&seen.has(key);attempt++){
+        if(attempt===7)newBlood=true;
         genome=attempt===7?randomGenome(r,genomeLen):engine?engine.mutate(genome,()=>r.nextFloat01(),settings):mutate(r,genome,clamp01(settings.mutationRate));
         if(engine?.repair)genome=engine.repair(genome);
         key=noveltyKey(genome);
       }
       seen.add(key);
     }
+    if(newBlood)selectionImpact.newBlood++;
+    else if(picked.length)selectionImpact.descendantsFromFavorites++;
     next.push({
       id: `g${generationIndex+1}-c${i}`,
       genomeQ16: genome,
@@ -81,7 +100,7 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
     });
   }
 
-  return { nextCandidates: next };
+  return { nextCandidates: next, selectionImpact };
 }
 
 export function crossover(r: XorShift32, a: Uint16Array, b: Uint16Array): Uint16Array {
