@@ -356,3 +356,102 @@ button, select { font: inherit; }
 @media(pointer:coarse){
   .focus-context-lenses button,.focus-context-lenses select,.focus-context-lenses summary{min-height:44px}
 }
+
+
+/* R274: truthful evolutionary state display; phases are data, NOT fake buttons. */
+.advance-strip.cycle-strip{display:grid;grid-template-columns:minmax(0,1fr);row-gap:5px;
+  padding:10px 14px;min-height:0;border-bottom:1px solid #8885;box-sizing:border-box}
+.cycle-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;list-style:none;padding:0;margin:0;min-width:0}
+.cycle-step{font-size:12px;line-height:1.35;padding:5px 7px;border:0;
+  border-left:3px solid transparent;cursor:default;min-width:0;overflow-wrap:anywhere}
+.cycle-step[data-state=active]{border-left-color:#0e7490;font-weight:700;background:rgba(13,148,136,.09)}
+.cycle-step[data-state=complete]::before{content:"✓ ";font-weight:700}
+.cycle-step[data-state=pending]{opacity:.56}
+.cycle-step[data-state=error]{border-left-color:#c2410c;font-weight:700}
+.advance-strip .advance-status{font-size:14px;font-weight:700;line-height:1.4;white-space:normal;overflow:visible}
+.cycle-progress{display:block;width:100%;height:9px;min-height:9px;max-width:100%;
+  appearance:none;-webkit-appearance:none;border:0;border-radius:5px;background:#8883;color:#0e7490}
+.cycle-progress::-webkit-progress-bar{background:#8883;border-radius:5px}
+.cycle-progress::-webkit-progress-value{background:#0e7490;border-radius:5px}
+.cycle-progress::-moz-progress-bar{background:#0e7490;border-radius:5px}
+.cycle-phase-detail{font-size:12px;line-height:1.45;opacity:.88;cursor:default;overflow-wrap:anywhere}
+.advance-strip .generation-impact{font-size:12px;border-top:1px solid #8884;
+  padding-top:5px;margin-top:3px;opacity:.83;white-space:normal}
+.advance-strip .generation-impact[hidden]{display:none}
+.focus-cycle-lesson{border-top:1px solid #8886;margin-top:5px;padding-top:5px;min-width:0}
+.focus-cycle-lesson>summary{cursor:pointer;min-height:44px;padding:8px 4px;box-sizing:border-box;
+  font-size:15px;font-weight:650}
+.focus-cycle-lesson>summary:focus-visible{outline:2px solid #0e7490;outline-offset:2px}
+.focus-cycle-lesson p,.focus-cycle-lesson li{font-size:13px;line-height:1.5}
+.focus-cycle-lesson ol{padding-left:22px;display:grid;gap:9px}
+.focus-cycle-lesson li strong{font-weight:700}
+.focus-cycle-outcome{border-top:1px solid #8884;margin:12px 0 0;padding-top:8px}
+@media(max-width:640px){
+  .advance-strip.cycle-strip{padding:9px}
+  .cycle-steps{gap:4px}
+  .cycle-step{font-size:11px;padding:4px 5px}
+  .cycle-phase-detail{font-size:12px}
+}
+
+
+/* R275: expanded laboratory; real objectives and real genome data, not tile chrome. */
+.focus-genome-editor,.genetic-replay{border-top:1px solid #8886;padding-top:7px;min-width:0}
+.focus-genome-editor>summary,.genetic-replay>summary{
+  display:list-item;cursor:pointer;min-height:44px;font-size:15px;
+  font-weight:650;box-sizing:border-box;padding:8px 4px;
+}
+.focus-genome-editor>summary:focus-visible,.genetic-replay>summary:focus-visible{outline:2px solid #0e7490;outline-offset:3px}
+.genome-gene-rows{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:8px;max-height:52dvh;overflow-y:auto}
+.genome-gene-row{min-width:0;box-sizing:border-box;padding:10px 8px;border:1px solid #8885;border-radius:7px;display:grid;gap:6px}
+.genome-gene-title{font-size:13px;font-weight:650;line-height:1.35}
+.genome-gene-edit{display:grid;grid-template-columns:minmax(0,1fr) 100px auto;gap:6px;align-items:center;min-width:0}
+.genome-gene-edit>input[type=range]{width:100%;min-width:0;height:44px;touch-action:pan-y}
+.genome-gene-edit>input[type=number]{width:100%;min-width:0;box-sizing:border-box;min-height:44px;font:inherit;padding:5px}
+.genome-gene-edit>button,.genome-undo{min-height:44px;cursor:pointer}
+.genome-gene-edit>button:disabled,.genome-undo:disabled{opacity:.5;cursor:not-allowed}
+.genome-gene-lock{margin:0;color:#ba8221;font-size:12px;line-height:1.35}
+.genome-draft-effect,.genome-edit-feedback{font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.genome-edit-feedback{padding:7px;border-left:3px solid #0e7490;margin-block:7px}
+.fitness-ring-editor{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;min-width:0;padding:5px 0}
+.fitness-ring-editor>h3{font-size:16px;margin:0}
+.fitness-explain,.fitness-none,.fitness-contribution,.focus-fitness-evidence{font-size:12px;line-height:1.5;margin:0;overflow-wrap:anywhere}
+.fitness-formula{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:12px;padding:5px}
+.fitness-rings-chart{display:block;width:min(100%,340px);height:auto;max-height:340px;margin:0 auto}
+.fitness-objective-list{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+.fitness-objective{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;border:1px solid #8887;
+  border-radius:8px;padding:10px;box-sizing:border-box;min-width:0}
+.fitness-objective legend{font-size:14px;font-weight:650;padding:0 6px}
+.fitness-objective label{display:grid;gap:3px;min-width:0;font-size:12px}
+.fitness-objective input,.fitness-objective select{min-width:0;max-width:100%;width:100%;min-height:44px;box-sizing:border-box;font:inherit}
+.fitness-objective .fitness-contribution,.fitness-objective button{grid-column:1/-1}
+.fitness-objective button,.fitness-add{min-height:44px;cursor:pointer}
+.fitness-ranking>summary,.fitness-legacy-stages>summary{cursor:pointer;min-height:44px;font-size:13px;
+  font-weight:600;box-sizing:border-box;padding:9px 4px}
+.fitness-ranking ol{max-height:190px;overflow:auto;padding-left:28px;font-size:12px}
+.fitness-ranking li[data-focused=true]{font-weight:750;border-left:3px solid #0e7490;padding-left:5px}
+.fitness-legacy-stages{padding-top:8px;border-top:1px solid #8885}
+.genetic-note,.genetic-source,.genetic-gene-detail{font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.genetic-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.genetic-controls>button{min-height:44px;cursor:pointer}
+.genetic-controls>button:disabled{opacity:.5;cursor:not-allowed}
+.genetic-step-status{font-size:12px;flex:1 1 100%;font-weight:700}
+.genetic-gene-plot{display:flex;align-items:stretch;width:100%;max-width:100%;height:160px;
+  padding:8px 4px 12px;gap:2px;box-sizing:border-box;border-bottom:1px solid #8887;overflow-x:auto}
+.genetic-gene{flex:1 1 16px;min-width:12px;max-width:38px;display:flex;flex-direction:column;
+  justify-content:flex-end;align-items:stretch;height:100%;padding:0 0 2px;background:transparent;
+  border:0;border-bottom:2px solid #8886;color:inherit;cursor:pointer;position:relative}
+.genetic-gene-bar{display:block;background:#0e7490;min-height:2px;transition:height .3s ease}
+.genetic-gene[data-changed=true] .genetic-gene-bar{background:#bd701c}
+.genetic-gene[aria-pressed=true]{outline:2px solid currentColor;outline-offset:1px}
+.genetic-gene-index{font-size:9px;text-align:center;margin-top:4px}
+.genetic-gene-detail{display:block;margin:8px 0;font-variant-numeric:tabular-nums}
+.focus-context-lenses .fitness-ring-editor{width:100%;max-width:100%}
+@media(max-width:640px){
+ .genome-gene-edit{grid-template-columns:minmax(0,1fr) 90px}
+ .genome-gene-edit>button{grid-column:1/-1}
+ .fitness-objective{grid-template-columns:minmax(0,1fr)}
+ .fitness-objective label{grid-column:1}
+ .genetic-gene-plot{height:130px}
+}
+@media(prefers-reduced-motion:reduce){.genetic-gene-bar{transition:none}}
