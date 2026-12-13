@@ -1,6 +1,8 @@
 import type { Candidate } from "../core/types";
 import type { PresentationStage } from "./lens-presentation";
 import {radarClusters,type RadarPoint} from "./radar-clusters";
+import {scoreFitness,type FitnessObjective} from "../core/fitness-objectives";
+import {renderFitnessRingEditor} from "./fitness-ring-editor";
 type Preview = { w:number; h:number; rgba:Uint8ClampedArray; status:"gen"|"ready"|"err" };
 type Metric = "brightness"|"contrast"|"saturation"|"edge";
 type Metrics = Record<Metric,number>;
@@ -56,7 +58,8 @@ export function readLensLayout():Partial<LensState>{
  return {leftWidth:size(x.leftWidth),rightWidth:size(x.rightWidth),combined:x.combined===true,pipelineMode:x.pipelineMode==='live'?'live':'walkthrough',...(typeof x.stageMs==="number"&&Number.isFinite(x.stageMs)?{stageMs:Math.max(250,Math.min(10000,x.stageMs))}:{}),...(typeof x.ringsOpen==='boolean'?{ringsOpen:x.ringsOpen}:{}),...(typeof x.radarOpen==='boolean'?{radarOpen:x.radarOpen}:{})};}catch{return {};}
 }
 export function saveLensLayout(s:LensState){try{localStorage.setItem(panelKey,JSON.stringify({leftWidth:s.leftWidth,rightWidth:s.rightWidth,ringsOpen:s.ringsOpen,radarOpen:s.radarOpen,combined:s.combined,pipelineMode:s.pipelineMode,stageMs:s.stageMs}));}catch{/* storage is optional */}}
-export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string,Preview>,state:LensState,onChange:()=>void,onInspect:(id:string)=>void,viewer?:HTMLElement,presentation?:ReadonlyMap<string,PresentationStage>,history?:{filters:LensState["filters"]},focusedCandidateId?:string){
+export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string,Preview>,state:LensState,onChange:()=>void,onInspect:(id:string)=>void,viewer?:HTMLElement,presentation?:ReadonlyMap<string,PresentationStage>,history?:{filters:LensState["filters"]},focusedCandidateId?:string,
+ fitnessControl?:{objectives:FitnessObjective[];onChange:(next:FitnessObjective[])=>void}){
  const host=document.createElement("section");host.className="evolution-lenses mosaic-workspace";
  const detailMode=focusedCandidateId!==undefined;
  if(detailMode){host.classList.add("focus-context-lenses");host.dataset.focusedCandidate=focusedCandidateId;}
@@ -67,8 +70,8 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
  const setOpen=(side:"left"|"right",v:boolean)=>{if(side==="left"){state.ringsOpen=v;if(v&&compact())state.radarOpen=false;}else{state.radarOpen=v;if(v){state.combined=false;if(compact())state.ringsOpen=false;}}saveLensLayout(state);onChange();};
  if(compact()&&state.ringsOpen&&state.radarOpen)state.radarOpen=false;
  const details=(label:string,side:"left"|"right",open:boolean)=>{const d=document.createElement("details");d.open=open;d.className="lens-pane lens-pane-"+side;d.id="mosaic-lens-"+side;d.setAttribute("aria-label",label);const summary=make("summary",label);summary.dataset.lensFocus=side+"-summary";d.append(summary);summary.addEventListener("click",event=>{event.preventDefault();setOpen(side,!d.open);});return d;};
- const rings=details("Reality Rings", "left",state.ringsOpen);
- rings.append(make("p","Population context: exploration → rendered → eligible → view filters → starred favorites. View-only measurements, not evolutionary fitness scores."));
+ const rings=details(fitnessControl?"Fitness rings":"Reality Rings","left",state.ringsOpen);
+ rings.append(make("p","These panels use real raster measurements. Objective rings, when active, change the next generation's parent ranking. The older pipeline-stage rings remain separate view-only diagnostics."));
  const presentationControl=document.createElement("select");presentationControl.setAttribute("aria-label","Pipeline presentation");presentationControl.dataset.lensFocus="pipeline-mode";
  for(const [value,label] of [["walkthrough","Watch stages"],["live","Live / instant"]]){const o=document.createElement("option");o.value=value;o.textContent=label;presentationControl.append(o);}
  presentationControl.value=state.pipelineMode??"walkthrough";presentationControl.onchange=()=>{state.pipelineMode=presentationControl.value==="live"?"live":"walkthrough";saveLensLayout(state);onChange();};
@@ -209,6 +212,27 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
   sep.onkeydown=e=>{const value=layoutWidths()[side==="left"?0:1];let next:number;if(e.key==="Home")next=220;else if(e.key==="End")next=640;else if(e.key==="ArrowLeft"||e.key==="ArrowRight")next=value+(e.key==="ArrowRight"?1:-1)*(side==="left"?1:-1)*(e.shiftKey?64:16);else return;e.preventDefault();resize(next);saveLensLayout(state);};
   sep.ondblclick=()=>{resize(320);saveLensLayout(state);};const value=layoutWidths()[side==="left"?0:1];sep.setAttribute("aria-valuemin","220");sep.setAttribute("aria-valuemax","640");sep.setAttribute("aria-valuenow",String(Math.round(value)));return sep;
  };
+ if(detailMode&&fitnessControl){
+   const focused=candidates.find(c=>c.id===focusedCandidateId);
+   const p=focused?previews.get(focused.id):undefined;
+   const measured=p?previewMetrics(p):null;
+   const current=scoreFitness(measured,fitnessControl.objectives);
+   const rows=candidates.map(c=>{
+     const image=previews.get(c.id);
+     return {id:c.id,score:scoreFitness(image?previewMetrics(image):null,fitnessControl.objectives)?.total??null,
+       starred:c.status==="picked"};
+   });
+   const editor=renderFitnessRingEditor({
+     objectives:fitnessControl.objectives,current,rows,
+     selectedCandidateId:focusedCandidateId!,onChange:fitnessControl.onChange
+   });
+   const oldStages=document.createElement("details");oldStages.className="fitness-legacy-stages";
+   const oldSummary=document.createElement("summary");oldSummary.textContent="Pipeline stages (view-only diagnostics)";
+   oldStages.append(oldSummary);
+   const original=[...rings.children].filter(child=>child.tagName!=="SUMMARY");
+   original.forEach(child=>oldStages.append(child));
+   rings.append(editor,oldStages);
+ }
  host.dataset.leftOpen=String(state.ringsOpen);host.dataset.rightOpen=String(state.radarOpen);applyWidths();
  if(viewer){viewer.classList.add("mosaic-viewer");host.append(dock,rings,separator("left",state.ringsOpen),viewer,separator("right",state.radarOpen),radar);}
  else host.append(rings,radar);
