@@ -88,12 +88,24 @@ describe("R272 owner-directed evolution and expanded-refinement experience",()=>
     expect(fn).toContain("if(focusCandidateId)scheduleFocusRender(focusCandidateId)");
     expect(fn).not.toContain("focusCandidateId=null");
   });
-  it("makes generation Play/Pause and the countdown distinguishable from advanced visualization",()=>{
+  it("makes actual evolution phases and countdown legible without fake buttons",()=>{
     expect(app).toContain('"Pause evolution":"Play evolution"');
     expect(app).toContain('"Next generation"');
-    expect(app).toContain('"Playing · next generation in "');
     expect(app).toContain("readyTicker=window.setInterval");
-    expect(app).toContain("currentGate()===");
+    expect(app).toContain("describeEvolutionCycle({");
+    expect(app).toContain('stages.className="cycle-steps"');
+    expect(app).toContain('const progress=document.createElement("progress")');
+    expect(app).toContain('progress.setAttribute("aria-label",cycle.progressLabel)');
+    expect(app).toContain('cycle.heading');
+    expect(app).toContain('step.dataset.state=index<cycle.step?');
     expect(app).not.toContain("el.append(latch,renderTimeline())");
+  });
+  it("explains actual breed/render/review events only inside expanded details",()=>{
+    const focused=app.split('const modal = document.createElement("div"); modal.className = "modal focus-modal";')[1]?.split('if (libraryOpen) {')[0];
+    expect(focused).toContain('lesson.className="focus-cycle-lesson"');
+    expect(focused).toContain('lessonTitle.textContent="How does the next generation emerge?"');
+    expect(focused).toContain('detail.append(lesson)');
+    expect(css).toContain(".cycle-steps{display:grid");
+    expect(css).toContain(".focus-cycle-lesson>summary");
   });
 });
