@@ -492,3 +492,23 @@ button, select { font: inherit; }
   .fitness-ring-editor .fitness-candidate-decision{border-left:3px solid CanvasText}
   .radar-measured-outcomes th,.radar-measured-outcomes td{border-bottom:1px solid CanvasText}
 }
+
+
+/* R278 visual critique: never let the expanded artwork cover breeding policy / Radar
+   as the internal detail scroller moves. A sticky image invaded the next grid row. */
+.focus-modal .focus-media{
+  position:static!important;
+  top:auto!important;
+  align-self:start;
+}
+.focus-modal .focus-context-lenses{
+  position:relative;
+  isolation:isolate;
+}
+.focus-context-lenses .fitness-rings-chart{
+  background:var(--ef-surface, Canvas);
+  border:1px solid #8885;
+  border-radius:8px;
+  padding:6px;
+  box-sizing:border-box;
+}
