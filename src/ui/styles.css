@@ -455,3 +455,20 @@ button, select { font: inherit; }
  .genetic-gene-plot{height:130px}
 }
 @media(prefers-reduced-motion:reduce){.genetic-gene-bar{transition:none}}
+
+
+/* R275 correction: fitness rings are real selection gates; Radar is outcome only. */
+.fitness-pass-count,.fitness-candidate-decision{font-size:12px;line-height:1.45;margin:0;padding:4px 3px}
+.fitness-candidate-decision[data-passed=true]{border-left:3px solid #0e9485;padding-left:9px}
+.fitness-candidate-decision[data-passed=false]{border-left:3px solid #b45309;padding-left:9px}
+.fitness-contribution[data-passed=false]{font-weight:650;color:#b45309}
+.fitness-contribution[data-passed=true]{font-weight:650;color:#0f766e}
+.fitness-ranking li[data-passed=false]{opacity:.75}
+.radar-measured-outcomes{margin-top:12px;padding:8px 0;border-top:1px solid #8886;display:grid;gap:8px;min-width:0}
+.radar-measured-outcomes h3{margin:0;font-size:15px}
+.radar-measured-outcomes p{font-size:12px;line-height:1.45;margin:0}
+.radar-outcome-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:12px}
+.radar-outcome-table th,.radar-outcome-table td{text-align:left;padding:7px 4px;border-bottom:1px solid #8885}
+.radar-outcome-table th{font-weight:700}
+.radar-outcome-table td:not(:first-child){text-align:right}
+@media(max-width:640px){.radar-outcome-table{font-size:11px}.radar-outcome-table th,.radar-outcome-table td{padding:7px 3px}}
