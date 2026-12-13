@@ -20,7 +20,7 @@ function mk(id: string, genome: Uint16Array, status: Candidate["status"], age: n
 }
 
 describe("ga advance", () => {
-  it("carries over picked candidates (age increments, status resets)", () => {
+  it("keeps a favorite visibly selected as a parent while its longevity lasts", () => {
     const a = mk("a", u16([1, 2, 3, 4]), "picked", 0, 3);
     const b = mk("b", u16([9, 9, 9, 9]), "normal", 0, 3);
 
@@ -29,7 +29,8 @@ describe("ga advance", () => {
     expect(carried).toBeTruthy();
     expect(carried!.genomeQ16).toEqual(a.genomeQ16);
     expect(carried!.age).toBe(1);
-    expect(carried!.status).toBe("normal");
+    expect(carried!.status).toBe("picked");
+    expect(advanceGeneration({sessionSeed:123,generationIndex:0,candidates:[b,a],settings:SETTINGS}).selectionImpact).toEqual({starredParents:1,retainedFavorites:1,retiredFavorites:0,descendantsFromFavorites:1,newBlood:0});
   });
 
   it("expires picked candidates into retired for one generation, then replaces them next advance", () => {
@@ -54,6 +55,25 @@ describe("ga advance", () => {
     for (const c of out) {
       expect(Array.from(c.genomeQ16)).toEqual(Array.from(parent.genomeQ16));
     }
+  });
+
+  it("starred parent affects all non-new-blood descendants and is not only a saved artwork flag", () => {
+    const favorite=mk("favorite",u16([7,7,7,7]),"picked",0,4);
+    const ordinary=mk("ordinary",u16([900,900,900,900]),"normal",0,4);
+    const withFavorite=advanceGeneration({sessionSeed:13,generationIndex:0,candidates:[favorite,ordinary],settings:SETTINGS});
+    expect(withFavorite.selectionImpact).toEqual({starredParents:1,retainedFavorites:1,retiredFavorites:0,descendantsFromFavorites:1,newBlood:0});
+    expect([...withFavorite.nextCandidates].every(c=>Array.from(c.genomeQ16).every(x=>x===7))).toBe(true);
+    const unstarred=advanceGeneration({sessionSeed:13,generationIndex:0,candidates:[{...favorite,status:"normal"},ordinary],settings:SETTINGS});
+    expect(unstarred.selectionImpact.starredParents).toBe(0);
+    expect(unstarred.nextCandidates[0].status).toBe("normal");
+  });
+
+  it("reports actual new blood, even when selected favorites are present", () => {
+    const only=mk("fav",u16([1,1]),"picked",0,4);
+    const settings={...SETTINGS,newBloodRate:1};
+    const out=advanceGeneration({sessionSeed:7,generationIndex:0,candidates:[only,mk("regular",u16([2,2]),"normal",0,4)],settings});
+    expect(out.selectionImpact.newBlood).toBe(1);
+    expect(out.selectionImpact.descendantsFromFavorites).toBe(0);
   });
 
   it("is deterministic for the same inputs", () => {
