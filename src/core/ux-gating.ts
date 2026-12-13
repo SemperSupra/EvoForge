@@ -24,11 +24,10 @@ export function canAutoAdvance(args: {
   return shouldShowReadyLatch(args);
 }
 
-export function canManualNext(args: { playback: Playback; pace: Pace; gate: AdvanceGate }): boolean {
-  // Manual advancement is allowed only when explicitly non-auto (manual pace) or paused.
-  // Focus view and refine-hold both suspend advancement.
-  if (args.gate === "focus_open") return false;
-  if (args.gate === "hold_refine") return false;
-  return args.pace === "manual" || args.playback === "paused";
+export function canManualNext(args: { playback: Playback; pace: Pace; gate: AdvanceGate; readyToAdvance:boolean }): boolean {
+  // Explicit Next is valid during Play or Pause once actual previews are ready.
+  // Modal/interaction focus and refinement hold remain authoritative.
+  if (args.gate === "focus_open" || args.gate === "hold_refine") return false;
+  return args.readyToAdvance;
 }
 
