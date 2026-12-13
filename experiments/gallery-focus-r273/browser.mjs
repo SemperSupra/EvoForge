@@ -6,7 +6,7 @@ import { serve } from "../human-ux-r58/server.mjs";
 const kind=process.argv[2]||"chromium";
 const driver={chromium,webkit}[kind];
 assert.ok(driver,"Only Chromium/WebKit");
-const out="r273-focus-evidence";await mkdir(out,{recursive:true});
+const out="r273-gallery-focus-evidence";await mkdir(out,{recursive:true});
 const {base,close}=await serve(),browser=await driver.launch(),rows=[],errors=[];
 try{
  for(const [name,width,height,touch] of [["desktop",1360,900,false],["phone",390,844,true]]){
