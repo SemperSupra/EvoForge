@@ -1,7 +1,7 @@
 import type {GeneticTrace,GeneticTraceStep} from "../core/ga";
 import {geneName} from "../core/genome-editor";
 
-export type GeneticReplayWidget={element:HTMLElement;dispose:()=>void};
+export type GeneticReplayWidget={element:HTMLDetailsElement;dispose:()=>void};
 
 const descriptions:Record<GeneticTraceStep["phase"],string>={
  "parent-a":"The algorithm selected this actual first parent from the eligible pool.",
