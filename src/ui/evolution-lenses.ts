@@ -7,7 +7,7 @@ import {renderFitnessRingEditor} from "./fitness-ring-editor";
 type Preview = { w:number; h:number; rgba:Uint8ClampedArray; status:"gen"|"ready"|"err" };
 type Metric = "brightness"|"contrast"|"saturation"|"edge";
 type Metrics = Record<Metric,number>;
-export type LensState = { ringsOpen:boolean; radarOpen:boolean; selected:string|null; filters: {metric:Metric;minimum:number}[]; stage:number; angleMetric?:Metric; radiusMetric?:Metric; layout?:'auto'|'stages'|'lanes'|'rings'; radarPlot?:boolean; leftWidth?:number;rightWidth?:number;combined?:boolean;pipelineMode?:'walkthrough'|'live'; stageMs?:number;radarCluster?:string;radarDisplay?:"clusters"|"individual" };
+export type LensState = { ringsOpen:boolean; radarOpen:boolean; selected:string|null; filters: {metric:Metric;minimum:number}[]; stage:number; angleMetric?:Metric; radiusMetric?:Metric; layout?:'auto'|'stages'|'lanes'|'rings'; radarPlot?:boolean; leftWidth?:number;rightWidth?:number;combined?:boolean;pipelineMode?:'walkthrough'|'live'; stageMs?:number;radarCluster?:string;radarDisplay?:"clusters"|"individual";fitnessRankingOpen?:boolean };
 const names:Record<Metric,string>={brightness:"Brightness",contrast:"Contrast",saturation:"Saturation",edge:"Edge variation"};
 const keys=Object.keys(names) as Metric[];
 const cache=new WeakMap<Uint8ClampedArray,Metrics>();
@@ -270,7 +270,9 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
    const editor=renderFitnessRingEditor({
      objectives:fitnessControl.objectives,current,summary,rows,
      currentEligible:focused?.status==="normal"||focused?.status==="picked",
-     selectedCandidateId:focusedCandidateId!,onChange:fitnessControl.onChange
+     selectedCandidateId:focusedCandidateId!,onChange:fitnessControl.onChange,
+     rankingOpen:state.fitnessRankingOpen===true,
+     onRankingOpenChange:open=>{state.fitnessRankingOpen=open;}
    });
    // Only the actual fitness-filter editor belongs in Fitness Rings.
    // Legacy pipeline-stage filtering is a separate diagnostic and must not
