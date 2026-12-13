@@ -32,6 +32,7 @@ export type GeneticTrace = {
   parentAId?:string;
   parentBId?:string;
   crossed?:boolean;
+  newBloodReason?:"configured-immigrant"|"no-eligible-parents"|"novelty-fallback";
   steps:GeneticTraceStep[];
 };
 export type FitnessSelection = {
@@ -85,7 +86,10 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
     ? (favored.length?favored:feasible)
     : (picked.length?picked:(normals.length?normals:alive))
         .filter(c=>c.status!=="skipped").slice().sort(compare);
-  const fitnessActive=input.fitnessScores!==undefined&&eligiblePool.some(c=>Number.isFinite(input.fitnessScores![c.id]));
+  if(input.fitnessScores&&eligiblePool.some(c=>{
+    const v=input.fitnessScores![c.id];return !Number.isFinite(v)||v<0||v>1;
+  }))throw Error("Fitness selection requires finite 0..1 scores for every admitted parent");
+  const fitnessActive=input.fitnessScores!==undefined&&eligiblePool.length>0;
   const pool=fitnessActive
     ? rankedFitnessPool(eligiblePool,input.fitnessScores!,settings.pickN)
     : eligiblePool;
@@ -96,8 +100,9 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
       selectedParentIds:pool.map(c=>c.id),
       scored:eligiblePool.map(c=>({id:c.id,score:input.fitnessScores?.[c.id]??0}))
         .sort((a,b)=>b.score-a.score||(a.id<b.id?-1:a.id>b.id?1:0))}:undefined;
-  // Retained favorites remain visibly starred, but only passing favorites breed.
-  if(hasFitnessGates)selectionImpact.starredParents=favored.length;
+  // This counts favorite candidates actually ADMITTED to the breeding pool,
+  // not every retained/visible star or only those with a winning score.
+  selectionImpact.starredParents=pool.filter(c=>c.status==="picked").length;
 
   // A favorite remains a visible selected parent while it is alive; longevity still applies.
   for (const c of picked) {
@@ -123,6 +128,9 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
     const record=shouldTrace();
     const steps:GeneticTraceStep[]=[];
     let parentAId:string|undefined,parentBId:string|undefined,crossed=false;
+    let parentWasFavorite=false;
+    let newBloodReason:GeneticTrace["newBloodReason"]=newBlood?
+      immigrant?"configured-immigrant":"no-eligible-parents":undefined;
     if(newBlood){
       genome=randomGenome(r,genomeLen);
       if(record)steps.push(snap("new-blood",genome));
@@ -130,6 +138,7 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
       const a=pool[(r.nextU32()%pool.length)|0];
       const b=pool[(r.nextU32()%pool.length)|0];
       parentAId=a.id;parentBId=b.id;
+      parentWasFavorite=a.status==="picked"||b.status==="picked";
       crossed=r.nextFloat01()<clamp01(settings.crossoverRate);
       if(record){steps.push(snap("parent-a",a.genomeQ16));steps.push(snap("parent-b",b.genomeQ16));}
       const nextFloat=()=>r.nextFloat01();
@@ -144,8 +153,9 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
       let key=noveltyKey(genome),attempts=0;
       for(let attempt=0;attempt<8&&seen.has(key);attempt++){
         attempts++;
-        if(attempt===7)newBlood=true;
+        if(attempt===7){newBlood=true;newBloodReason="novelty-fallback";}
         genome=attempt===7?randomGenome(r,genomeLen):engine?engine.mutate(genome,()=>r.nextFloat01(),settings):mutate(r,genome,clamp01(settings.mutationRate));
+        if(record&&attempt===7)steps.push(snap("new-blood",genome));
         if(engine?.repair)genome=engine.repair(genome);
         key=noveltyKey(genome);
       }
@@ -153,7 +163,7 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
       seen.add(key);
     }
     if(newBlood)selectionImpact.newBlood++;
-    else if(picked.length)selectionImpact.descendantsFromFavorites++;
+    else if(parentWasFavorite)selectionImpact.descendantsFromFavorites++;
     const childId=`g${generationIndex+1}-c${i}`;
     next.push({
       id:childId,
@@ -165,7 +175,7 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
     if(record){
       steps.push(snap("final",genome));
       traces.push({childId,kind:newBlood?"new-blood":"offspring",
-        ...(newBlood?{}:{parentAId,parentBId,crossed}),steps});
+        ...(newBlood?{newBloodReason}:{parentAId,parentBId,crossed}),steps});
     }
   }
 
