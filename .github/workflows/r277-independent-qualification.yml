@@ -1,0 +1,35 @@
+name: R277 independent free-tier qualification
+on:
+  push:
+    branches: [rdte/ga-trace-assurance-r277]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and scope receipts
+        run: |
+          mkdir -p r277-source-evidence
+          printf '%s\n' "$GITHUB_SHA" > r277-source-evidence/source.txt
+          sha256sum src/core/ga.ts tests/ga-provenance-r277.test.ts > r277-source-evidence/source.sha256
+      - name: Approved tooling image
+        run: docker build -f Dockerfile.tooling -t evoforge-r277:tools .
+      - name: Install pinned dependencies
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r277:tools npm ci --ignore-scripts
+      - name: Typecheck source and tests
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r277:tools npm run typecheck
+      - name: Deterministic unit and contract tests
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r277:tools npm test -- --exclude scripts/wait-for-server.test.mjs
+      - name: Build and verify distribution
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r277:tools sh -lc 'npm run build && npm run verify:dist'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r277-contract-evidence
+          path: r277-source-evidence/
+          retention-days: 30
