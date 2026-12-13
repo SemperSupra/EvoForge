@@ -41,7 +41,8 @@ describe("R277 genetic provenance assurance",()=>{
  });
  it("fails closed on missing, nonfinite or out of range parent scoring",()=>{
    const entries=[candidate("a",10),candidate("b",20)];
-   for(const scores of [{a:.5},{a:.5,b:NaN},{a:.5,b:Infinity},{a:.5,b:-.1},{a:.5,b:1.2}]){
+   const cases:Record<string,number>[]=[{a:.5},{a:.5,b:NaN},{a:.5,b:Infinity},{a:.5,b:-.1},{a:.5,b:1.2}];
+   for(const scores of cases){
      expect(()=>advanceGeneration({sessionSeed:1,generationIndex:0,candidates:entries,
        settings,fitnessPassingIds:["a","b"],fitnessScores:scores})).toThrow(/finite 0..1/);
    }
