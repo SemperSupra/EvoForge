@@ -12,6 +12,8 @@ export type AdvanceInput = {
   noveltyKey?: (genome:Uint16Array)=>string;
   /** Absent = exact historical parent selection. Present = scored top-N parent pool. */
   fitnessScores?:Readonly<Record<string,number>>;
+  /** Explicit pass list; an empty list means no individual satisfies the configured rings. */
+  fitnessPassingIds?:readonly string[];
   /** 0 (default) does not capture traces; >0 captures bounded actual operations. */
   traceLimit?:number;
 };
@@ -34,6 +36,9 @@ export type GeneticTrace = {
 };
 export type FitnessSelection = {
   eligible:number;
+  passingIds:string[];
+  filteredOutIds:string[];
+  starredExcludedIds:string[];
   selectedParentIds:string[];
   scored: {id:string;score:number}[];
 };
@@ -70,17 +75,29 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
   const alive = candidates.filter(c => c.status !== "retired");
   const picked = alive.filter(c => c.status === "picked").slice().sort(compare);
   selectionImpact.starredParents=picked.length;
-  const normals = alive.filter(c => c.status === "normal");
-  const eligiblePool=(picked.length?picked:(normals.length?normals:alive))
-    .filter(c=>c.status!=="skipped").slice().sort(compare);
-  const fitnessActive=input.fitnessScores!==undefined && eligiblePool.some(c=>Number.isFinite(input.fitnessScores![c.id]));
+  const normals=alive.filter(c=>c.status==="normal");
+  const hasFitnessGates=input.fitnessPassingIds!==undefined;
+  const allowed=new Set(input.fitnessPassingIds??[]);
+  const unfiltered=alive.filter(c=>c.status==="normal"||c.status==="picked").sort(compare);
+  const feasible=hasFitnessGates?unfiltered.filter(c=>allowed.has(c.id)):unfiltered;
+  const favored=feasible.filter(c=>c.status==="picked");
+  const eligiblePool=hasFitnessGates
+    ? (favored.length?favored:feasible)
+    : (picked.length?picked:(normals.length?normals:alive))
+        .filter(c=>c.status!=="skipped").slice().sort(compare);
+  const fitnessActive=input.fitnessScores!==undefined&&eligiblePool.some(c=>Number.isFinite(input.fitnessScores![c.id]));
   const pool=fitnessActive
     ? rankedFitnessPool(eligiblePool,input.fitnessScores!,settings.pickN)
     : eligiblePool;
-  const fitnessSelection:FitnessSelection|undefined=fitnessActive?
-    {eligible:eligiblePool.length,selectedParentIds:pool.map(c=>c.id),
-      scored:eligiblePool.map(c=>({id:c.id,score:input.fitnessScores![c.id]??0}))
+  const fitnessSelection:FitnessSelection|undefined=(fitnessActive||hasFitnessGates)?
+    {eligible:eligiblePool.length,passingIds:feasible.map(c=>c.id),
+      filteredOutIds:hasFitnessGates?unfiltered.filter(c=>!allowed.has(c.id)).map(c=>c.id):[],
+      starredExcludedIds:hasFitnessGates?picked.filter(c=>!allowed.has(c.id)).map(c=>c.id):[],
+      selectedParentIds:pool.map(c=>c.id),
+      scored:eligiblePool.map(c=>({id:c.id,score:input.fitnessScores?.[c.id]??0}))
         .sort((a,b)=>b.score-a.score||(a.id<b.id?-1:a.id>b.id?1:0))}:undefined;
+  // Retained favorites remain visibly starred, but only passing favorites breed.
+  if(hasFitnessGates)selectionImpact.starredParents=favored.length;
 
   // A favorite remains a visible selected parent while it is alive; longevity still applies.
   for (const c of picked) {
