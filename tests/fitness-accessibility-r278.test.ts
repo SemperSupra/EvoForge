@@ -37,5 +37,7 @@ describe("R278 fitness-ring keyboard, disclosure and observation semantics",()=>
    expect(css).toContain(".focus-modal .focus-media{");
    expect(css).toContain("position:static!important");
    expect(css).toContain(".focus-context-lenses .fitness-rings-chart{");
+   expect(css).toContain(".focus-context-lenses .lens-pane svg.fitness-rings-chart{");
+   expect(fitness).toContain("const r=60+i*17");
  });
 });

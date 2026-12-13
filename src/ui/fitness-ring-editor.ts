@@ -41,7 +41,8 @@ export function renderFitnessRingEditor(a:FitnessRingEditorArgs):HTMLElement{
     }
     const denominator=Math.max(1,a.summary.measured);
     a.objectives.forEach((objective,i)=>{
-      const r=31+i*20,circ=2*Math.PI*r,gate=a.summary.perRing[i];
+      // Occupy the chart honestly: one ring is legible, six still fit the viewBox.
+      const r=60+i*17,circ=2*Math.PI*r,gate=a.summary.perRing[i];
       const admitted=gate?.passed??0;
       const fraction=admitted/denominator;
       const focused=a.current?.gates.find(x=>x.id===objective.id);

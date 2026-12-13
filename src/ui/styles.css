@@ -512,3 +512,13 @@ button, select { font: inherit; }
   padding:6px;
   box-sizing:border-box;
 }
+
+
+/* Keep the actual fitness arcs legible and avoid a mostly empty full-width SVG
+   inherited from the diagnostic Radar's larger plot sizing. */
+.focus-context-lenses .lens-pane svg.fitness-rings-chart{
+  width:min(100%,300px)!important;
+  max-height:300px!important;
+  height:auto!important;
+  margin:6px auto 10px;
+}
