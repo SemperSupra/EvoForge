@@ -129,7 +129,18 @@ export function renderFitnessRingEditor(a:FitnessRingEditorArgs):HTMLElement{
   if(a.rows.length){
     const ranking=document.createElement("details");ranking.className="fitness-ranking";
     ranking.open=a.rankingOpen===true;
-    ranking.addEventListener("toggle",()=>a.onRankingOpenChange?.(ranking.open));
+    // Capture the intended state before native summary activation, so the
+    // app can rerender immediately without losing the user's open disclosure.
+    ranking.addEventListener("click",event=>{
+      const target=event.target;
+      if(target instanceof Element&&target.closest("summary"))
+        a.onRankingOpenChange?.(!ranking.open);
+    },true);
+    // Detached <details> nodes may dispatch delayed toggle events after a
+    // policy edit has already replaced them. Never let a stale node win.
+    ranking.addEventListener("toggle",()=>{
+      if(ranking.isConnected)a.onRankingOpenChange?.(ranking.open);
+    });
     const title=document.createElement("summary");title.textContent="Breeding eligibility and ranking of passing candidates";
     title.dataset.lensFocus="fitness-ranking-toggle";ranking.append(title);
     if(a.objectives.length===0){
