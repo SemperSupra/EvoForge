@@ -60,8 +60,9 @@ try{
    assert.equal(await p.locator(".focus-modal").count(),0);
    assert.ok(await p.getByRole("button",{name:"Play evolution"}).isVisible());
    if(name==="desktop"){
+    const beforeNext=await p.locator(".grid").getAttribute("data-generation");
     await p.getByRole("button",{name:"Next generation"}).click();
-    await p.waitForFunction(()=>document.querySelector(".grid")?.getAttribute("data-generation")==="2",null,{timeout:30000}).catch(()=>{});
+    await p.waitForFunction(old=>document.querySelector(".grid")?.getAttribute("data-generation")!==old,beforeNext,{timeout:30000});
     assert.match(await p.locator(".generation-impact").textContent(),/favorite parent/);
     await p.waitForFunction(()=>document.querySelectorAll(".grid .card[data-render-state=ready]").length===16,null,{timeout:120000});
     await p.getByRole("button",{name:"Play evolution"}).click();
