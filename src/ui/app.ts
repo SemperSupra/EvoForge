@@ -11,6 +11,7 @@ import { makeRecipe } from "../core/recipe";
 import { putFavorite, listFavorites, deleteFavorite, getSetting, putSetting, importFavoritesBatch, type FavoriteRecord } from "../storage/db";
 import { deriveSessionSeedFromFavorites } from "../core/session-seed";
 import { canAutoAdvance, canManualNext, type AdvanceGate } from "../core/ux-gating";
+import { suspendEvolutionForDetail, restoreEvolutionAfterDetail, type DetailResume } from "../core/detail-focus";
 import { parseRecipe, recipeGenomeU16 } from "../core/recipe";
 import { getEngine } from "../engines/registry";
 import {assertRenderRequest} from "../core/render-contract.mjs";
@@ -77,12 +78,15 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   let gen: GenerationState = { generationId, renderIntentId, candidates: [] };
   const thumbMap = new Map<string, { w:number; h:number; rgba: Uint8ClampedArray; status: "gen"|"ready"|"err" }>();
   let focusCandidateId: string | null = null;
+  let focusResume: DetailResume | null = null;
+  let resumedReviewDelayMs: number | null = null;
   let radarCandidateId: string | null = null;
   let focusRender: { candidateId: string; w:number; h:number; rgba: Uint8ClampedArray; status: "gen"|"ready"|"err" } | null = null;
 
   const compactLens=window.matchMedia("(max-width: 999px)");
-  const lensState:LensState={ringsOpen:!compactLens.matches,radarOpen:!compactLens.matches,selected:null,filters:[],stage:0,...readLensLayout(),pipelineMode:"live"};
-  if(compactLens.matches){lensState.ringsOpen=false;lensState.radarOpen=false;}
+  const lensState:LensState={ringsOpen:true,radarOpen:true,selected:null,filters:[],stage:0,...readLensLayout(),pipelineMode:"live",combined:false};
+  // Both population views live in expanded focus; small screens stack them below the artwork.
+  lensState.ringsOpen=true;lensState.radarOpen=true;
   let presentationKey="",presentationElapsed=0,presentationLast:number|null=null,presentationTimer:number|null=null,presentationStarted=false;
   let presentationRecords=new Map<string,PresentationRecord>(),presentationStages=new Map<string,PresentationStage>();
   type StageFrame={stages:Map<string,PresentationStage>;candidates:Candidate[];previews:typeof thumbMap;filters:LensState["filters"];elapsed:number};
@@ -136,6 +140,9 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
   async function startNewSession() {
     cancelReadyTimer();
+    // Fixed subject/seed edits close detail and recover its previous evolution mode.
+    if(focusResume){playback=focusResume.playback;focusResume=null;}
+    resumedReviewDelayMs=null;
     focusCandidateId = null;
     focusRender = null;
     candidateFavoriteIds.clear();
@@ -501,14 +508,16 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     // Preserve the exact deadline through status renders; expose the remaining time.
     if (readyTimer !== null) { refreshAdvanceStatus(); return; }
     const expectedGeneration = gen.generationId, expectedIntent = gen.renderIntentId;
-    readyDeadline=performance.now()+reviewSeconds*1000;
+    const delayMs=resumedReviewDelayMs??reviewSeconds*1000;
+    resumedReviewDelayMs=null;
+    readyDeadline=performance.now()+delayMs;
     readyTicker=window.setInterval(()=>{if(!el.isConnected){cancelReadyTimer();return;}refreshAdvanceStatus();},500);
     readyTimer = window.setTimeout(() => {
       cancelReadyTimer();
       if (gen.generationId !== expectedGeneration || gen.renderIntentId !== expectedIntent) return;
       if (!canAutoAdvance({ playback, pace, gate: currentGate(), readyToAdvance: readyToAdvance() })) return;
       advanceOneGeneration();
-    }, reviewSeconds*1000);
+    }, delayMs);
     refreshAdvanceStatus();
   }
 
@@ -516,6 +525,8 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     if(journal.reviewing)return;
     cancelReadyTimer();
     focusCandidateId = null;
+    focusResume = null;
+    resumedReviewDelayMs = null;
     focusRender = null;
 
     generationIndex++;
@@ -626,17 +637,34 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   }
 
   function openFocus(id: string) {
-    focusCandidateId = id;
+    if(!gen.candidates.some(c=>c.id===id))return;
+    if(focusResume===null){
+      const remaining=readyDeadline===null?null:Math.max(0,readyDeadline-performance.now());
+      const snapshot=suspendEvolutionForDetail(playback,gen.generationId,gen.renderIntentId,remaining);
+      focusResume=snapshot.resume;
+      playback=snapshot.paused;
+    }
+    // Changing the inspected item must NOT replace the original saved Play/Pause mode.
     cancelReadyTimer();
+    stopPresentationTimer();
+    focusCandidateId=id;
     scheduleFocusRender(id);
     render();
   }
 
   function closeFocus() {
-    activeFocusJob=null;
-    focusCandidateId = null;
-    focusRender = null;
     cancelReadyTimer();
+    const snapshot=focusResume;
+    focusResume=null;
+    activeFocusJob=null;
+    focusCandidateId=null;
+    focusRender=null;
+    if(snapshot){
+      const resumed=restoreEvolutionAfterDetail(snapshot,gen.generationId,gen.renderIntentId);
+      playback=resumed.playback;
+      resumedReviewDelayMs=resumed.remainingReviewMs;
+    }
+    // Only automatic generation advancement was suspended; detail inspection and edits stayed available.
     render();
   }
 
@@ -1054,10 +1082,10 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       grid.appendChild(card);
     }
 
+    // The tiled overview is deliberately only artwork, favorite stars and essential evolution.
+    // Population diagnostics live in the expanded candidate, not alongside each grid tile.
     const recorded=journal.reviewing?journal.current:undefined;
-    el.append(renderEvolutionLenses(recorded?.candidates??gen.candidates,recorded?.previews??thumbMap,lensState,()=>{cancelReadyTimer();render();},openFocus,grid,recorded?.stages??(activePresentation()?presentationStages:undefined),recorded));
-    for(const p of el.querySelectorAll<HTMLElement>(".lens-pane"))p.scrollTop=lensScroll.get(p.id)??0;
-    if(lensFocus){const replacement=[...el.querySelectorAll<HTMLElement>("[data-lens-focus]")].find(e=>e.getAttribute("data-lens-focus")===lensFocus);replacement?.focus({preventScroll:true});}
+    el.appendChild(grid);
     armPresentationTimer();armHistoryTimer();
 
     if (focusCandidateId) {
@@ -1076,9 +1104,11 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
       const modal = document.createElement("div"); modal.className = "modal focus-modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-label","Expanded candidate and refinement controls");modal.setAttribute("aria-modal","true");
       const mh = document.createElement("div"); mh.className = "modalHead";
-      mh.innerHTML = `<b>Focus</b> <span class="small">${c.id}</span>`;
-      const close = document.createElement("button"); close.textContent = "Close"; close.onclick = () => closeFocus();
-      const radarToggle=document.createElement("button");radarToggle.textContent=radarCandidateId===c.id?"Image":"Radar";radarToggle.setAttribute("aria-expanded",String(radarCandidateId===c.id));radarToggle.onclick=()=>{radarCandidateId=radarCandidateId===c.id?null:c.id;render();};mh.append(radarToggle,close); modal.appendChild(mh);
+      mh.innerHTML = `<b>Candidate details</b> <span class="small">${c.id}</span>`;
+      const status=document.createElement("span");status.className="focus-playback-state";status.setAttribute("role","status");
+      status.textContent=focusResume?.playback==="playing"?"Evolution paused for inspection · resumes on close":"Evolution paused for inspection · stays paused on close";
+      const close = document.createElement("button"); close.textContent = "Close details"; close.onclick = () => closeFocus();
+      const radarToggle=document.createElement("button");radarToggle.textContent=radarCandidateId===c.id?"Show artwork":"Candidate metrics";radarToggle.setAttribute("aria-expanded",String(radarCandidateId===c.id));radarToggle.title="Toggle individual raster metrics over the artwork";radarToggle.onclick=()=>{radarCandidateId=radarCandidateId===c.id?null:c.id;render();};mh.append(status,radarToggle,close); modal.appendChild(mh);
 
       const body = document.createElement("div"); body.className = "modalBody focus-modal-body";
       const canvas2 = document.createElement("canvas"); canvas2.width = 960; canvas2.height = 540; canvas2.style.width = "100%";
@@ -1122,10 +1152,22 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       const timingTitle=document.createElement("h3");timingTitle.textContent="Review timing and quality";fine.append(timingTitle,timingPanel);
       if(designPanel){designPanel.hidden=false;const designTitle=document.createElement("h3");designTitle.textContent="Design parameters (session-wide)";fine.append(designTitle,designPanel);}
       detail.append(fine);
-      body.append(media,detail);
+      const population=renderEvolutionLenses(
+        recorded?.candidates??gen.candidates,recorded?.previews??thumbMap,lensState,
+        ()=>{cancelReadyTimer();render();},openFocus,undefined,
+        recorded?.stages??(activePresentation()?presentationStages:undefined),recorded,c.id
+      );
+      const populationHeading=document.createElement("h2");populationHeading.className="focus-population-heading";
+      populationHeading.textContent="This design in the current population";
+      const populationNote=document.createElement("p");populationNote.className="focus-help focus-population-note";
+      populationNote.textContent="The highlighted marker is the inspected design. Reality Rings show its generation stage; Population Radar compares measured visual features with other candidates. Neither plot is a fitness score.";
+      body.append(media,detail,populationHeading,populationNote,population);
       modal.appendChild(body);
       back.appendChild(modal);
-      el.appendChild(back);body.scrollTop=priorScroll;
+      el.appendChild(back);
+      for(const p of back.querySelectorAll<HTMLElement>(".lens-pane"))p.scrollTop=lensScroll.get(p.id)??0;
+      if(lensFocus){const replacement=[...back.querySelectorAll<HTMLElement>("[data-lens-focus]")].find(e=>e.getAttribute("data-lens-focus")===lensFocus);replacement?.focus({preventScroll:true});}
+      body.scrollTop=priorScroll;
     }
 
     if (libraryOpen) {
