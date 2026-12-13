@@ -1,7 +1,8 @@
 import type { Candidate } from "../core/types";
 import type { PresentationStage } from "./lens-presentation";
 import {radarClusters,type RadarPoint} from "./radar-clusters";
-import {scoreFitness,type FitnessObjective} from "../core/fitness-objectives";
+import {evaluateFitnessRings,summarizeFitnessFilters,type FitnessObjective} from "../core/fitness-objectives";
+import {summarizePopulationMeasurements,comparePopulationMeasurements,type PopulationMeasurement} from "../core/population-measurements";
 import {renderFitnessRingEditor} from "./fitness-ring-editor";
 type Preview = { w:number; h:number; rgba:Uint8ClampedArray; status:"gen"|"ready"|"err" };
 type Metric = "brightness"|"contrast"|"saturation"|"edge";
@@ -59,26 +60,27 @@ export function readLensLayout():Partial<LensState>{
 }
 export function saveLensLayout(s:LensState){try{localStorage.setItem(panelKey,JSON.stringify({leftWidth:s.leftWidth,rightWidth:s.rightWidth,ringsOpen:s.ringsOpen,radarOpen:s.radarOpen,combined:s.combined,pipelineMode:s.pipelineMode,stageMs:s.stageMs}));}catch{/* storage is optional */}}
 export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string,Preview>,state:LensState,onChange:()=>void,onInspect:(id:string)=>void,viewer?:HTMLElement,presentation?:ReadonlyMap<string,PresentationStage>,history?:{filters:LensState["filters"]},focusedCandidateId?:string,
- fitnessControl?:{objectives:FitnessObjective[];onChange:(next:FitnessObjective[])=>void}){
+ fitnessControl?:{objectives:FitnessObjective[];onChange:(next:FitnessObjective[])=>void},
+ populationHistory?:{baseline:PopulationMeasurement|null;comparable:boolean;policy:string;currentGeneration:number}){
  const host=document.createElement("section");host.className="evolution-lenses mosaic-workspace";
  const detailMode=focusedCandidateId!==undefined;
  if(detailMode){host.classList.add("focus-context-lenses");host.dataset.focusedCandidate=focusedCandidateId;}
- host.setAttribute("aria-label",detailMode?"Current generation context: Reality Rings and Population radar":"Evolution lenses");
+ host.setAttribute("aria-label",detailMode?"Fitness selection rules and measured population outcomes":"Evolution lenses");
  const make=(tag:string,text:string)=>{const n=document.createElement(tag);n.textContent=text;return n;};
  const button=(label:string,fn:()=>void)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=fn;return b;};
  const compact=()=>!detailMode&&window.matchMedia("(max-width: 999px)").matches;
  const setOpen=(side:"left"|"right",v:boolean)=>{if(side==="left"){state.ringsOpen=v;if(v&&compact())state.radarOpen=false;}else{state.radarOpen=v;if(v){state.combined=false;if(compact())state.ringsOpen=false;}}saveLensLayout(state);onChange();};
  if(compact()&&state.ringsOpen&&state.radarOpen)state.radarOpen=false;
  const details=(label:string,side:"left"|"right",open:boolean)=>{const d=document.createElement("details");d.open=open;d.className="lens-pane lens-pane-"+side;d.id="mosaic-lens-"+side;d.setAttribute("aria-label",label);const summary=make("summary",label);summary.dataset.lensFocus=side+"-summary";d.append(summary);summary.addEventListener("click",event=>{event.preventDefault();setOpen(side,!d.open);});return d;};
- const rings=details(fitnessControl?"Fitness rings":"Reality Rings","left",state.ringsOpen);
- rings.append(make("p","These panels use real raster measurements. Objective rings, when active, change the next generation's parent ranking. The older pipeline-stage rings remain separate view-only diagnostics."));
+ const rings=details(fitnessControl?"Fitness rings · breeding rules":"Reality Rings","left",state.ringsOpen);
+ rings.append(make("p","Fitness rings decide which candidates can breed. Each active ring is a real pass/fail criterion. Population Radar separately measures what happened."));
  const presentationControl=document.createElement("select");presentationControl.setAttribute("aria-label","Pipeline presentation");presentationControl.dataset.lensFocus="pipeline-mode";
  for(const [value,label] of [["walkthrough","Watch stages"],["live","Live / instant"]]){const o=document.createElement("option");o.value=value;o.textContent=label;presentationControl.append(o);}
  presentationControl.value=state.pipelineMode??"walkthrough";presentationControl.onchange=()=>{state.pipelineMode=presentationControl.value==="live"?"live":"walkthrough";saveLensLayout(state);onChange();};
  const combined=button(state.combined?"Separate rings and radar":"Combined rings + radar",()=>{state.combined=!state.combined;if(state.combined)state.radarOpen=false;else if(!compact())state.radarOpen=true;saveLensLayout(state);onChange();});combined.dataset.lensFocus="combined";combined.setAttribute("aria-pressed",String(!!state.combined));
  const modeRow=document.createElement("div");modeRow.className="lens-mode-row";
- if(!detailMode)modeRow.append(presentationControl);
- modeRow.append(combined);rings.append(modeRow);
+ if(!detailMode)modeRow.append(presentationControl,combined);
+ if(modeRow.childElementCount)rings.append(modeRow);
  const filters=history?.filters??state.filters;
  const stages=lensStages(candidates,previews,filters,presentation);state.stage=Math.max(0,Math.min(state.stage,stages.length-1));
  rings.dataset.layout=state.combined?"rings":state.layout??"auto";rings.dataset.combined=String(!!state.combined);
@@ -135,15 +137,16 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
  if(history){const b=filterRow.querySelectorAll("button")[0];if(b)b.disabled=true;rings.append(make("p","Recorded filter and selection state · read-only history."));}
  rings.append(filterRow);
  const stage=stages[state.stage];const resident=document.createElement("div");resident.className="lens-stage-list ring-stage-legend";for(const m of memberships.filter(m=>m.ring===state.stage))resident.append(button(String(candidates.findIndex(c=>c.id===m.id)+1)+" · "+m.id,()=>onInspect(m.id)));rings.append(make("p","Residents at this ring: "+memberships.filter(m=>m.ring===state.stage).length),resident,make("p","Passed this stage: "+stage.ids.length));
- const radar=details("Population radar","right",state.radarOpen);
- const membership=new Map(memberships.map(m=>[m.id,m.ring]));
- const ready=candidates.filter(c=>(membership.get(c.id)??0)>0&&previews.get(c.id)?.status==="ready");
- const pending=candidates.filter(c=>(membership.get(c.id)??0)===0);
+ const radar=details("Population Radar · measured results","right",state.radarOpen);
+ // Radar plots ALL completed raster measurements, independently of any fitness gates.
+ const membership=new Map<string,number>(candidates.map(c=>[c.id,1] as const));
+ const ready=candidates.filter(c=>previews.get(c.id)?.status==="ready");
+ const pending=candidates.filter(c=>previews.get(c.id)?.status!=="ready");
  const selectors=document.createElement("div");selectors.className="lens-stage-list";
  const axis=(label:string,value:Metric,change:(k:Metric)=>void)=>{const s=document.createElement("select");s.setAttribute("aria-label",label);s.dataset.lensFocus="metric-"+label;for(const k of keys){const o=document.createElement("option");o.value=k;o.textContent=label+": "+names[k];s.append(o);}s.value=value;s.onchange=()=>{change(s.value as Metric);onChange();};return s;};
  const angle=state.angleMetric??"brightness",radius=state.radiusMetric??"contrast";
  selectors.append(axis("Angle",angle,k=>state.angleMetric=k),axis(state.combined?"Marker size":"Radius",radius,k=>state.radiusMetric=k));(state.combined?rings:radar).append(selectors);
- radar.append(make("p","Measured coordinates and stage colors are preserved. Nearby points are grouped; select a group to inspect its members."));
+ radar.append(make("p","Radar measures actual image outcomes across the full population. All completed candidates appear, including those rejected by fitness rings. Change the measured axes to inspect consequences."));
  const radarMode=document.createElement("select");radarMode.setAttribute("aria-label","Radar display");radarMode.dataset.lensFocus="radar-display";for(const [v,label] of [["clusters","Group nearby points"],["individual","Individual thumbnails"]]){const o=document.createElement("option");o.value=v;o.textContent=label;radarMode.append(o);}radarMode.value=state.radarDisplay??"clusters";radarMode.onchange=()=>{state.radarDisplay=radarMode.value==="individual"?"individual":"clusters";state.radarCluster=undefined;onChange();};radar.append(radarMode);
  const chart=svg("svg",{viewBox:"0 0 320 320",role:"group","aria-label":"Population radar candidate positions"});
  for(const f of [.25,.5,.75,1])chart.append(svg("circle",{cx:160,cy:160,r:130*f,fill:"none",stroke:"currentColor","stroke-opacity":.25}));
@@ -151,9 +154,9 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
  const roster=document.createElement("div");roster.className="lens-stage-list";
  const measured:RadarPoint[]=[],descriptions=new Map<string,string>();
  for(const c of ready){const p=previews.get(c.id)!,m=previewMetrics(p);if(!m)continue;const q=populationProjection(m,angle,radius),i=membership.get(c.id)!;
-  const desc=c.id+" · "+stages[i].label+" · "+names[angle]+" "+Math.round(m[angle]*100)+"% · "+names[radius]+" "+Math.round(m[radius]*100)+"%";
+  const desc=c.id+" · measured "+names[angle]+" "+Math.round(m[angle]*100)+"% · "+names[radius]+" "+Math.round(m[radius]*100)+"%";
   const point={id:c.id,x:160+130*q.x,y:160+130*q.y,ring:i};measured.push(point);descriptions.set(c.id,desc);
-  const b=button(String(candidates.findIndex(v=>v.id===c.id)+1)+" · "+stages[i].label,()=>onInspect(c.id));b.title=desc;b.setAttribute("aria-label",c.id===focusedCandidateId?"Currently inspected: "+desc:desc);b.dataset.radarCandidate=c.id;b.dataset.ring=String(i);b.dataset.focused=String(c.id===focusedCandidateId);roster.append(b);
+  const b=button(String(candidates.findIndex(v=>v.id===c.id)+1)+" · measured",()=>onInspect(c.id));b.title=desc;b.setAttribute("aria-label",c.id===focusedCandidateId?"Currently inspected: "+desc:desc);b.dataset.radarCandidate=c.id;b.dataset.ring=String(i);b.dataset.focused=String(c.id===focusedCandidateId);roster.append(b);
  }
  const clusters=radarClusters(measured),individual=state.radarDisplay==="individual";
  chart.dataset.clusterCount=String(clusters.length);chart.dataset.measuredCount=String(measured.length);chart.dataset.display=individual?"individual":"clusters";
@@ -189,18 +192,53 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
  const rosterDetails=document.createElement("details");rosterDetails.className="radar-all-candidates";rosterDetails.append(make("summary","All "+measured.length+" measured candidates"),roster);
  const plotSwitch=button(state.radarPlot?"Hide plot":"Show plot",()=>{state.radarPlot=!state.radarPlot;onChange();});plotSwitch.className="radar-plot-toggle";plotSwitch.setAttribute("aria-expanded",String(!!state.radarPlot));
  chart.classList.add("population-plot");radar.dataset.showPlot=String(!!state.radarPlot);roster.classList.add("radar-roster");
- const mobileRoster=document.createElement("div");mobileRoster.className="radar-cards";for(const c of ready){const m=previewMetrics(previews.get(c.id)!);if(m)mobileRoster.append(cardFor(c.id,stages[membership.get(c.id)!].label+" · "+names[angle]+" "+Math.round(m[angle]*100)+"% · "+names[radius]+" "+Math.round(m[radius]*100)+"%"));}
+ const mobileRoster=document.createElement("div");mobileRoster.className="radar-cards";for(const c of ready){const m=previewMetrics(previews.get(c.id)!);if(m)mobileRoster.append(cardFor(c.id,names[angle]+" "+Math.round(m[angle]*100)+"% · "+names[radius]+" "+Math.round(m[radius]*100)+"%"));}
  const pendingStrip=document.createElement("div");pendingStrip.className="radar-pending";pendingStrip.setAttribute("aria-label","Candidates awaiting radar measurements");
  pendingStrip.append(make("span","Exploration · "+pending.length));
  const pendingItems=document.createElement("div");pendingItems.className="radar-pending-items";
  for(const c of pending){const b=button(String(candidates.findIndex(v=>v.id===c.id)+1),()=>onInspect(c.id));b.setAttribute("aria-label",c.id+" · "+(previews.get(c.id)?.status==="err"?"Render failed":"Exploration · no displayed raster metrics"));b.dataset.candidateId=c.id;b.dataset.ring="0";b.dataset.lensFocus="radar-"+c.id;pendingItems.append(b);}
  pendingStrip.append(pendingItems);
- const legend=document.createElement("div");legend.className="radar-stage-key";legend.setAttribute("aria-label","Current stage residents");
- stages.forEach((s,i)=>{const t=make("span",s.label+" "+memberships.filter(m=>m.ring===i).length);t.style.setProperty("--stage-color",colors[i%colors.length]);t.dataset.stageCount=String(memberships.filter(m=>m.ring===i).length);t.dataset.ring=String(i);legend.append(t);});
+ const legend=document.createElement("div");legend.className="radar-stage-key";legend.setAttribute("aria-label","Measurement coverage, not fitness eligibility");
+ legend.append(make("span",ready.length+" raster results measured"),make("span",pending.length+" awaiting results"));
  radar.append(plotSwitch,chart,groups,pendingStrip,legend,make("p",ready.length+" of "+candidates.length+" shown with measured raster metrics"),rosterDetails,mobileRoster);
+ // This read-only result table is independent of the fitness engine. It shows
+ // measured generational change, not a causal explanation.
+ const currentMeasurements=summarizePopulationMeasurements(
+   populationHistory?.currentGeneration??0,
+   candidates.map(c=>{const p=previews.get(c.id);return p?previewMetrics(p):null;})
+ );
+ const before=populationHistory?.baseline??null;
+ const comparison=populationHistory?.comparable&&before&&currentMeasurements&&
+   before.measured===before.total&&currentMeasurements.measured===currentMeasurements.total?
+   comparePopulationMeasurements(before,currentMeasurements):null;
+ const panel=document.createElement("section");panel.className="radar-measured-outcomes";
+ panel.setAttribute("aria-label","Observed population results and generation comparison");
+ panel.append(make("h3","Observed population measurements"));
+ if(currentMeasurements){
+   panel.append(make("p",currentMeasurements.measured+" of "+currentMeasurements.total+" current images measured"+
+     (currentMeasurements.measured<currentMeasurements.total?" · partial, not a completed comparison":".")));
+   const table=document.createElement("table");table.className="radar-outcome-table";
+   const header=document.createElement("tr");for(const label of ["Metric","Current mean","Spread","Change vs prior"])header.append(make("th",label));
+   const thead=document.createElement("thead");thead.append(header);table.append(thead);
+   const tbody=document.createElement("tbody");
+   for(const name of keys){
+     const x=currentMeasurements.metrics[name],row=document.createElement("tr");
+     const delta=comparison?.changes[name];
+     for(const value of [names[name],(x.mean*100).toFixed(1)+"%",(x.spread*100).toFixed(1)+" pp",
+       delta?(delta.delta>=0?"+":"")+(delta.delta*100).toFixed(1)+" pp":"—"])row.append(make("td",value));
+     row.dataset.metric=name;tbody.append(row);
+   }
+   table.append(tbody);panel.append(table);
+   panel.append(make("p",comparison?
+     "Compared with measured Generation "+comparison.fromGeneration+
+       " after the previous breeding event ("+(populationHistory?.policy??"policy unrecorded")+"). Observed association only; this does not prove which rule caused a change.":
+     populationHistory?.comparable===false?"The design parameters changed; no comparable before/after result is claimed.":
+       "A before/after delta appears only when both generations have completed measurable images."));
+ }else panel.append(make("p","Awaiting actual raster results; no population measurement is available."));
+ radar.append(panel);
  const dock=document.createElement("div");dock.className="lens-dock";
  const dockButton=(side:"left"|"right",label:string,open:boolean)=>{const b=button(label,()=>setOpen(side,!open));b.dataset.lensFocus=side+"-dock";b.setAttribute("aria-expanded",String(open));b.setAttribute("aria-controls","mosaic-lens-"+side);return b;};
- dock.append(dockButton("left","Reality Rings",state.ringsOpen),dockButton("right","Population radar",state.radarOpen));
+ dock.append(dockButton("left","Fitness rings",state.ringsOpen),dockButton("right","Population Radar",state.radarOpen));
  const layoutWidths=()=>{const w=Math.max(0,host.clientWidth||window.innerWidth);const count=Number(state.ringsOpen)+Number(state.radarOpen);const cap=Math.min(640,Math.max(220,(w-340-(2-count)*44-48)/Math.max(1,count)));return [Math.min(state.leftWidth??320,cap),Math.min(state.rightWidth??320,cap)];};
  const applyWidths=()=>{const [l,r]=layoutWidths();host.style.setProperty("--lens-left",(state.ringsOpen?l:44)+"px");host.style.setProperty("--lens-right",(state.radarOpen?r:44)+"px");return [l,r];};
  const separator=(side:"left"|"right",open:boolean)=>{const sep=document.createElement("div");sep.className="lens-divider lens-divider-"+side;sep.tabIndex=open?0:-1;sep.hidden=!open;sep.setAttribute("role","separator");sep.setAttribute("aria-orientation","vertical");sep.setAttribute("aria-label","Resize "+(side==="left"?"Reality Rings":"population radar"));sep.setAttribute("aria-controls","mosaic-lens-"+side);sep.dataset.lensFocus=side+"-divider";
@@ -216,22 +254,30 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
    const focused=candidates.find(c=>c.id===focusedCandidateId);
    const p=focused?previews.get(focused.id):undefined;
    const measured=p?previewMetrics(p):null;
-   const current=scoreFitness(measured,fitnessControl.objectives);
+   const current=evaluateFitnessRings(measured,fitnessControl.objectives);
+   const measurements=candidates.filter(c=>c.status==="normal"||c.status==="picked")
+     .map(c=>{const image=previews.get(c.id);return {
+       id:c.id,metrics:image?previewMetrics(image):null
+     };});
+   const summary=summarizeFitnessFilters(measurements,fitnessControl.objectives);
    const rows=candidates.map(c=>{
      const image=previews.get(c.id);
-     return {id:c.id,score:scoreFitness(image?previewMetrics(image):null,fitnessControl.objectives)?.total??null,
-       starred:c.status==="picked"};
+     const result=evaluateFitnessRings(image?previewMetrics(image):null,fitnessControl.objectives);
+     const eligible=c.status==="normal"||c.status==="picked";
+     return {id:c.id,score:result?.score??null,
+       passes:result?eligible&&result.passes:null,starred:c.status==="picked"};
    });
    const editor=renderFitnessRingEditor({
-     objectives:fitnessControl.objectives,current,rows,
+     objectives:fitnessControl.objectives,current,summary,rows,
+     currentEligible:focused?.status==="normal"||focused?.status==="picked",
      selectedCandidateId:focusedCandidateId!,onChange:fitnessControl.onChange
    });
-   const oldStages=document.createElement("details");oldStages.className="fitness-legacy-stages";
-   const oldSummary=document.createElement("summary");oldSummary.textContent="Pipeline stages (view-only diagnostics)";
-   oldStages.append(oldSummary);
-   const original=[...rings.children].filter(child=>child.tagName!=="SUMMARY");
-   original.forEach(child=>oldStages.append(child));
-   rings.append(editor,oldStages);
+   // Only the actual fitness-filter editor belongs in Fitness Rings.
+   // Legacy pipeline-stage filtering is a separate diagnostic and must not
+   // appear as a second set of deceptively actionable breeding controls.
+   const heading=rings.querySelector(":scope > summary");
+   if(heading)rings.replaceChildren(heading,editor);
+   else rings.replaceChildren(editor);
  }
  host.dataset.leftOpen=String(state.ringsOpen);host.dataset.rightOpen=String(state.radarOpen);applyWidths();
  if(viewer){viewer.classList.add("mosaic-viewer");host.append(dock,rings,separator("left",state.ringsOpen),viewer,separator("right",state.radarOpen),radar);}
