@@ -472,3 +472,43 @@ button, select { font: inherit; }
 .radar-outcome-table th{font-weight:700}
 .radar-outcome-table td:not(:first-child){text-align:right}
 @media(max-width:640px){.radar-outcome-table{font-size:11px}.radar-outcome-table th,.radar-outcome-table td{padding:7px 3px}}
+
+
+/* R278: keyboard/forced-colors controls distinguish actionable policy from read-only observations. */
+.fitness-ring-editor .fitness-objective :is(select,input,button):focus-visible,
+.fitness-ring-editor :is(.fitness-add,.fitness-ranking summary):focus-visible{
+  outline:3px solid #0e7490;outline-offset:3px;
+}
+.fitness-ring-editor .fitness-objective :is(select,input,button):disabled{opacity:.55;cursor:not-allowed}
+.fitness-ring-editor :is(.fitness-pass-count,.fitness-candidate-decision){font-variant-numeric:tabular-nums}
+.fitness-ring-editor .fitness-objective legend{line-height:1.45;overflow-wrap:anywhere}
+.fitness-ranking li[data-passed=true]::before{content:"Pass · ";font-weight:700}
+.fitness-ranking li[data-passed=false]::before{content:"Excluded · ";font-weight:700}
+.radar-measured-outcomes table{overflow-wrap:anywhere}
+@media (forced-colors: active){
+  .fitness-ring-editor fieldset{border:2px solid CanvasText}
+  .fitness-ring-editor :is(button,input,select):focus-visible{outline:3px solid Highlight;outline-offset:3px}
+  .fitness-ring-editor svg circle[data-fitness-ring]{stroke:Highlight!important;stroke-opacity:1!important}
+  .fitness-ring-editor .fitness-candidate-decision{border-left:3px solid CanvasText}
+  .radar-measured-outcomes th,.radar-measured-outcomes td{border-bottom:1px solid CanvasText}
+}
+
+
+/* R278 visual critique: never let the expanded artwork cover breeding policy / Radar
+   as the internal detail scroller moves. A sticky image invaded the next grid row. */
+.focus-modal .focus-media{
+  position:static!important;
+  top:auto!important;
+  align-self:start;
+}
+.focus-modal .focus-context-lenses{
+  position:relative;
+  isolation:isolate;
+}
+.focus-context-lenses .fitness-rings-chart{
+  background:var(--ef-surface, Canvas);
+  border:1px solid #8885;
+  border-radius:8px;
+  padding:6px;
+  box-sizing:border-box;
+}
