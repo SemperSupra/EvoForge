@@ -5,7 +5,8 @@ import {createHash} from "node:crypto";
 const root=process.argv[2]||"r279-browser-input";
 const source=process.env.GITHUB_SHA;
 const read=async(folder,browser)=>{
-  const raw=await readFile(`${root}/r279-${folder}-${browser}/results-${browser}.json`,"utf8");
+  const suiteFolder=folder==="oracle"?"r276-oracle-browser-evidence":"r278-fitness-accessibility-evidence";
+  const raw=await readFile(`${root}/r279-${folder}-${browser}/${suiteFolder}/results-${browser}.json`,"utf8");
   const parsed=JSON.parse(raw);
   assert.equal(parsed.source,source,"Artifacts must refer to the exact same public GHA head");
   assert.deepEqual(parsed.failures??parsed.errors??[],[]);
