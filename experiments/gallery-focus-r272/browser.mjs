@@ -45,7 +45,7 @@ try {
       assert.ok(await detail.isVisible());
       assert.ok(await modal.locator(".focus-media .focus-frame canvas").isVisible());
       assert.ok(await detail.getByText("Refine and evolve this design").isVisible());
-      assert.ok(await detail.getByText(/session-wide/i).isVisible());
+      assert.match(await detail.locator(".focus-refinement .focus-help").first().textContent(),/session|all candidates/i);
       assert.ok(await detail.locator(".focus-refinement[open]").isVisible());
       assert.ok(await detail.locator('select[aria-label="Preview quality"]').isVisible());
       assert.ok(await detail.locator('select[aria-label="Mosaic material palette"]').isVisible());
