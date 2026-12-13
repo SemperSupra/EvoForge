@@ -71,6 +71,52 @@ export function scoreFitness(metrics:RasterMetrics|null,objectives:readonly Fitn
   return {total:weighted/totalWeight,contributions};
 }
 
+/** Fitness rings are actual sequential eligibility filters; score is a separate ranking
+ * value used ONLY among passing genomes. All rings must pass (AND semantics). */
+export type FitnessGate = {
+  id:string;metric:FitnessMetric;actual:number;goal:FitnessGoal;target:number;passes:boolean;
+};
+export type FitnessEvaluation = {passes:boolean;score:number;gates:FitnessGate[]};
+export function evaluateFitnessRings(
+  metrics:RasterMetrics|null,objectives:readonly FitnessObjective[]
+):FitnessEvaluation|null{
+  if(!metrics||!objectives.length)return null;
+  const score=scoreFitness(metrics,objectives);
+  if(!score)return null;
+  const gates:FitnessGate[]=[];
+  for(const o of objectives){
+    const value=metrics[o.metric];
+    if(!Number.isFinite(value))return null;
+    const actual=bounded(value,0,1);
+    const passes=o.goal==="higher"?actual>=o.target:actual<=o.target;
+    gates.push({id:o.id,metric:o.metric,actual,goal:o.goal,target:o.target,passes});
+  }
+  return {passes:gates.every(g=>g.passes),score:score.total,gates};
+}
+
+export type FitnessPopulationEntry = {id:string;metrics:RasterMetrics|null};
+export type FitnessFilterSummary = {
+  measured:number;
+  passingIds:string[];
+  excludedIds:string[];
+  perRing:{id:string;before:number;passed:number;removed:number}[];
+};
+export function summarizeFitnessFilters(
+  entries:readonly FitnessPopulationEntry[],objectives:readonly FitnessObjective[]
+):FitnessFilterSummary{
+  const measured=entries.filter(e=>e.metrics!==null);
+  const perRing:FitnessFilterSummary["perRing"]=[];
+  let admitted=measured.slice();
+  for(const objective of objectives){
+    const next=admitted.filter(c=>evaluateFitnessRings(c.metrics,[objective])?.passes===true);
+    perRing.push({id:objective.id,before:admitted.length,passed:next.length,removed:admitted.length-next.length});
+    admitted=next;
+  }
+  const pass=new Set(admitted.map(e=>e.id));
+  return {measured:measured.length,passingIds:admitted.map(e=>e.id),
+    excludedIds:measured.filter(e=>!pass.has(e.id)).map(e=>e.id),perRing};
+}
+
 export function rankedFitnessPool<T extends {id:string}>(
   candidates:readonly T[],scores:Readonly<Record<string,number>>,
   maxParents:number
