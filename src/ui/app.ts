@@ -1,17 +1,21 @@
 import { decorateMosaicChrome } from "./chrome.mjs";
 import type { Candidate, CandidateStatus, GenerationState, Pace, Playback, GASettingsSnapshot } from "../core/types";
 import { paceProfile } from "../core/pace";
-import { renderEvolutionLenses, renderCandidateRadar, readLensLayout, saveLensLayout, type LensState } from "./evolution-lenses";
+import { renderEvolutionLenses, renderCandidateRadar, readLensLayout, saveLensLayout, previewMetrics, type LensState } from "./evolution-lenses";
 import { advanceDisplayedStage, nextStageTime, StageJournal, clampDwell, presentationComplete, type PresentationStage, type PresentationRecord } from "./lens-presentation";
 import { WorkerPool } from "../workers/pool";
 import type { RenderJob, MainMessage } from "../workers/protocol";
 import { XorShift32, mixU32 } from "../core/prng";
-import { randomGenome, advanceGeneration } from "../core/ga";
+import { randomGenome, advanceGeneration, type GeneticTrace, type FitnessSelection } from "../core/ga";
+import {scoreFitness,normalizeFitnessObjectives,type FitnessObjective} from "../core/fitness-objectives";
+import {editQ16Genome,geneName,geneLockReason,decodedDeltas} from "../core/genome-editor";
+import {renderGeneticReplay,type GeneticReplayWidget} from "./genetic-replay";
 import { makeRecipe } from "../core/recipe";
 import { putFavorite, listFavorites, deleteFavorite, getSetting, putSetting, importFavoritesBatch, type FavoriteRecord } from "../storage/db";
 import { deriveSessionSeedFromFavorites } from "../core/session-seed";
 import { canAutoAdvance, canManualNext, type AdvanceGate } from "../core/ux-gating";
 import { suspendEvolutionForDetail, restoreEvolutionAfterDetail, type DetailResume } from "../core/detail-focus";
+import { describeEvolutionCycle, type EvolutionCycleView } from "../core/evolution-cycle-view";
 import { parseRecipe, recipeGenomeU16 } from "../core/recipe";
 import { getEngine } from "../engines/registry";
 import {assertRenderRequest} from "../core/render-contract.mjs";
@@ -42,6 +46,21 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   }catch{return false;}};
   const novelty=motif?((g:Uint16Array)=>motifNoveltyKey(g,engineConfig)):craft?((g:Uint16Array)=>mosaicNoveltyKey(g,engineConfig)):undefined;
   let engineConfig=engine.defaultConfig();
+  const fitnessStorageKey=`evoforge:fitness-rings-v1:${engineRef.engineId}@${engineRef.engineVersion}`;
+  function readFitness():FitnessObjective[]{
+    try{return normalizeFitnessObjectives(JSON.parse(localStorage.getItem(fitnessStorageKey)||"[]"));}
+    catch{return [];}
+  }
+  let fitnessObjectives=readFitness();
+  function setFitness(next:FitnessObjective[]){
+    fitnessObjectives=normalizeFitnessObjectives(next);
+    try{localStorage.setItem(fitnessStorageKey,JSON.stringify(fitnessObjectives));}
+    catch{/* local persistence is optional; current session is still effective */}
+    setLastAction(fitnessObjectives.length?
+      `${fitnessObjectives.length} fitness ring(s) active for next breeding`:
+      "Fitness rings cleared · manual favorites only");
+    render();
+  }
   const el = document.createElement("div");
   if(atelier)el.classList.add("atelier");
 
@@ -73,6 +92,13 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   let readyDeadline: number | null = null;
   let generationImpact = "Star favorites to guide breeding. Open stars are not selected.";
   const candidateFavoriteIds=new Map<string,string>();
+  const candidateGeneUndo=new Map<string,Uint16Array>();
+  const geneEditsInFlight=new Set<string>();
+  const lastGeneticTraces=new Map<string,GeneticTrace>();
+  let lastFitnessSelection:FitnessSelection|null=null;
+  let activeReplay:GeneticReplayWidget|null=null;
+  let genomeEditorOpen=false,mathReplayOpen=false;
+  let lastGeneEditMessage:string|null=null;
   const favoriteInFlight=new Set<string>();
 
   let gen: GenerationState = { generationId, renderIntentId, candidates: [] };
@@ -80,6 +106,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   let focusCandidateId: string | null = null;
   let focusResume: DetailResume | null = null;
   let resumedReviewDelayMs: number | null = null;
+  let pausedReviewRemainingMs: number | null = null;
   let radarCandidateId: string | null = null;
   let focusRender: { candidateId: string; w:number; h:number; rgba: Uint8ClampedArray; status: "gen"|"ready"|"err" } | null = null;
 
@@ -143,9 +170,13 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     // Fixed subject/seed edits close detail and recover its previous evolution mode.
     if(focusResume){playback=focusResume.playback;focusResume=null;}
     resumedReviewDelayMs=null;
+    pausedReviewRemainingMs=null;
     focusCandidateId = null;
     focusRender = null;
     candidateFavoriteIds.clear();
+    candidateGeneUndo.clear();geneEditsInFlight.clear();
+    lastGeneticTraces.clear();lastFitnessSelection=null;lastGeneEditMessage=null;
+    genomeEditorOpen=false;mathReplayOpen=false;
     generationImpact="Star favorites to guide breeding. Open stars are not selected.";
 
     const request=++sessionRequest;
@@ -210,9 +241,11 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     const intent = { kind: "thumb" as const, width: prof.thumb.w, height: prof.thumb.h, lod: prof.lod };
     for (const c of gen.candidates) {
       const jobId = `${gen.generationId}:${gen.renderIntentId}:${c.id}`;
-      if (!thumbMap.has(c.id)) {
-        thumbMap.set(c.id, { w: intent.width, h: intent.height, rgba: new Uint8ClampedArray(intent.width*intent.height*4), status: "gen" });
-      }
+      // Already completed receipts for unchanged candidates remain valid when
+      // editing one genome; only invalidated and pending jobs are resubmitted.
+      if(thumbMap.has(c.id))continue;
+      thumbMap.set(c.id,{w:intent.width,h:intent.height,
+        rgba:new Uint8ClampedArray(intent.width*intent.height*4),status:"gen"});
       const job: RenderJob = {
         type: "render",
         jobId,
@@ -404,20 +437,32 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     if (readyTicker !== null) { clearInterval(readyTicker); readyTicker=null; }
     readyDeadline=null;
   }
-  function advanceStatusText() {
-    if(journal.reviewing)return "Reviewing recorded stages · generation paused";
-    if(playback==="paused")return "Paused · automatic evolution stopped";
-    if(favoriteInFlight.size)return "Saving favorite selection · evolution held";
-    if(currentGate()==="focus_open")return "Playing · paused for inspection or controls";
-    if(refineHold)return "Playing · refining previews";
-    if(!actualReady())return "Playing · rendering candidates";
-    if(activePresentation()&&!readyToAdvance())return "Playing · revealing candidates";
-    if(readyDeadline!==null)return "Playing · next generation in "+Math.max(0,Math.ceil((readyDeadline-performance.now())/1000))+"s";
-    return "Playing · preparing the next generation";
+  function cycleView():EvolutionCycleView {
+    const total=gen.candidates.length;
+    const ready=gen.candidates.filter(c=>thumbMap.get(c.id)?.status==="ready").length;
+    const failed=gen.candidates.filter(c=>thumbMap.get(c.id)?.status==="err").length;
+    const remaining=readyDeadline!==null?Math.max(0,readyDeadline-performance.now())
+      :focusResume?.remainingReviewMs??pausedReviewRemainingMs??resumedReviewDelayMs;
+    return describeEvolutionCycle({
+      generation:generationIndex,total,ready,failed,selectedParents:pickedCount(),
+      playback,inspecting:focusCandidateId!==null,reviewingHistory:journal.reviewing,
+      renderingHeld:refineHold,reviewDurationMs:reviewSeconds*1000,
+      remainingReviewMs:remaining
+    });
   }
   function refreshAdvanceStatus() {
+    const view=cycleView();
     const status=el.querySelector<HTMLElement>(".advance-status");
-    if(status)status.textContent=advanceStatusText();
+    if(status)status.textContent=view.heading;
+    const note=el.querySelector<HTMLElement>(".cycle-phase-detail");
+    if(note)note.textContent=view.detail;
+    const progress=el.querySelector<HTMLProgressElement>(".cycle-progress");
+    if(progress){
+      progress.max=view.progressMax;
+      if(view.progressValue===null)progress.removeAttribute("value");
+      else progress.value=view.progressValue;
+      progress.setAttribute("aria-label",view.progressLabel);
+    }
   }
 
   function setLastAction(msg: string) {
@@ -498,7 +543,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   function currentGate(): AdvanceGate {
     if (journal.reviewing || focusCandidateId !== null || libraryOpen || interactionHeld || document.hidden) return "focus_open";
     if (playback === "paused") return "paused";
-    if (refineHold || favoriteInFlight.size>0) return "hold_refine";
+    if (refineHold || favoriteInFlight.size>0 || geneEditsInFlight.size>0) return "hold_refine";
     return "open";
   }
 
@@ -527,17 +572,44 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     focusCandidateId = null;
     focusResume = null;
     resumedReviewDelayMs = null;
+    pausedReviewRemainingMs = null;
     focusRender = null;
 
     generationIndex++;
     generationId++;
     renderIntentId = 0;
 
-    const out = advanceGeneration({ sessionSeed:atelier?effectiveSessionSeed:sessionSeed, generationIndex: generationIndex-1, candidates: gen.candidates, settings, ...(atelier?{engine}:{}), ...(novelty?{noveltyKey:novelty}:{}) });
+    // Fitness is measured from the CURRENT completed raster receipts, not from
+    // raw Q16 genes. Without active rings the historical GA path is unchanged.
+    const scores:Record<string,number>={};
+    if(fitnessObjectives.length){
+      for(const candidate of gen.candidates){
+        const preview=thumbMap.get(candidate.id);
+        const metrics=preview?previewMetrics(preview):null;
+        const total=scoreFitness(metrics,fitnessObjectives)?.total;
+        if(total!==undefined&&total!==null)scores[candidate.id]=total;
+      }
+    }
+    const fitnessReady=fitnessObjectives.length>0&&Object.keys(scores).length===gen.candidates.length;
+    const out=advanceGeneration({
+      sessionSeed:atelier?effectiveSessionSeed:sessionSeed,generationIndex:generationIndex-1,
+      candidates:gen.candidates,settings,...(atelier?{engine}:{}),
+      ...(novelty?{noveltyKey:novelty}:{}),
+      ...(fitnessReady?{fitnessScores:scores}:{}),
+      traceLimit:gen.candidates.length
+    });
+    lastGeneticTraces.clear();
+    for(const trace of out.traces??[])lastGeneticTraces.set(trace.childId,trace);
+    lastFitnessSelection=out.fitnessSelection??null;
+    candidateGeneUndo.clear();
+    genomeEditorOpen=false;mathReplayOpen=false;
     const impact=out.selectionImpact;
     generationImpact=impact.starredParents
       ? `Gen ${generationIndex}: ${impact.starredParents} favorite parent(s) → ${impact.retainedFavorites} retained, ${impact.descendantsFromFavorites} offspring, ${impact.newBlood} new blood${impact.retiredFavorites?`, ${impact.retiredFavorites} retired`:""}.`
       : `Gen ${generationIndex}: no favorites chosen; the available population bred normally (${impact.newBlood} new blood).`;
+    if(out.fitnessSelection)
+      generationImpact+=` Fitness rings admitted: ${out.fitnessSelection.selectedParentIds.join(", ")}.`;
+    else if(fitnessObjectives.length)generationImpact+=" Fitness unavailable: previews missing, no scored selection.";
     gen = { generationId, renderIntentId, candidates: out.nextCandidates };
     for(const id of candidateFavoriteIds.keys())if(!gen.candidates.some(c=>c.id===id&&c.status==="picked"))candidateFavoriteIds.delete(id);
     activeFocusJob=null;
@@ -550,7 +622,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
   function refreshDesign() {
     // A refinement edit made in expanded focus must not unexpectedly close the view.
-    cancelReadyTimer();refineHold=false;focusRender=null;
+    cancelReadyTimer();resumedReviewDelayMs=null;pausedReviewRemainingMs=null;refineHold=false;focusRender=null;
     activeFocusJob=null;
     replaceGalleryPool();
     renderIntentId++;gen={...gen,renderIntentId};
@@ -561,13 +633,23 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
   function setPlayback(p: Playback) {
     if(p==="playing"){journal.live();historyDirection=0;stopHistoryTimer();presentationLast=null;}
-    playback = p;
+    const remaining=readyDeadline!==null?Math.max(0,readyDeadline-performance.now()):resumedReviewDelayMs;
+    if(p==="paused"&&playback==="playing"){
+      pausedReviewRemainingMs=remaining;
+      resumedReviewDelayMs=null;
+    }else if(p==="playing"&&playback==="paused"){
+      if(pausedReviewRemainingMs!==null)resumedReviewDelayMs=pausedReviewRemainingMs;
+      pausedReviewRemainingMs=null;
+    }
+    playback=p;
     cancelReadyTimer();
-    if (p === "playing" && pace === "manual") { setPace("medium"); return; }
+    if(p==="playing"&&pace==="manual"){setPace("medium");return;}
     render();
   }
 
   function setPace(newPace: Pace) {
+    pausedReviewRemainingMs=null;
+    resumedReviewDelayMs=null;
     pace = newPace;
     if (newPace === "manual") playback = "paused";
     refineHold = playback === "playing" && gen.candidates.length > 0;
@@ -629,9 +711,69 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     }
   }
 
+  async function applyCandidateGenome(id:string,index:number,value:number,undo=false){
+    const candidate=gen.candidates.find(c=>c.id===id);
+    if(!candidate||candidate.status==="retired"||journal.reviewing||geneEditsInFlight.has(id))return;
+    const origin=gen.generationId,intent=gen.renderIntentId;
+    const before=candidate.genomeQ16;
+    const originalUndo=candidateGeneUndo.get(id);
+    let next:Uint16Array;
+    try{
+      next=undo&&originalUndo?originalUndo.slice():
+        editQ16Genome(before,index,value,engine.repair?.bind(engine));
+      if(next.every((v,i)=>v===before[i])){
+        setLastAction("Gene is unchanged");return;
+      }
+    }catch(error){setLastAction("Gene edit rejected: "+String(error));return;}
+    geneEditsInFlight.add(id);
+    cancelReadyTimer();
+    setLastAction("Applying candidate gene changes…");
+    try{
+      const changed=decodedDeltas(engine.decode(before,engineConfig),engine.decode(next,engineConfig));
+      const savedId=candidateFavoriteIds.get(id);
+      if(savedId){
+        const saved=(await listFavorites()).find(f=>f.id===savedId);
+        if(!saved)throw Error("Selected favorite record missing; cannot alter saved genome");
+        const recipe=makeRecipe({
+          engineId:engineRef.engineId,engineVersion:engineRef.engineVersion,
+          genomeQ16:next,engineConfig:{...engineConfig},
+          renderIntent:saved.recipeJson.renderIntent,
+          provenance:{...saved.recipeJson.provenance,editedCandidate:id,editedGene:index}
+        });
+        if(gen.generationId!==origin||gen.renderIntentId!==intent)throw Error("Generation changed during edit");
+        await putFavorite({...saved,recipeJson:recipe});
+      }
+      if(gen.generationId!==origin||gen.renderIntentId!==intent)throw Error("Generation changed during edit");
+      if(!undo&&!candidateGeneUndo.has(id))candidateGeneUndo.set(id,before.slice());
+      if(undo)candidateGeneUndo.delete(id);
+      renderIntentId++;
+      gen={...gen,renderIntentId,candidates:gen.candidates.map(c=>
+        c.id===id?{...c,genomeQ16:next.slice()}:c)};
+      for(const [cid,receipt] of thumbMap)
+        if(cid===id||receipt.status!=="ready")thumbMap.delete(cid);
+      activeFocusJob=null;focusRender=null;
+      refineHold=false;resumedReviewDelayMs=null;pausedReviewRemainingMs=null;
+      scheduleThumbs();
+      if(focusCandidateId===id)scheduleFocusRender(id);
+      lastGeneEditMessage=changed.length
+        ? `${geneName(engineRef.engineId,engineRef.engineVersion,index)}: ${changed.slice(0,4)
+            .map(d=>d.name+" "+d.before+" → "+d.after).join("; ")}`
+        : "Raw Q16 genome changed. The decoded phenotype did not change under current settings.";
+      setLastAction("Candidate genome updated · "+lastGeneEditMessage);
+    }catch(error){
+      setLastAction("Genome edit not applied: "+String(error));
+    }finally{
+      geneEditsInFlight.delete(id);
+      if(el.isConnected)render();
+    }
+  }
+
   function toggleCandidateStatus(id: string, next: CandidateStatus) {
     if(journal.reviewing)return;
-    gen = { ...gen, candidates: gen.candidates.map(c => c.id === id ? { ...c, status: next } : c) };
+    // Favoriting should not unexpectedly restart the elapsed review window.
+    if(playback==="playing"&&readyDeadline!==null)
+      resumedReviewDelayMs=Math.max(0,readyDeadline-performance.now());
+    gen={...gen,candidates:gen.candidates.map(c=>c.id===id?{...c,status:next}:c)};
     cancelReadyTimer();
     render();
   }
@@ -639,8 +781,9 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   function openFocus(id: string) {
     if(!gen.candidates.some(c=>c.id===id))return;
     if(focusResume===null){
-      const remaining=readyDeadline===null?null:Math.max(0,readyDeadline-performance.now());
+      const remaining=readyDeadline===null?pausedReviewRemainingMs??resumedReviewDelayMs:Math.max(0,readyDeadline-performance.now());
       const snapshot=suspendEvolutionForDetail(playback,gen.generationId,gen.renderIntentId,remaining);
+      pausedReviewRemainingMs=null;
       focusResume=snapshot.resume;
       playback=snapshot.paused;
     }
@@ -662,7 +805,8 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     if(snapshot){
       const resumed=restoreEvolutionAfterDetail(snapshot,gen.generationId,gen.renderIntentId);
       playback=resumed.playback;
-      resumedReviewDelayMs=resumed.remainingReviewMs;
+      if(playback==="paused")pausedReviewRemainingMs=resumed.remainingReviewMs;
+      else resumedReviewDelayMs=resumed.remainingReviewMs;
     }
     // Only automatic generation advancement was suspended; detail inspection and edits stayed available.
     render();
@@ -854,6 +998,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
   function render() {
     if(interactionHeld)return;
+    activeReplay?.dispose();activeReplay=null;
     syncPresentation();
     if(currentGate()!=="open")stopPresentationTimer();
     if(!journal.reviewing||interactionHeld||focusCandidateId!==null||libraryOpen||document.hidden)stopHistoryTimer();
@@ -994,7 +1139,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
     const newBtn = document.createElement("button");
     newBtn.textContent = atelier?"New Seed":"New Session";
-    newBtn.disabled=favoriteInFlight.size>0;
+    newBtn.disabled=favoriteInFlight.size>0||geneEditsInFlight.size>0;
     newBtn.onclick = () => { if(atelier)sessionSeed=(sessionSeed+1)>>>0; void startNewSession(); };
     sessionCluster.appendChild(newBtn);
 
@@ -1002,12 +1147,30 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     el.appendChild(header);
 
     const prof = paceProfile(pace);
-    const latch=document.createElement("div");latch.className="advance-strip";
-    latch.setAttribute("aria-label","Evolution progress and parent impact");
-    const status=document.createElement("span");status.className="advance-status";status.setAttribute("role","status");
-    status.textContent=advanceStatusText();
-    const impact=document.createElement("span");impact.className="generation-impact";impact.textContent=generationImpact;
-    latch.append(status,impact);el.append(latch);
+    const latch=document.createElement("section");latch.className="advance-strip cycle-strip";
+    latch.setAttribute("aria-label","Live evolutionary cycle");
+    const cycle=cycleView();
+    const stages=document.createElement("ol");stages.className="cycle-steps";
+    stages.setAttribute("aria-label","Evolution lifecycle (read-only)");
+    for(const [index,name] of ["Seed / breed","Render","Review & star"].entries()){
+      const step=document.createElement("li");step.className="cycle-step";
+      step.textContent=name;
+      step.dataset.state=index<cycle.step?"complete":index===cycle.step?cycle.phase==="error"?"error":"active":"pending";
+      if(index===cycle.step)step.setAttribute("aria-current","step");
+      stages.append(step);
+    }
+    const status=document.createElement("span");status.className="advance-status";
+    status.setAttribute("aria-live","off");status.textContent=cycle.heading;
+    const progress=document.createElement("progress");progress.className="cycle-progress";
+    progress.max=cycle.progressMax;
+    if(cycle.progressValue!==null)progress.value=cycle.progressValue;
+    progress.setAttribute("aria-label",cycle.progressLabel);
+    const explanation=document.createElement("span");explanation.className="cycle-phase-detail";
+    explanation.textContent=cycle.detail;
+    const impact=document.createElement("span");impact.className="generation-impact";
+    impact.hidden=generationIndex===0;
+    impact.textContent="Previous cycle: "+generationImpact;
+    latch.append(stages,status,progress,explanation,impact);el.append(latch);
     const notification=document.createElement("div");notification.className="gallery-notice";notification.setAttribute("role","status");notification.textContent=lastActionMsg??"";el.append(notification);
     armReadyTimerIfNeeded();
 
@@ -1145,6 +1308,58 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       starAction.title="Favorite star affects breeding and Library";
       action("Next image",()=>openFocus(items[at+1].id),at===items.length-1);
       detail.append(actions);
+      const genomeEditor=document.createElement("details");genomeEditor.className="focus-genome-editor";
+      genomeEditor.open=genomeEditorOpen;
+      genomeEditor.addEventListener("toggle",()=>{genomeEditorOpen=genomeEditor.open;});
+      const genomeTitle=document.createElement("summary");genomeTitle.textContent="Tune this candidate's genome (Q16)";
+      genomeEditor.append(genomeTitle);
+      const genomeExplanation=document.createElement("p");genomeExplanation.className="focus-help";
+      genomeExplanation.textContent="These are this candidate's actual 16-bit inherited genes (0–65535). Editing a gene changes only this candidate and rerenders its artwork; Apply commits one gene. Session-wide design locks may hide a visible effect.";
+      genomeEditor.append(genomeExplanation);
+      if(lastGeneEditMessage){const notice=document.createElement("p");notice.className="genome-edit-feedback";notice.textContent=lastGeneEditMessage;genomeEditor.append(notice);}
+      const undo=document.createElement("button");undo.type="button";undo.className="genome-undo";
+      undo.textContent="Undo candidate genome edits";
+      undo.disabled=!candidateGeneUndo.has(c.id)||geneEditsInFlight.has(c.id);
+      undo.onclick=()=>{void applyCandidateGenome(c.id,0,0,true);};
+      genomeEditor.append(undo);
+      const geneRows=document.createElement("div");geneRows.className="genome-gene-rows";
+      for(let geneIndex=0;geneIndex<c.genomeQ16.length;geneIndex++){
+        const geneLabel=geneName(engineRef.engineId,engineRef.engineVersion,geneIndex);
+        const row=document.createElement("div");row.className="genome-gene-row";
+        const title=document.createElement("label");title.className="genome-gene-title";
+        title.textContent=`${String(geneIndex+1).padStart(2,"0")} · ${geneLabel}`;
+        const key=`gene-${c.id}-${geneIndex}`;title.htmlFor=key;row.append(title);
+        const lock=geneLockReason(engineRef.engineId,engineRef.engineVersion,geneIndex,engineConfig);
+        if(lock){const warning=document.createElement("p");warning.className="genome-gene-lock";warning.textContent=lock;row.append(warning);}
+        const edit=document.createElement("div");edit.className="genome-gene-edit";
+        const range=document.createElement("input");range.type="range";range.id=key;
+        range.min="0";range.max="65535";range.step="1";range.value=String(c.genomeQ16[geneIndex]);
+        range.setAttribute("aria-label",`${geneLabel}: raw 16-bit value`);
+        const numeric=document.createElement("input");numeric.type="number";numeric.min="0";
+        numeric.max="65535";numeric.step="1";numeric.value=range.value;
+        numeric.setAttribute("aria-label",`${geneLabel}: precise raw Q16 value`);
+        const feedback=document.createElement("output");feedback.className="genome-draft-effect";
+        feedback.textContent=`Current raw value: ${range.value} / 65535`;
+        const preview=()=>{
+          const raw=Number(numeric.value);
+          if(!Number.isInteger(raw)||raw<0||raw>65535){feedback.textContent="Enter a valid integer 0–65535";return;}
+          try{
+            const candidateGene=editQ16Genome(c.genomeQ16,geneIndex,raw,engine.repair?.bind(engine));
+            const delta=decodedDeltas(engine.decode(c.genomeQ16,engineConfig),engine.decode(candidateGene,engineConfig));
+            feedback.textContent=delta.length?
+              "Preview of decoded changes: "+delta.slice(0,3).map(x=>x.name+" "+x.before+" → "+x.after).join("; "):
+              "No decoded parameter changes under current settings; image may look unchanged.";
+          }catch(error){feedback.textContent="Invalid gene edit: "+String(error);}
+        };
+        range.oninput=()=>{numeric.value=range.value;preview();};
+        numeric.oninput=()=>{const v=Number(numeric.value);if(Number.isInteger(v)&&v>=0&&v<=65535)range.value=numeric.value;preview();};
+        const apply=document.createElement("button");apply.type="button";apply.textContent="Apply gene";
+        apply.disabled=journal.reviewing||c.status==="retired"||geneEditsInFlight.has(c.id);
+        apply.setAttribute("aria-label",`Apply ${geneLabel} to this candidate only`);
+        apply.onclick=()=>{void applyCandidateGenome(c.id,geneIndex,Number(numeric.value));};
+        edit.append(range,numeric,apply);row.append(edit,feedback);geneRows.append(row);
+      }
+      genomeEditor.append(geneRows);detail.append(genomeEditor);
       const fine=document.createElement("details");fine.className="focus-refinement";fine.open=designExpanded;
       fine.addEventListener("toggle",()=>{designExpanded=fine.open;});
       const fineTitle=document.createElement("summary");fineTitle.textContent="Detailed controls and refinement";fine.append(fineTitle);
@@ -1152,10 +1367,36 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       const timingTitle=document.createElement("h3");timingTitle.textContent="Review timing and quality";fine.append(timingTitle,timingPanel);
       if(designPanel){designPanel.hidden=false;const designTitle=document.createElement("h3");designTitle.textContent="Design parameters (session-wide)";fine.append(designTitle,designPanel);}
       detail.append(fine);
+      const lesson=document.createElement("details");lesson.className="focus-cycle-lesson";
+      const lessonTitle=document.createElement("summary");lessonTitle.textContent="How does the next generation emerge?";lesson.append(lessonTitle);
+      const lessonIntro=document.createElement("p");lessonIntro.textContent="EvoForge has real, separate computational steps. The strip above is not a continuous percentage of genetic work: it shows completed image jobs or review time, depending on the active phase.";lesson.append(lessonIntro);
+      const lessonSteps=document.createElement("ol");
+      for(const [name,meaning] of [
+        ["Seed / breed","The first population is seeded. Later, the algorithm uses starred parents when available (otherwise other eligible candidates), may retain favorites within their age limit, and produces offspring using crossover, mutation and occasional new-blood genomes. This computation is an event, not a gradual visual buildup."],
+        ["Render","Workers convert the resulting genomes into candidate artwork. Progress counts actually completed images; the remaining rendering time cannot be known reliably."],
+        ["Review & star","You compare real mosaics and star designs that should influence the next breeding event. The countdown measures only this review window; Pause or expanded inspection stops automatic advancement."]
+      ] as const){
+        const li=document.createElement("li");const title=document.createElement("strong");title.textContent=name;
+        li.append(title,document.createTextNode(" — "+meaning));lessonSteps.append(li);
+      }
+      lesson.append(lessonSteps);
+      const outcome=document.createElement("p");outcome.className="focus-cycle-outcome";outcome.textContent=generationIndex===0?"Initial generation: no breeding event has yet occurred.":"Last completed breeding event: "+generationImpact;lesson.append(outcome);
+      detail.append(lesson);
+      const priorSelection=document.createElement("p");priorSelection.className="focus-fitness-evidence";
+      priorSelection.textContent=lastFitnessSelection?
+        `Previous breeding used fitness rings: top ${lastFitnessSelection.selectedParentIds.length} parents ${lastFitnessSelection.selectedParentIds.join(", ")}.`:
+        "Previous breeding did not use any scored fitness-parent ranking.";
+      detail.append(priorSelection);
+      activeReplay=renderGeneticReplay(lastGeneticTraces.get(c.id)??null,
+        engineRef.engineId,engineRef.engineVersion);
+      activeReplay.element.open=mathReplayOpen;
+      activeReplay.element.addEventListener("toggle",()=>{mathReplayOpen=activeReplay?.element.open??false;});
+      detail.append(activeReplay.element);
       const population=renderEvolutionLenses(
         recorded?.candidates??gen.candidates,recorded?.previews??thumbMap,lensState,
         ()=>{cancelReadyTimer();render();},openFocus,undefined,
-        recorded?.stages??(activePresentation()?presentationStages:undefined),recorded,c.id
+        recorded?.stages??(activePresentation()?presentationStages:undefined),recorded,c.id,
+        {objectives:fitnessObjectives,onChange:setFitness}
       );
       const populationHeading=document.createElement("h2");populationHeading.className="focus-population-heading";
       populationHeading.textContent="This design in the current population";
