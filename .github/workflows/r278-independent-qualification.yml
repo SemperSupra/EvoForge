@@ -1,0 +1,65 @@
+name: R278 independent free-tier qualification
+on:
+  push:
+    branches: [rdte/fitness-radar-accessibility-r278]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exact source and scope receipts
+        run: |
+          mkdir -p r278-source-evidence
+          printf '%s\n' "$GITHUB_SHA" > r278-source-evidence/source.txt
+          sha256sum src/ui/fitness-ring-editor.ts src/ui/evolution-lenses.ts src/ui/styles.css tests/fitness-accessibility-r278.test.ts > r278-source-evidence/source.sha256
+      - name: Approved tooling image
+        run: docker build -f Dockerfile.tooling -t evoforge-r278:tools .
+      - name: Install pinned dependencies
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r278:tools npm ci --ignore-scripts
+      - name: Typecheck source and tests
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r278:tools npm run typecheck
+      - name: Deterministic unit and contract tests
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r278:tools npm test -- --exclude scripts/wait-for-server.test.mjs
+      - name: Build and verify distribution
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r278:tools sh -lc 'npm run build && npm run verify:dist'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r278-contract-evidence
+          path: r278-source-evidence/
+          retention-days: 30
+
+  browser:
+    needs: contracts
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Tooling image
+        run: docker build -f Dockerfile.tooling -t evoforge-r278:tools .
+      - name: Actual headless browser mechanics and screenshots
+        env:
+          BROWSER_NAME: ${{ matrix.browser }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          docker run --rm --shm-size=1g \
+            -e GITHUB_SHA="$SOURCE_SHA" -e BROWSER_NAME="$BROWSER_NAME" \
+            -v "$PWD:/workspace" -w /workspace evoforge-r278:tools \
+            sh -lc 'set -eu; npm ci --ignore-scripts; npx playwright install --with-deps "$BROWSER_NAME"; npm run build; node experiments/fitness-accessibility-r278/browser.mjs "$BROWSER_NAME"'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r278-browser-${{ matrix.browser }}
+          path: r278-fitness-accessibility-evidence/
+          retention-days: 30
