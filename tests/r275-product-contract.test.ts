@@ -24,12 +24,19 @@ describe("R275 real genome/fitness/algorithm experience source contract",()=>{
   expect(app).toContain("await putFavorite({...saved,recipeJson:recipe})");
   expect(app).toContain("scheduleFocusRender(id)");
  });
- it("fitness rings are not view-only, and GA remains opt-in",()=>{
-  expect(app).toContain("fitnessReady?{fitnessScores:scores}:{}");
+ it("fitness rings are actual breeding filters while Radar only measures outcomes",()=>{
+  expect(app).toContain("evaluateFitnessRings(metricsBefore[i],fitnessObjectives)");
+  expect(app).toContain("fitnessPassingIds:passSummary.passingIds");
+  expect(app).toContain("previousPopulation=summarizePopulationMeasurements");
   expect(core).toContain("rankedFitnessPool(eligiblePool,input.fitnessScores!,settings.pickN)");
-  expect(lens).toContain('details(fitnessControl?"Fitness rings":"Reality Rings"');
+  expect(core).toContain("const feasible=hasFitnessGates?");
+  expect(lens).toContain('details(fitnessControl?"Fitness rings · breeding rules"');
+  expect(lens).toContain('const radar=details("Population Radar · measured results"');
+  expect(lens).toContain('const ready=candidates.filter(c=>previews.get(c.id)?.status==="ready")');
+  expect(lens).toContain("summarizePopulationMeasurements(");
+  expect(lens).toContain("comparePopulationMeasurements(");
   expect(lens).toContain("renderFitnessRingEditor({");
-  expect(lens).toContain('oldSummary.textContent="Pipeline stages (view-only diagnostics)"');
+  expect(lens).not.toContain('rings.append(editor,oldStages)');
  });
  it("exposes only real captured genetic events in optional replay",()=>{
   expect(app).toContain("traceLimit:gen.candidates.length");
