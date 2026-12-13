@@ -7,7 +7,8 @@ import { WorkerPool } from "../workers/pool";
 import type { RenderJob, MainMessage } from "../workers/protocol";
 import { XorShift32, mixU32 } from "../core/prng";
 import { randomGenome, advanceGeneration, type GeneticTrace, type FitnessSelection } from "../core/ga";
-import {scoreFitness,normalizeFitnessObjectives,type FitnessObjective} from "../core/fitness-objectives";
+import {evaluateFitnessRings,summarizeFitnessFilters,normalizeFitnessObjectives,type FitnessObjective} from "../core/fitness-objectives";
+import {summarizePopulationMeasurements,type PopulationMeasurement} from "../core/population-measurements";
 import {editQ16Genome,geneName,geneLockReason,decodedDeltas} from "../core/genome-editor";
 import {renderGeneticReplay,type GeneticReplayWidget} from "./genetic-replay";
 import { makeRecipe } from "../core/recipe";
@@ -96,6 +97,9 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   const geneEditsInFlight=new Set<string>();
   const lastGeneticTraces=new Map<string,GeneticTrace>();
   let lastFitnessSelection:FitnessSelection|null=null;
+  let previousPopulation:PopulationMeasurement|null=null;
+  let comparisonConfig:string|null=null;
+  let precedingFitnessPolicy="no fitness rings";
   let activeReplay:GeneticReplayWidget|null=null;
   let genomeEditorOpen=false,mathReplayOpen=false;
   let lastGeneEditMessage:string|null=null;
@@ -176,6 +180,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     candidateFavoriteIds.clear();
     candidateGeneUndo.clear();geneEditsInFlight.clear();
     lastGeneticTraces.clear();lastFitnessSelection=null;lastGeneEditMessage=null;
+    previousPopulation=null;comparisonConfig=null;precedingFitnessPolicy="no fitness rings";
     genomeEditorOpen=false;mathReplayOpen=false;
     generationImpact="Star favorites to guide breeding. Open stars are not selected.";
 
@@ -567,7 +572,17 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   }
 
   function advanceOneGeneration() {
-    if(journal.reviewing)return;
+    if(journal.reviewing||focusCandidateId!==null||favoriteInFlight.size||geneEditsInFlight.size)return;
+    // A configured fitness filter requires actual, complete source measurements.
+    // Never silently ignore a filter and breed from an unqualified population.
+    const metricsBefore=gen.candidates.map(c=>{
+      const p=thumbMap.get(c.id);return p?previewMetrics(p):null;
+    });
+    if(fitnessObjectives.length&&metricsBefore.some(x=>x===null)){
+      setLastAction("Breeding blocked: fitness rings require all candidate images to be measured.");
+      return;
+    }
+    const beforeGeneration=generationIndex;
     cancelReadyTimer();
     focusCandidateId = null;
     focusResume = null;
@@ -579,23 +594,28 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     generationId++;
     renderIntentId = 0;
 
-    // Fitness is measured from the CURRENT completed raster receipts, not from
-    // raw Q16 genes. Without active rings the historical GA path is unchanged.
+    // Each fitness ring is an actual pass/fail breeding gate. Only after passing
+    // every ring can a candidate be ranked by weighted objective achievement.
+    // Radar snapshots measure observed phenotypes; they never select parents.
+    previousPopulation=summarizePopulationMeasurements(beforeGeneration,metricsBefore);
+    comparisonConfig=JSON.stringify(engineConfig);
+    precedingFitnessPolicy=fitnessObjectives.length
+      ?fitnessObjectives.map(o=>o.metric+(o.goal==="higher"?" ≥ ":" ≤ ")+Math.round(o.target*100)+"%").join(" AND ")
+      :"no fitness rings";
     const scores:Record<string,number>={};
-    if(fitnessObjectives.length){
-      for(const candidate of gen.candidates){
-        const preview=thumbMap.get(candidate.id);
-        const metrics=preview?previewMetrics(preview):null;
-        const total=scoreFitness(metrics,fitnessObjectives)?.total;
-        if(total!==undefined&&total!==null)scores[candidate.id]=total;
-      }
-    }
-    const fitnessReady=fitnessObjectives.length>0&&Object.keys(scores).length===gen.candidates.length;
+    const measured=gen.candidates.map((candidate,i)=>{
+      const result=evaluateFitnessRings(metricsBefore[i],fitnessObjectives);
+      if(result)scores[candidate.id]=result.score;
+      return {id:candidate.id,metrics:metricsBefore[i]};
+    });
+    const passSummary=summarizeFitnessFilters(measured.filter(x=>
+      gen.candidates.some(c=>c.id===x.id&&(c.status==="normal"||c.status==="picked"))),fitnessObjectives);
+    const fitnessActive=fitnessObjectives.length>0;
     const out=advanceGeneration({
       sessionSeed:atelier?effectiveSessionSeed:sessionSeed,generationIndex:generationIndex-1,
       candidates:gen.candidates,settings,...(atelier?{engine}:{}),
       ...(novelty?{noveltyKey:novelty}:{}),
-      ...(fitnessReady?{fitnessScores:scores}:{}),
+      ...(fitnessActive?{fitnessScores:scores,fitnessPassingIds:passSummary.passingIds}:{}),
       traceLimit:gen.candidates.length
     });
     lastGeneticTraces.clear();
@@ -607,9 +627,12 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     generationImpact=impact.starredParents
       ? `Gen ${generationIndex}: ${impact.starredParents} favorite parent(s) → ${impact.retainedFavorites} retained, ${impact.descendantsFromFavorites} offspring, ${impact.newBlood} new blood${impact.retiredFavorites?`, ${impact.retiredFavorites} retired`:""}.`
       : `Gen ${generationIndex}: no favorites chosen; the available population bred normally (${impact.newBlood} new blood).`;
-    if(out.fitnessSelection)
-      generationImpact+=` Fitness rings admitted: ${out.fitnessSelection.selectedParentIds.join(", ")}.`;
-    else if(fitnessObjectives.length)generationImpact+=" Fitness unavailable: previews missing, no scored selection.";
+    if(out.fitnessSelection){
+      generationImpact+=` Fitness filters: ${out.fitnessSelection.passingIds.length} pass, ${out.fitnessSelection.filteredOutIds.length} excluded; `+
+        `breeding parents: ${out.fitnessSelection.selectedParentIds.join(", ")||"none (new blood only)"}.`;
+      if(out.fitnessSelection.starredExcludedIds.length)
+        generationImpact+=` Starred designs failing filters cannot breed: ${out.fitnessSelection.starredExcludedIds.join(", ")}.`;
+    }
     gen = { generationId, renderIntentId, candidates: out.nextCandidates };
     for(const id of candidateFavoriteIds.keys())if(!gen.candidates.some(c=>c.id===id&&c.status==="picked"))candidateFavoriteIds.delete(id);
     activeFocusJob=null;
@@ -1384,8 +1407,9 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       detail.append(lesson);
       const priorSelection=document.createElement("p");priorSelection.className="focus-fitness-evidence";
       priorSelection.textContent=lastFitnessSelection?
-        `Previous breeding used fitness rings: top ${lastFitnessSelection.selectedParentIds.length} parents ${lastFitnessSelection.selectedParentIds.join(", ")}.`:
-        "Previous breeding did not use any scored fitness-parent ranking.";
+        `Last breeding: ${lastFitnessSelection.passingIds.length} passed all fitness rings; `+
+        `${lastFitnessSelection.filteredOutIds.length} filtered out; parents ${lastFitnessSelection.selectedParentIds.join(", ")||"none; new blood generated"}.`:
+        "Previous breeding used no active fitness-ring filters.";
       detail.append(priorSelection);
       activeReplay=renderGeneticReplay(lastGeneticTraces.get(c.id)??null,
         engineRef.engineId,engineRef.engineVersion);
@@ -1396,12 +1420,14 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
         recorded?.candidates??gen.candidates,recorded?.previews??thumbMap,lensState,
         ()=>{cancelReadyTimer();render();},openFocus,undefined,
         recorded?.stages??(activePresentation()?presentationStages:undefined),recorded,c.id,
-        {objectives:fitnessObjectives,onChange:setFitness}
+        {objectives:fitnessObjectives,onChange:setFitness},
+        {baseline:previousPopulation,comparable:comparisonConfig===JSON.stringify(engineConfig),
+         policy:precedingFitnessPolicy,currentGeneration:generationIndex}
       );
       const populationHeading=document.createElement("h2");populationHeading.className="focus-population-heading";
       populationHeading.textContent="This design in the current population";
       const populationNote=document.createElement("p");populationNote.className="focus-help focus-population-note";
-      populationNote.textContent="The highlighted marker is the inspected design. Reality Rings show its generation stage; Population Radar compares measured visual features with other candidates. Neither plot is a fitness score.";
+      populationNote.textContent="Fitness Rings define breeding eligibility. Population Radar measures the actual candidate images and compares generations. An observed change is not proof of which fitness rule caused it.";
       body.append(media,detail,populationHeading,populationNote,population);
       modal.appendChild(body);
       back.appendChild(modal);
