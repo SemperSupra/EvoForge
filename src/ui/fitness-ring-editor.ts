@@ -12,6 +12,8 @@ export type FitnessRingEditorArgs={
   rows:FitnessRingRow[];
   selectedCandidateId:string;
   onChange:(next:FitnessObjective[])=>void;
+  rankingOpen?:boolean;
+  onRankingOpenChange?:(open:boolean)=>void;
 };
 
 /** Fitness rings are actual sequential breeding filters, not radar measurements. */
@@ -72,7 +74,9 @@ export function renderFitnessRingEditor(a:FitnessRingEditorArgs):HTMLElement{
   const list=document.createElement("div");list.className="fitness-objective-list";
   a.objectives.forEach((o,i)=>{
     const row=document.createElement("fieldset");row.className="fitness-objective";
-    const label=document.createElement("legend");label.textContent=`Ring ${i+1}`;row.append(label);
+    const label=document.createElement("legend");
+    label.textContent=`Ring ${i+1}: ${o.metric} ${o.goal==="higher"?"minimum":"maximum"} ${Math.round(o.target*100)}%`;
+    row.append(label);
     const current=a.current?.gates.find(c=>c.id===o.id);
     const update=(patch:Partial<FitnessObjective>)=>{
       const next=a.objectives.map(q=>q.id===o.id?{...q,...patch}:q);
@@ -80,7 +84,9 @@ export function renderFitnessRingEditor(a:FitnessRingEditorArgs):HTMLElement{
     };
     const dropdown=(title:string,value:string,values:readonly [string,string][],onChange:(v:string)=>void)=>{
       const label=document.createElement("label");label.textContent=title;
-      const select=document.createElement("select");select.setAttribute("aria-label",`Ring ${i+1} ${title}`);
+      const select=document.createElement("select");
+      select.dataset.lensFocus="fitness-"+o.id+"-"+title.toLowerCase().replace(/[^a-z]+/g,"-");
+      select.setAttribute("aria-label",`Ring ${i+1} ${title}`);
       for(const [v,name] of values){const option=document.createElement("option");option.value=v;option.textContent=name;select.append(option);}
       select.value=value;select.onchange=()=>onChange(select.value);label.append(select);row.append(label);
     };
@@ -88,7 +94,9 @@ export function renderFitnessRingEditor(a:FitnessRingEditorArgs):HTMLElement{
     dropdown("Goal",o.goal,[["higher","Higher"],["lower","Lower"]],goal=>update({goal:goal as FitnessObjective["goal"]}));
     const numeric=(title:string,value:number,min:number,max:number,step:number,unit:string,save:(v:number)=>void)=>{
       const label=document.createElement("label");label.textContent=title;
-      const input=document.createElement("input");input.type="number";input.min=String(min);input.max=String(max);input.step=String(step);
+      const input=document.createElement("input");input.type="number";
+      input.dataset.lensFocus="fitness-"+o.id+"-"+title.toLowerCase().replace(/[^a-z]+/g,"-");
+      input.min=String(min);input.max=String(max);input.step=String(step);
       input.value=String(value);input.setAttribute("aria-label",`Ring ${i+1} ${title} ${unit}`);
       input.onchange=()=>{const v=Number(input.value);if(Number.isFinite(v)&&v>=min&&v<=max)save(v);else input.value=String(value);};
       label.append(input);row.append(label);
@@ -103,11 +111,14 @@ export function renderFitnessRingEditor(a:FitnessRingEditorArgs):HTMLElement{
     row.append(impact);
     const remove=document.createElement("button");remove.type="button";remove.textContent="Remove fitness ring";
     remove.setAttribute("aria-label",`Remove ring ${i+1}: ${o.metric}`);
+    remove.dataset.lensFocus="fitness-"+o.id+"-remove";
     remove.onclick=()=>a.onChange(a.objectives.filter(q=>q.id!==o.id));row.append(remove);
     list.append(row);
   });host.append(list);
   const add=document.createElement("button");add.type="button";add.className="fitness-add";
   add.textContent="Add fitness ring";add.disabled=a.objectives.length>=6;
+  add.dataset.lensFocus="fitness-add";
+  if(add.disabled)add.title="Maximum of six fitness functions reached";
   add.onclick=()=>{
     const ids=new Set(a.objectives.map(x=>x.id));let n=1;
     while(ids.has("ring-"+n))n++;
@@ -117,7 +128,21 @@ export function renderFitnessRingEditor(a:FitnessRingEditorArgs):HTMLElement{
 
   if(a.rows.length){
     const ranking=document.createElement("details");ranking.className="fitness-ranking";
-    const title=document.createElement("summary");title.textContent="Breeding eligibility and ranking of passing candidates";ranking.append(title);
+    ranking.open=a.rankingOpen===true;
+    // Capture the intended state before native summary activation, so the
+    // app can rerender immediately without losing the user's open disclosure.
+    ranking.addEventListener("click",event=>{
+      const target=event.target;
+      if(target instanceof Element&&target.closest("summary"))
+        a.onRankingOpenChange?.(!ranking.open);
+    },true);
+    // Detached <details> nodes may dispatch delayed toggle events after a
+    // policy edit has already replaced them. Never let a stale node win.
+    ranking.addEventListener("toggle",()=>{
+      if(ranking.isConnected)a.onRankingOpenChange?.(ranking.open);
+    });
+    const title=document.createElement("summary");title.textContent="Breeding eligibility and ranking of passing candidates";
+    title.dataset.lensFocus="fitness-ranking-toggle";ranking.append(title);
     if(a.objectives.length===0){
       const note=document.createElement("p");note.textContent="No objective scores are active.";ranking.append(note);
     }else{
