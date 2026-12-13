@@ -50,9 +50,39 @@ describe("R272 owner-directed evolution and expanded-refinement experience",()=>
     expect(focused).toContain('className="focus-detail"');
     expect(focused).toContain("fine.append(timingTitle,timingPanel)");
     expect(focused).toContain("fine.append(designTitle,designPanel)");
-    expect(focused).toContain("body.append(media,detail)");
+    expect(focused).toContain("body.append(media,detail,populationHeading,populationNote,population)");
     expect(css).toContain(".focus-modal-body{display:grid;grid-template-columns");
   });
+  it("moves Reality Rings and Population Radar to expanded focus, never the tiled gallery",()=>{
+    const gridStart=app.indexOf('const grid = document.createElement("div"); grid.className = "grid";');
+    const focusStart=app.indexOf('const modal = document.createElement("div"); modal.className = "modal focus-modal";');
+    expect(gridStart).toBeGreaterThan(0);
+    expect(focusStart).toBeGreaterThan(gridStart);
+    const tiled=app.slice(gridStart,focusStart);
+    const detailed=app.slice(focusStart,app.indexOf("if (libraryOpen) {",focusStart));
+    expect(tiled).toContain("el.appendChild(grid)");
+    expect(tiled).not.toContain("el.append(renderEvolutionLenses");
+    expect(detailed).toContain("const population=renderEvolutionLenses(");
+    expect(detailed).toContain("recorded,c.id");
+    expect(detailed).toContain('populationHeading.textContent="This design in the current population"');
+    expect(css).toContain(".evolution-lenses.mosaic-workspace.focus-context-lenses{");
+    expect(css).toContain("grid-template-columns:repeat(2,minmax(0,1fr))!important");
+    expect(css).toContain("@media(max-width:980px)");
+  });
+
+  it("pauses on open, preserves prior mode across candidate navigation, then restores it on close",()=>{
+    const opened=app.split("function openFocus(id: string) {")[1]?.split("function closeFocus() {")[0];
+    const closed=app.split("function closeFocus() {")[1]?.split("async function refreshLibrary()")[0];
+    expect(opened).toContain("if(focusResume===null)");
+    expect(opened).toContain("suspendEvolutionForDetail(playback");
+    expect(opened).toContain("playback=snapshot.paused");
+    expect(opened).toContain("cancelReadyTimer()");
+    expect(closed).toContain("restoreEvolutionAfterDetail(snapshot");
+    expect(closed).toContain("playback=resumed.playback");
+    expect(closed).toContain("resumedReviewDelayMs=resumed.remainingReviewMs");
+    expect(app).toContain('status.textContent=focusResume?.playback==="playing"');
+  });
+
   it("keeps expanded focus open when changing design parameters",()=>{
     const fn=app.split("function refreshDesign() {")[1]?.split("function setPlayback(")[0];
     expect(fn).toContain("if(focusCandidateId)scheduleFocusRender(focusCandidateId)");
