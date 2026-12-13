@@ -27,6 +27,34 @@ describe("R275 real selection and genome trace",()=>{
   expect(out.fitnessSelection?.selectedParentIds).toEqual(["a"]);
   expect(out.selectionImpact.retainedFavorites).toBe(1);
  });
+ it("fitness filters exclude failed candidates even when they have high rank scores",()=>{
+  const input={sessionSeed:808,generationIndex:2,candidates:[c("a",10),c("b",30),c("c",50)],settings:base};
+  const out=advanceGeneration({...input,fitnessPassingIds:["c"],fitnessScores:{a:1,b:.9,c:.01},traceLimit:3});
+  expect(out.fitnessSelection?.passingIds).toEqual(["c"]);
+  expect(out.fitnessSelection?.filteredOutIds).toEqual(["a","b"]);
+  expect(out.fitnessSelection?.selectedParentIds).toEqual(["c"]);
+  expect(out.nextCandidates.every(x=>Array.from(x.genomeQ16).every(g=>g===50))).toBe(true);
+ });
+ it("a rejected star remains a visible favorite but cannot breed past a fitness ring",()=>{
+  const input={sessionSeed:808,generationIndex:2,
+    candidates:[c("a",10,"picked"),c("b",30),c("c",50)],settings:base};
+  const out=advanceGeneration({...input,fitnessPassingIds:["c"],fitnessScores:{a:1,b:.8,c:.3},traceLimit:3});
+  expect(out.fitnessSelection?.starredExcludedIds).toEqual(["a"]);
+  expect(out.fitnessSelection?.selectedParentIds).toEqual(["c"]);
+  expect(out.selectionImpact.retainedFavorites).toBe(1);
+  expect(out.selectionImpact.starredParents).toBe(0);
+  expect(out.nextCandidates.filter(x=>x.id!=="a").every(x=>
+    Array.from(x.genomeQ16).every(g=>g===50))).toBe(true);
+ });
+ it("zero passing candidates never silently bypasses filters, and produces only new blood",()=>{
+  const input={sessionSeed:808,generationIndex:2,
+    candidates:[c("a",10),c("b",30),c("c",50)],settings:base};
+  const out=advanceGeneration({...input,fitnessPassingIds:[],fitnessScores:{a:1,b:1,c:1},traceLimit:3});
+  expect(out.fitnessSelection?.selectedParentIds).toEqual([]);
+  expect(out.fitnessSelection?.filteredOutIds).toEqual(["a","b","c"]);
+  expect(out.selectionImpact.newBlood).toBe(3);
+  expect(out.traces?.every(t=>t.kind==="new-blood")).toBe(true);
+ });
  it("recorded child events correspond to the final Q16 genome and actual parent choice",()=>{
   const input={sessionSeed:808,generationIndex:2,candidates:[c("a",10),c("b",30)],settings:base};
   const out=advanceGeneration({...input,traceLimit:2});
