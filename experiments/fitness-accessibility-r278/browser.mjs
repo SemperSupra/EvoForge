@@ -36,6 +36,16 @@ try{
      "Read-only population ranking stays expanded during edits");
    assert.match(await modal.locator(".fitness-objective legend").textContent(),/contrast/);
    assert.match(await modal.locator(".fitness-pass-count").first().textContent(),/pass/);
+   // Actual visual geometry: the large artwork must not overlay the Rings
+   // panel while the independent expanded-dialog scroller is moved.
+   const ringChart=modal.locator(".fitness-rings-chart");
+   await ringChart.scrollIntoViewIfNeeded();
+   const artwork=await modal.locator(".focus-media .focus-frame").boundingBox();
+   const ringBox=await ringChart.boundingBox();
+   assert.ok(artwork&&ringBox);
+   const intersection=Math.max(0,Math.min(artwork.x+artwork.width,ringBox.x+ringBox.width)-Math.max(artwork.x,ringBox.x))*
+     Math.max(0,Math.min(artwork.y+artwork.height,ringBox.y+ringBox.height)-Math.max(artwork.y,ringBox.y));
+   assert.equal(intersection,0,"Sticky artwork visually covers the actual Fitness Rings chart");
    const radial=modal.locator(".radar-measured-outcomes");
    assert.ok(await radial.isVisible());
    assert.equal(await radial.locator(".radar-outcome-table tbody tr").count(),4);
