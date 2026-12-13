@@ -56,8 +56,8 @@ try{
    await row.getByRole("spinbutton",{name:/Ring 1 Target/}).fill("65");
    await row.getByRole("spinbutton",{name:/Ring 1 Target/}).press("Tab");
    row=rings.locator(".fitness-objective").first();
-   await row.getByRole("spinbutton",{name:/Ring 1 Weight/}).fill("2");
-   await row.getByRole("spinbutton",{name:/Ring 1 Weight/}).press("Tab");
+   await row.getByRole("spinbutton",{name:/Ring 1 Ranking weight/}).fill("2");
+   await row.getByRole("spinbutton",{name:/Ring 1 Ranking weight/}).press("Tab");
    await rings.getByRole("button",{name:"Add fitness ring"}).click();
    assert.equal(await rings.locator(".fitness-objective").count(),2);
    await rings.getByRole("button",{name:/Remove ring 2/}).click();
@@ -70,7 +70,7 @@ try{
    const before=await page.locator(".grid").getAttribute("data-generation");
    await page.getByRole("button",{name:"Next generation"}).click();
    await page.waitForFunction(old=>document.querySelector(".grid")?.getAttribute("data-generation")!==old,before,{timeout:30000});
-   assert.match(await page.locator(".generation-impact").textContent(),/Fitness rings admitted/);
+   assert.match(await page.locator(".generation-impact").textContent(),/Fitness filters:/);
    await page.waitForFunction(()=>document.querySelectorAll(".grid .card[data-render-state=ready]").length===16,null,{timeout:150000});
    await page.locator(".grid .card").last().locator("canvas[role=button]").click();
    modal=page.locator(".focus-modal");await modal.waitFor();
