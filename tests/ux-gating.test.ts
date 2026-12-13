@@ -17,13 +17,12 @@ describe("ux gating", () => {
     expect(canAutoAdvance({ ...a, readyToAdvance: false })).toBe(false);
   });
 
-  it("manual next is allowed only in manual pace or paused, and never during focus/refine", () => {
-    expect(canManualNext({ playback: "playing", pace: "manual", gate: "open" })).toBe(true);
-    expect(canManualNext({ playback: "paused", pace: "medium", gate: "open" })).toBe(true);
-
-    expect(canManualNext({ playback: "playing", pace: "medium", gate: "open" })).toBe(false);
-    expect(canManualNext({ playback: "paused", pace: "medium", gate: "focus_open" })).toBe(false);
-    expect(canManualNext({ playback: "paused", pace: "manual", gate: "hold_refine" })).toBe(false);
+  it("manual next is available during play and pause only after real readiness and outside focus/refine", () => {
+    expect(canManualNext({ playback:"playing",pace:"medium",gate:"open",readyToAdvance:true })).toBe(true);
+    expect(canManualNext({ playback:"paused",pace:"medium",gate:"paused",readyToAdvance:true })).toBe(true);
+    expect(canManualNext({ playback:"playing",pace:"medium",gate:"open",readyToAdvance:false })).toBe(false);
+    expect(canManualNext({ playback:"paused",pace:"medium",gate:"focus_open",readyToAdvance:true })).toBe(false);
+    expect(canManualNext({ playback:"playing",pace:"manual",gate:"hold_refine",readyToAdvance:true })).toBe(false);
   });
 });
 
