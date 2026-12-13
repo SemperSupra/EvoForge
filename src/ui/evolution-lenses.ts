@@ -56,21 +56,26 @@ export function readLensLayout():Partial<LensState>{
  return {leftWidth:size(x.leftWidth),rightWidth:size(x.rightWidth),combined:x.combined===true,pipelineMode:x.pipelineMode==='live'?'live':'walkthrough',...(typeof x.stageMs==="number"&&Number.isFinite(x.stageMs)?{stageMs:Math.max(250,Math.min(10000,x.stageMs))}:{}),...(typeof x.ringsOpen==='boolean'?{ringsOpen:x.ringsOpen}:{}),...(typeof x.radarOpen==='boolean'?{radarOpen:x.radarOpen}:{})};}catch{return {};}
 }
 export function saveLensLayout(s:LensState){try{localStorage.setItem(panelKey,JSON.stringify({leftWidth:s.leftWidth,rightWidth:s.rightWidth,ringsOpen:s.ringsOpen,radarOpen:s.radarOpen,combined:s.combined,pipelineMode:s.pipelineMode,stageMs:s.stageMs}));}catch{/* storage is optional */}}
-export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string,Preview>,state:LensState,onChange:()=>void,onInspect:(id:string)=>void,viewer?:HTMLElement,presentation?:ReadonlyMap<string,PresentationStage>,history?:{filters:LensState["filters"]}){
- const host=document.createElement("section");host.className="evolution-lenses mosaic-workspace";host.setAttribute("aria-label","Evolution lenses");
+export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string,Preview>,state:LensState,onChange:()=>void,onInspect:(id:string)=>void,viewer?:HTMLElement,presentation?:ReadonlyMap<string,PresentationStage>,history?:{filters:LensState["filters"]},focusedCandidateId?:string){
+ const host=document.createElement("section");host.className="evolution-lenses mosaic-workspace";
+ const detailMode=focusedCandidateId!==undefined;
+ if(detailMode){host.classList.add("focus-context-lenses");host.dataset.focusedCandidate=focusedCandidateId;}
+ host.setAttribute("aria-label",detailMode?"Current generation context: Reality Rings and Population radar":"Evolution lenses");
  const make=(tag:string,text:string)=>{const n=document.createElement(tag);n.textContent=text;return n;};
  const button=(label:string,fn:()=>void)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=fn;return b;};
- const compact=()=>window.matchMedia("(max-width: 999px)").matches;
+ const compact=()=>!detailMode&&window.matchMedia("(max-width: 999px)").matches;
  const setOpen=(side:"left"|"right",v:boolean)=>{if(side==="left"){state.ringsOpen=v;if(v&&compact())state.radarOpen=false;}else{state.radarOpen=v;if(v){state.combined=false;if(compact())state.ringsOpen=false;}}saveLensLayout(state);onChange();};
  if(compact()&&state.ringsOpen&&state.radarOpen)state.radarOpen=false;
  const details=(label:string,side:"left"|"right",open:boolean)=>{const d=document.createElement("details");d.open=open;d.className="lens-pane lens-pane-"+side;d.id="mosaic-lens-"+side;d.setAttribute("aria-label",label);const summary=make("summary",label);summary.dataset.lensFocus=side+"-summary";d.append(summary);summary.addEventListener("click",event=>{event.preventDefault();setOpen(side,!d.open);});return d;};
  const rings=details("Reality Rings", "left",state.ringsOpen);
- rings.append(make("p","Outer exploration → rendered → eligible → view filters → human picks. View-only; not critic scores."));
+ rings.append(make("p","Population context: exploration → rendered → eligible → view filters → starred favorites. View-only measurements, not evolutionary fitness scores."));
  const presentationControl=document.createElement("select");presentationControl.setAttribute("aria-label","Pipeline presentation");presentationControl.dataset.lensFocus="pipeline-mode";
  for(const [value,label] of [["walkthrough","Watch stages"],["live","Live / instant"]]){const o=document.createElement("option");o.value=value;o.textContent=label;presentationControl.append(o);}
  presentationControl.value=state.pipelineMode??"walkthrough";presentationControl.onchange=()=>{state.pipelineMode=presentationControl.value==="live"?"live":"walkthrough";saveLensLayout(state);onChange();};
  const combined=button(state.combined?"Separate rings and radar":"Combined rings + radar",()=>{state.combined=!state.combined;if(state.combined)state.radarOpen=false;else if(!compact())state.radarOpen=true;saveLensLayout(state);onChange();});combined.dataset.lensFocus="combined";combined.setAttribute("aria-pressed",String(!!state.combined));
- const modeRow=document.createElement("div");modeRow.className="lens-mode-row";modeRow.append(presentationControl,combined);rings.append(modeRow);
+ const modeRow=document.createElement("div");modeRow.className="lens-mode-row";
+ if(!detailMode)modeRow.append(presentationControl);
+ modeRow.append(combined);rings.append(modeRow);
  const filters=history?.filters??state.filters;
  const stages=lensStages(candidates,previews,filters,presentation);state.stage=Math.max(0,Math.min(state.stage,stages.length-1));
  rings.dataset.layout=state.combined?"rings":state.layout??"auto";rings.dataset.combined=String(!!state.combined);
@@ -82,7 +87,7 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
  const memberships=ringMembership(stages);
  const radiusAt=(i:number)=>142-i*(116/Math.max(1,stages.length-1));
  const inspectMarker=(chart:SVGElement,id:string,x:number,y:number,color:string,label:string,ring?:number,metricSize=1)=>{
-   const g=svg("g",{transform:"translate("+x+" "+y+") scale("+metricSize+")",role:"button",tabindex:0,"aria-label":label,"data-candidate-id":id,"data-lens-focus":(chart===map?"ring-":"radar-")+id});if(ring!==undefined){g.setAttribute("data-ring",String(ring));g.setAttribute("data-x",String(x));g.setAttribute("data-y",String(y));}
+   const g=svg("g",{transform:"translate("+x+" "+y+") scale("+metricSize+")",role:"button",tabindex:0,"aria-label":id===focusedCandidateId?"Currently inspected: "+label:label,"data-candidate-id":id,"data-focused":String(id===focusedCandidateId),"data-lens-focus":(chart===map?"ring-":"radar-")+id});if(ring!==undefined){g.setAttribute("data-ring",String(ring));g.setAttribute("data-x",String(x));g.setAttribute("data-y",String(y));}
    const t=svg("title",{});t.textContent=label;g.append(t);
    g.append(svg("circle",{r:12,fill:"transparent",stroke:"none"}),svg("circle",{r:7,fill:color,stroke:"white","stroke-width":1}));
    const img=ring===0?null:markerImage(previews.get(id));
@@ -145,7 +150,7 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
  for(const c of ready){const p=previews.get(c.id)!,m=previewMetrics(p);if(!m)continue;const q=populationProjection(m,angle,radius),i=membership.get(c.id)!;
   const desc=c.id+" · "+stages[i].label+" · "+names[angle]+" "+Math.round(m[angle]*100)+"% · "+names[radius]+" "+Math.round(m[radius]*100)+"%";
   const point={id:c.id,x:160+130*q.x,y:160+130*q.y,ring:i};measured.push(point);descriptions.set(c.id,desc);
-  const b=button(String(candidates.findIndex(v=>v.id===c.id)+1)+" · "+stages[i].label,()=>onInspect(c.id));b.title=desc;b.setAttribute("aria-label",desc);b.dataset.radarCandidate=c.id;b.dataset.ring=String(i);roster.append(b);
+  const b=button(String(candidates.findIndex(v=>v.id===c.id)+1)+" · "+stages[i].label,()=>onInspect(c.id));b.title=desc;b.setAttribute("aria-label",c.id===focusedCandidateId?"Currently inspected: "+desc:desc);b.dataset.radarCandidate=c.id;b.dataset.ring=String(i);b.dataset.focused=String(c.id===focusedCandidateId);roster.append(b);
  }
  const clusters=radarClusters(measured),individual=state.radarDisplay==="individual";
  chart.dataset.clusterCount=String(clusters.length);chart.dataset.measuredCount=String(measured.length);chart.dataset.display=individual?"individual":"clusters";
@@ -158,11 +163,12 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
   for(const c of clusters){
    if(c.members.length===1){const p=c.members[0];inspectMarker(chart,p.id,p.x,p.y,colors[p.ring%colors.length],descriptions.get(p.id)!,p.ring,.75);continue;}
    for(const p of c.members){
-    const g=svg("g",{"data-candidate-id":p.id,"data-ring":p.ring,"data-x":p.x,"data-y":p.y,"aria-hidden":"true","pointer-events":"none"});
+    const g=svg("g",{"data-candidate-id":p.id,"data-focused":String(p.id===focusedCandidateId),"data-ring":p.ring,"data-x":p.x,"data-y":p.y,"aria-hidden":"true","pointer-events":"none"});
     g.append(svg("circle",{cx:p.x,cy:p.y,r:3,fill:colors[p.ring%colors.length],stroke:"white","stroke-width":.6}));chart.append(g);
    }
    const label=c.members.length+" nearby candidates · "+Object.entries(c.counts).map(([k,v])=>stages[Number(k)].label+" "+v).join(", ");
-   const g=svg("g",{transform:"translate("+c.x+" "+c.y+")",role:"button",tabindex:0,"aria-label":label,"aria-expanded":String(state.radarCluster===c.id),"data-cluster-id":c.id,"data-count":c.members.length,"data-lens-focus":"cluster-"+c.id});
+   const focusedCluster=c.members.some(m=>m.id===focusedCandidateId);
+   const g=svg("g",{transform:"translate("+c.x+" "+c.y+")",role:"button",tabindex:0,"aria-label":focusedCluster?"Currently inspected candidate in "+label:label,"aria-expanded":String(state.radarCluster===c.id),"data-focused":String(focusedCluster),"data-cluster-id":c.id,"data-count":c.members.length,"data-lens-focus":"cluster-"+c.id});
    const title=svg("title",{});title.textContent=label;g.append(title,svg("circle",{r:14,fill:"#334155",stroke:"white","stroke-width":1.2}));
    let offset=0;for(const [k,n] of Object.entries(c.counts)){
     const segment=2*Math.PI*13*n/c.members.length;
@@ -170,7 +176,7 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
    }
    const t=svg("text",{x:0,y:4,"text-anchor":"middle","font-size":12,"font-weight":600,fill:"white","pointer-events":"none"});t.textContent=String(c.members.length);g.append(t);
    const choose=()=>{state.radarCluster=state.radarCluster===c.id?undefined:c.id;onChange();};g.addEventListener("click",choose);g.addEventListener("keydown",e=>{if(["Enter"," "].includes((e as KeyboardEvent).key)){e.preventDefault();choose();}});chart.append(g);
-   const b=button(label,choose);b.dataset.lensFocus="cluster-list-"+c.id;b.setAttribute("aria-expanded",String(state.radarCluster===c.id));groups.append(b);
+   const b=button(label,choose);b.dataset.lensFocus="cluster-list-"+c.id;b.dataset.focused=String(focusedCluster);b.setAttribute("aria-expanded",String(state.radarCluster===c.id));groups.append(b);
    if(state.radarCluster===c.id){
     const list=document.createElement("div");list.className="radar-cluster-members";list.setAttribute("aria-label","Members of selected radar group");
     for(const p of c.members){const c=cardFor(p.id,descriptions.get(p.id));c.dataset.radarGroupMember=p.id;list.append(c);}groups.append(list);
