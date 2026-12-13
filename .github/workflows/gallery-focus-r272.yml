@@ -1,0 +1,62 @@
+name: R272 gallery focus and favorite mechanics (free-tier RDTE)
+on:
+  push:
+    branches: [rdte/gallery-focus-r272]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Source digests
+        run: |
+          mkdir -p r272-source-evidence
+          sha256sum src/core/{ga,ux-gating}.ts src/ui/{app.ts,styles.css} tests/{ga,ux-gating,evolution-expanded-focus}.test.ts > r272-source-evidence/source.sha256
+      - name: Approved tooling image
+        run: docker build -f Dockerfile.tooling -t evoforge-r272:tools .
+      - name: Install pinned dependencies in container
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r272:tools npm ci --ignore-scripts
+      - name: Typecheck (container)
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r272:tools npm run typecheck
+      - name: Full unit/contract tests (container)
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r272:tools npm test -- --exclude scripts/wait-for-server.test.mjs
+      - name: Build and verify (container)
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace evoforge-r272:tools sh -lc 'npm run build && npm run verify:dist'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r272-contract-source-evidence
+          path: r272-source-evidence/
+          retention-days: 30
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Approved tooling image
+        run: docker build -f Dockerfile.tooling -t evoforge-r272:tools .
+      - name: Real headless browser mechanics and screenshots (container)
+        env:
+          BROWSER_NAME: ${{ matrix.browser }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          docker run --rm --shm-size=1g \
+            -e GITHUB_SHA="$SOURCE_SHA" -e BROWSER_NAME="$BROWSER_NAME" \
+            -v "$PWD:/workspace" -w /workspace evoforge-r272:tools \
+            sh -lc 'set -eu; npm ci --ignore-scripts; npx playwright install --with-deps "$BROWSER_NAME"; npm run build; node experiments/gallery-focus-r272/browser.mjs "$BROWSER_NAME"'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r272-browser-${{ matrix.browser }}
+          path: r272-gallery-focus-evidence/
+          retention-days: 30
