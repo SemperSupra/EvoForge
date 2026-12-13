@@ -8,6 +8,7 @@ import type { RenderJob, MainMessage } from "../workers/protocol";
 import { XorShift32, mixU32 } from "../core/prng";
 import { randomGenome, advanceGeneration, type GeneticTrace, type FitnessSelection } from "../core/ga";
 import {evaluateFitnessRings,summarizeFitnessFilters,normalizeFitnessObjectives,type FitnessObjective} from "../core/fitness-objectives";
+import {collectFitnessOracle,FITNESS_ORACLE_VERSION,FitnessOracleStale} from "../core/fitness-oracle";
 import {summarizePopulationMeasurements,type PopulationMeasurement} from "../core/population-measurements";
 import {editQ16Genome,geneName,geneLockReason,decodedDeltas} from "../core/genome-editor";
 import {renderGeneticReplay,type GeneticReplayWidget} from "./genetic-replay";
@@ -52,8 +53,10 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     try{return normalizeFitnessObjectives(JSON.parse(localStorage.getItem(fitnessStorageKey)||"[]"));}
     catch{return [];}
   }
-  let fitnessObjectives=readFitness();
+  let fitnessObjectives=readFitness(),fitnessRevision=0;
   function setFitness(next:FitnessObjective[]){
+    fitnessRevision++;
+    fitnessOracleFault=null;
     fitnessObjectives=normalizeFitnessObjectives(next);
     try{localStorage.setItem(fitnessStorageKey,JSON.stringify(fitnessObjectives));}
     catch{/* local persistence is optional; current session is still effective */}
@@ -88,6 +91,8 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   let generationId = 0;
   let renderIntentId = 0;
   let refineHold = false;
+  let fitnessAdjudicating=false,selectionRevision=0;
+  let fitnessOracleFault:string|null=null;
   let readyTimer: number | null = null;
   let readyTicker: number | null = null;
   let readyDeadline: number | null = null;
@@ -170,6 +175,8 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   }
 
   async function startNewSession() {
+    selectionRevision++;
+    fitnessOracleFault=null;
     cancelReadyTimer();
     // Fixed subject/seed edits close detail and recover its previous evolution mode.
     if(focusResume){playback=focusResume.playback;focusResume=null;}
@@ -448,12 +455,19 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     const failed=gen.candidates.filter(c=>thumbMap.get(c.id)?.status==="err").length;
     const remaining=readyDeadline!==null?Math.max(0,readyDeadline-performance.now())
       :focusResume?.remainingReviewMs??pausedReviewRemainingMs??resumedReviewDelayMs;
-    return describeEvolutionCycle({
+    const view=describeEvolutionCycle({
       generation:generationIndex,total,ready,failed,selectedParents:pickedCount(),
       playback,inspecting:focusCandidateId!==null,reviewingHistory:journal.reviewing,
       renderingHeld:refineHold,reviewDurationMs:reviewSeconds*1000,
       remainingReviewMs:remaining
     });
+    if(fitnessAdjudicating)return {...view,heading:"Checking fixed-fidelity fitness",
+      detail:"Comparing actual candidate genomes under one fixed 256×144, LOD 2 rendering contract; Preview Quality does not affect breeding.",
+      progressValue:null,progressLabel:"Fitness scoring underway; fixed evaluation, time not estimated"};
+    if(fitnessOracleFault)return {...view,heading:"Fitness check blocked · evolution paused",
+      detail:"The fixed-fidelity fitness calculation failed. No generation advanced; select Next generation to retry.",
+      progressValue:null,progressLabel:"Fitness evaluation failed; no artificial progress"};
+    return view;
   }
   function refreshAdvanceStatus() {
     const view=cycleView();
@@ -548,7 +562,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   function currentGate(): AdvanceGate {
     if (journal.reviewing || focusCandidateId !== null || libraryOpen || interactionHeld || document.hidden) return "focus_open";
     if (playback === "paused") return "paused";
-    if (refineHold || favoriteInFlight.size>0 || geneEditsInFlight.size>0) return "hold_refine";
+    if (refineHold || favoriteInFlight.size>0 || geneEditsInFlight.size>0 || fitnessAdjudicating) return "hold_refine";
     return "open";
   }
 
@@ -566,13 +580,18 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       cancelReadyTimer();
       if (gen.generationId !== expectedGeneration || gen.renderIntentId !== expectedIntent) return;
       if (!canAutoAdvance({ playback, pace, gate: currentGate(), readyToAdvance: readyToAdvance() })) return;
-      advanceOneGeneration();
+      void advanceOneGeneration("automatic");
     }, delayMs);
     refreshAdvanceStatus();
   }
 
-  function advanceOneGeneration() {
-    if(journal.reviewing||focusCandidateId!==null||favoriteInFlight.size||geneEditsInFlight.size)return;
+  async function advanceOneGeneration(trigger:"manual"|"automatic"="manual") {
+    if(journal.reviewing||focusCandidateId!==null||favoriteInFlight.size||geneEditsInFlight.size||fitnessAdjudicating)return;
+    if(!actualReady())return;
+    if(trigger==="automatic"&&
+      !canAutoAdvance({playback,pace,gate:currentGate(),readyToAdvance:readyToAdvance()}))return;
+    if(trigger==="manual"&&
+      !canManualNext({playback,pace,gate:currentGate(),readyToAdvance:actualReady()}))return;
     // A configured fitness filter requires actual, complete source measurements.
     // Never silently ignore a filter and breed from an unqualified population.
     const metricsBefore=gen.candidates.map(c=>{
@@ -583,34 +602,71 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       return;
     }
     const beforeGeneration=generationIndex;
+    const fitnessActive=fitnessObjectives.length>0;
+    const objectiveSnapshot=fitnessObjectives.map(o=>({...o}));
+    const engineConfigSnapshot=structuredClone(engineConfig);
+    const captured={generationId:gen.generationId,renderIntentId:gen.renderIntentId,
+      fitnessRevision,selectionRevision,playback};
+    const isCurrent=()=>gen.generationId===captured.generationId&&
+      gen.renderIntentId===captured.renderIntentId&&
+      fitnessRevision===captured.fitnessRevision&&selectionRevision===captured.selectionRevision&&
+      playback===captured.playback&&focusCandidateId===null&&!libraryOpen&&!document.hidden;
+    const scores:Record<string,number>={};
+    let passSummary:{passingIds:string[]}={passingIds:[]};
     cancelReadyTimer();
-    focusCandidateId = null;
-    focusResume = null;
-    resumedReviewDelayMs = null;
-    pausedReviewRemainingMs = null;
-    focusRender = null;
-
+    if(fitnessActive){
+      fitnessAdjudicating=true;
+      fitnessOracleFault=null;
+      setLastAction("Checking fitness at fixed 256×144, LOD 2 (not Preview Quality)…");
+      render();
+      try{
+        const eligible=gen.candidates.filter(c=>c.status==="normal"||c.status==="picked");
+        const records=eligible.length?
+          await collectFitnessOracle(eligible.map(c=>({id:c.id,genomeQ16:c.genomeQ16})),
+            (g,intent)=>renderAuxRGBA({engineId:engineRef.engineId,engineVersion:engineRef.engineVersion,
+              genomeQ16:g,engineConfig:engineConfigSnapshot,intent}),
+            image=>previewMetrics({w:image.width,h:image.height,rgba:image.rgba,status:"ready"}),
+            isCurrent):[];
+        if(!isCurrent())throw new FitnessOracleStale();
+        const measured=records.map(record=>({id:record.id,metrics:record.metrics}));
+        for(const record of records){
+          const result=evaluateFitnessRings(record.metrics,objectiveSnapshot);
+          if(!result)throw new Error("Missing fixed-fidelity fitness score for "+record.id);
+          scores[record.id]=result.score;
+        }
+        passSummary=summarizeFitnessFilters(measured,objectiveSnapshot);
+      }catch(error){
+        if(error instanceof FitnessOracleStale)return;
+        fitnessOracleFault=String(error);
+        playback="paused"; // Fail closed; manual Next explicitly retries.
+        setLastAction("Fitness check failed; evolution paused. Retry with Next generation.");
+        console.warn("EvoForge fitness oracle blocked breeding",error);
+        return;
+      }finally{
+        fitnessAdjudicating=false;
+        if(!isCurrent()||fitnessOracleFault){if(el.isConnected)render();}
+      }
+    }
+    if(!isCurrent())return;
+    if(fitnessOracleFault&&!fitnessActive)fitnessOracleFault=null;
+    cancelReadyTimer();
+    focusCandidateId=null;
+    focusResume=null;
+    resumedReviewDelayMs=null;
+    pausedReviewRemainingMs=null;
+    focusRender=null;
     generationIndex++;
     generationId++;
-    renderIntentId = 0;
+    renderIntentId=0;
 
-    // Each fitness ring is an actual pass/fail breeding gate. Only after passing
-    // every ring can a candidate be ranked by weighted objective achievement.
-    // Radar snapshots measure observed phenotypes; they never select parents.
+    // Radar observes actual preview raster outcomes independently; fitness
+    // receives ONLY the fixed-intent oracle measurements above.
     previousPopulation=summarizePopulationMeasurements(beforeGeneration,metricsBefore);
-    comparisonConfig=JSON.stringify(engineConfig);
-    precedingFitnessPolicy=fitnessObjectives.length
-      ?fitnessObjectives.map(o=>o.metric+(o.goal==="higher"?" ≥ ":" ≤ ")+Math.round(o.target*100)+"%").join(" AND ")
+    comparisonConfig=JSON.stringify({engineConfig:engineConfigSnapshot,pace});
+    precedingFitnessPolicy=fitnessActive
+      ?objectiveSnapshot.map(o=>o.metric+(o.goal==="higher"?" ≥ ":" ≤ ")+Math.round(o.target*100)+"%").join(" AND ")+
+        " · "+FITNESS_ORACLE_VERSION
       :"no fitness rings";
-    const scores:Record<string,number>={};
-    const measured=gen.candidates.map((candidate,i)=>{
-      const result=evaluateFitnessRings(metricsBefore[i],fitnessObjectives);
-      if(result)scores[candidate.id]=result.score;
-      return {id:candidate.id,metrics:metricsBefore[i]};
-    });
-    const passSummary=summarizeFitnessFilters(measured.filter(x=>
-      gen.candidates.some(c=>c.id===x.id&&(c.status==="normal"||c.status==="picked"))),fitnessObjectives);
-    const fitnessActive=fitnessObjectives.length>0;
     const out=advanceGeneration({
       sessionSeed:atelier?effectiveSessionSeed:sessionSeed,generationIndex:generationIndex-1,
       candidates:gen.candidates,settings,...(atelier?{engine}:{}),
@@ -769,6 +825,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       if(gen.generationId!==origin||gen.renderIntentId!==intent)throw Error("Generation changed during edit");
       if(!undo&&!candidateGeneUndo.has(id))candidateGeneUndo.set(id,before.slice());
       if(undo)candidateGeneUndo.delete(id);
+      selectionRevision++;
       renderIntentId++;
       gen={...gen,renderIntentId,candidates:gen.candidates.map(c=>
         c.id===id?{...c,genomeQ16:next.slice()}:c)};
@@ -793,6 +850,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
   function toggleCandidateStatus(id: string, next: CandidateStatus) {
     if(journal.reviewing)return;
+    selectionRevision++;
     // Favoriting should not unexpectedly restart the elapsed review window.
     if(playback==="playing"&&readyDeadline!==null)
       resumedReviewDelayMs=Math.max(0,readyDeadline-performance.now());
@@ -1146,7 +1204,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     nextBtn.textContent = "Next generation";
     nextBtn.title="Use the current starred favorites as parents; available when previews are complete";
     nextBtn.disabled=gen.candidates.length===0 || !canManualNext({playback,pace,gate:currentGate(),readyToAdvance:actualReady()});
-    nextBtn.onclick=()=>advanceOneGeneration();
+    nextBtn.onclick=()=>{void advanceOneGeneration("manual");};
     evolveCluster.appendChild(nextBtn);
 
     const picked = document.createElement("div");
@@ -1162,7 +1220,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
     const newBtn = document.createElement("button");
     newBtn.textContent = atelier?"New Seed":"New Session";
-    newBtn.disabled=favoriteInFlight.size>0||geneEditsInFlight.size>0;
+    newBtn.disabled=favoriteInFlight.size>0||geneEditsInFlight.size>0||fitnessAdjudicating;
     newBtn.onclick = () => { if(atelier)sessionSeed=(sessionSeed+1)>>>0; void startNewSession(); };
     sessionCluster.appendChild(newBtn);
 
@@ -1421,7 +1479,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
         ()=>{cancelReadyTimer();render();},openFocus,undefined,
         recorded?.stages??(activePresentation()?presentationStages:undefined),recorded,c.id,
         {objectives:fitnessObjectives,onChange:setFitness},
-        {baseline:previousPopulation,comparable:comparisonConfig===JSON.stringify(engineConfig),
+        {baseline:previousPopulation,comparable:comparisonConfig===JSON.stringify({engineConfig,pace}),
          policy:precedingFitnessPolicy,currentGeneration:generationIndex}
       );
       const populationHeading=document.createElement("h2");populationHeading.className="focus-population-heading";
