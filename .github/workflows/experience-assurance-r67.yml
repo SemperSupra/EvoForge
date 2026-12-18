@@ -1,5 +1,6 @@
 name: R67 experience assurance
 on:
+  workflow_dispatch:
   push:
     branches: [rdte/experience-assurance-r67]
 permissions:
