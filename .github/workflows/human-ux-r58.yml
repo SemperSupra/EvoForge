@@ -1,5 +1,6 @@
 name: R58 human experience cross-platform acceptance
 on:
+  workflow_dispatch:
   push:
     branches: [rdte/human-ux-r58]
 permissions:
