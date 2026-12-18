@@ -1,5 +1,6 @@
 name: R135 compact Observe EN-DE-TH language and accessibility qualification
 on:
+  workflow_dispatch:
   push:
     branches: [rdte/mobile-localization-r135]
   pull_request:
