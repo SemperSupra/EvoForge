@@ -210,3 +210,11 @@ button, select { font: inherit; }
  .stage-transport[data-options=false][data-history=true]>input[type=range]{flex:1 1 100%}
 }
 @media(pointer:coarse){.stage-options-toggle,.radar-cluster-inspector>button,.radar-all-candidates summary{min-height:44px}}
+
+/* WP-C: canonical status line + More versions disclosure */
+.launcher-status{font-size:13px;font-weight:650;margin:8px 0 0}
+.launcher-more-versions{margin-top:14px;border:1px solid #8885;border-radius:9px;padding:10px 12px}
+.launcher-more-versions summary{cursor:pointer;font-weight:650;min-height:32px;line-height:1.5}
+.launcher-more-versions .launcher-actions{margin-top:8px}
+.launcher-more-versions[hidden]{display:none}
+@media(pointer:coarse){.launcher-more-versions summary{min-height:44px}}
