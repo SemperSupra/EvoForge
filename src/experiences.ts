@@ -4,7 +4,7 @@ export const EXPERIENCES = [
     "id": "mosaic",
     "title": "Mosaic Atelier",
     "description": "Evolve mosaics through artistic motifs, construction techniques, materials, heraldic composition and favorite ancestry.",
-    "status": "Browser-based CPU rendering · versioned recipes",
+    "status": "Works in your browser · nothing to install",
     "backends": ["cpu-canvas2d"],
     "actions": [
       {
@@ -33,7 +33,7 @@ export const EXPERIENCES = [
     "id": "alife",
     "title": "ALife Creature Arena",
     "description": "Watch and influence evolving artificial creatures across seven configurable environments.",
-    "status": DUAL_BACKEND_BUILD ? "Experimental · WebGPU or CPU/WASM–WebGL2 · not bit-exact replay" : "Experimental · WebGPU required · not bit-exact replay",
+    "status": DUAL_BACKEND_BUILD ? "Works in your browser · WebGPU or CPU/WebGL2 fallback" : "Needs a WebGPU browser",
     "backends": DUAL_BACKEND_BUILD ? (["webgpu","cpu-wasm-webgl2"] as const) : (["webgpu"] as const),
     ...(!DUAL_BACKEND_BUILD ? {"plannedBackends": ["cpu-wasm-webgl2"] as const} : {}),
     "actions": [
