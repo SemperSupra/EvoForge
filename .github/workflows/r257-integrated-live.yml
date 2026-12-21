@@ -1,0 +1,115 @@
+name: R257 integrated live candidate
+on:
+  push:
+    branches: [rdte/integrated-live-r257]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integrated:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref_name == 'rdte/integrated-live-r257'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.3'
+      - name: Verify exact base, integrated allowlist and protected refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only 6cc7fb3bdb98ba8affb7b46d36d39e845a4118f3 HEAD | LC_ALL=C sort >/tmp/actual
+          printf '%s\n' '.github/workflows/r257-integrated-live.yml' 'experiments/integrated-live-r257/release-meta.mjs' 'experiments/mosaic-focus-modal/focus-probe.mjs' 'experiments/r256-follow-camera-smoothing/patch.mjs' 'experiments/r256-follow-camera-smoothing/probe.mjs' 'experiments/ux-css-quickfixes-r256/patch.mjs' 'index.html' 'public/experiences.json' 'public/experiences/alife/index.html' 'public/release.json' 'src/experiences.ts' 'src/ui/app.ts' 'src/ui/launcher.ts' 'src/ui/styles.css' | LC_ALL=C sort >/tmp/expected
+          cmp /tmp/actual /tmp/expected
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/observe-v0.1.0-beta.1" --jq .object.sha)" = d7921292749802f470f2c4452b3c24690e3ed08b
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = 02d587a0d684fb59af5d097ca6b81dfd5c87bf0a
+      - name: Source gates (typecheck, tests, build)
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm run typecheck
+          npm test -- --exclude scripts/wait-for-server.test.mjs
+          npm run build
+          test -d dist/experiences/alife
+      - name: Paired package — R256 patch, WP-A patch, integrated release metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r257-evidence paired/r197/dist
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15586726591/zip' -o paired/r197.zip
+          echo '9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb  paired/r197.zip' | sha256sum -c -
+          unzip -q paired/r197.zip -d paired/r197/dist
+          test "$(find paired/r197/dist -type f | wc -l | tr -d ' ')" = 32
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  paired/r197/dist/experiences/alife/compiled.wasm' | sha256sum -c -
+          node experiments/r256-follow-camera-smoothing/patch.mjs
+          echo '4b618a1f3fd4d837738056b2385bf7c54c7c8ab9b11e6a55704d45623f9d6126  paired/r197/dist/experiences/alife/index.html' | sha256sum -c -
+          node experiments/ux-css-quickfixes-r256/patch.mjs
+          node experiments/integrated-live-r257/release-meta.mjs
+          echo '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4  paired/r197/dist/experiences/alife/compiled.wasm' | sha256sum -c -
+          echo '9dad405692ee24fcf280ab0f406024661623249007daa52c050666527155aef8  paired/r197/dist/experiences/alife/index.html' | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile,pathlib,hashlib,json
+          p=pathlib.Path('paired/r197/dist');H=lambda b:hashlib.sha256(b).hexdigest()
+          with zipfile.ZipFile('paired/r197.zip') as z:old={f.filename:H(z.read(f)) for f in z.infolist() if not f.is_dir()}
+          new={x.relative_to(p).as_posix():H(x.read_bytes()) for x in p.rglob('*') if x.is_file()}
+          assert len(new)==32 and set(new)==set(old)
+          changed={k for k in old if old[k]!=new[k]}
+          assert changed=={'release.json','experiences/alife/index.html','experiences/alife/sw.js'},changed
+          m=json.loads((p/'release.json').read_text())
+          assert m['version']=='0.2.0-rdte.256' and m['arenaVersion']=='0.1.0-rdte.56' and m['channel']=='research-only',m
+          assert m['qualification']=='r257-integrated-follow-smoothing-ux-correctives-research-not-release',m
+          t=json.loads(pathlib.Path('public/release.json').read_text());assert m==t
+          pathlib.Path('r257-evidence/site-delta.json').write_text(json.dumps({'old':old,'new':new,'changed':sorted(changed)},indent=2))
+          PY
+      - name: Compose integrated candidate site (source build + patched ALife)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p composed
+          cp -r dist composed/site
+          rm -rf composed/site/experiences/alife
+          cp -r paired/r197/dist/experiences/alife composed/site/experiences/alife
+          python3 - <<'PY'
+          import pathlib,hashlib
+          p=pathlib.Path('composed/site');H=lambda b:hashlib.sha256(b).hexdigest()
+          files={x.relative_to(p).as_posix():H(x.read_bytes()) for x in p.rglob('*') if x.is_file()}
+          pathlib.Path('r257-evidence/site.sha256').write_text(''.join(d+'  ./'+n+'\n' for n,d in sorted(files.items())))
+          print('composed site files:',len(files))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: r257-integrated-site
+          path: composed/site/
+          if-no-files-found: error
+          retention-days: 30
+      - run: npx playwright install --with-deps chromium
+      - name: Follow smoothing probe (chromium)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node experiments/r256-follow-camera-smoothing/probe.mjs chromium 2>&1 | tee r257-evidence/follow-probe.log
+      - name: R58 human-UX probe (unmodified) against the integrated source build
+        run: node experiments/human-ux-r58/mosaic.mjs chromium
+      - name: WP-B Focus modal focus-management probe
+        run: node experiments/mosaic-focus-modal/focus-probe.mjs chromium
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r257-evidence
+          path: |
+            r257-evidence/
+            r256-evidence/
+            ux-evidence/
+          if-no-files-found: error
+          retention-days: 30
