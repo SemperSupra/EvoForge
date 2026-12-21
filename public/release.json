@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "0.2.0-rc.8",
-  "channel": "release-candidate",
-  "qualification": "pending",
+  "version": "0.2.0-rdte.256",
+  "channel": "research-only",
+  "qualification": "r257-integrated-follow-smoothing-ux-correctives-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,6 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "Integrated MVP release candidate. Mosaic recipes preserve exact engine versions. Arena is experimental and requires functional WebGPU; mobile starts only with explicit consent. Physical-device, thermal and assistive-technology qualification are recorded separately from automated browser evidence.",
-  "arenaVersion": "0.1.0-rdte.16"
+  "notes": "Integrated owner-evaluation candidate: the R241 build plus the smoothed follow camera with the EN/DE/TH follow hint, the WP-A CSS quick fixes (12px compact-Observe text floor, viewport-fit=cover, 44px coarse-pointer floor, modal scroll), WP-B Mosaic Focus modal focus management, and the WP-C launcher primaries with canonical status wording. No simulation change. Exact R197 compute/render programs preserved. Research only — not a release.",
+  "arenaVersion": "0.1.0-rdte.56"
 }
