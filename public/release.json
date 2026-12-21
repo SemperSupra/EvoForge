@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "0.2.0-rc.8",
-  "channel": "release-candidate",
-  "qualification": "pending",
+  "version": "0.2.0-rdte.241",
+  "channel": "research-only",
+  "qualification": "r241-night-quick-controls-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,6 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "Integrated MVP release candidate. Mosaic recipes preserve exact engine versions. Arena is experimental and requires functional WebGPU; mobile starts only with explicit consent. Physical-device, thermal and assistive-technology qualification are recorded separately from automated browser evidence.",
-  "arenaVersion": "0.1.0-rdte.16"
+  "notes": "Owner-evaluation preview of the R241 build. Research only — not a release. This candidate changes launcher presentation and status wording only; no simulation change. Exact R197 compute/render programs preserved.",
+  "arenaVersion": "0.1.0-rdte.55"
 }
