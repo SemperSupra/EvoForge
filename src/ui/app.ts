@@ -72,6 +72,10 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   let gen: GenerationState = { generationId, renderIntentId, candidates: [] };
   const thumbMap = new Map<string, { w:number; h:number; rgba: Uint8ClampedArray; status: "gen"|"ready"|"err" }>();
   let focusCandidateId: string | null = null;
+  let focusReturnEl: HTMLElement | null = null;
+  let focusReturnKey: { lensFocus: string | null; candidateId: string; label: string } | null = null;
+  let pendingFocusRestore: { lensFocus: string | null; candidateId: string; label: string } | null = null;
+  let focusModalKey: string | null = null;
   let radarCandidateId: string | null = null;
   let focusRender: { candidateId: string; w:number; h:number; rgba: Uint8ClampedArray; status: "gen"|"ready"|"err" } | null = null;
 
@@ -566,7 +570,51 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     render();
   }
 
+  const focusableSelector = "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])";
+  function focusModalItems(modal: HTMLElement): HTMLElement[] {
+    return [...modal.querySelectorAll<HTMLElement>(focusableSelector)].filter(n => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== "hidden");
+  }
+  function applyFocusKey(key: { lensFocus: string | null; candidateId: string; label: string }): boolean {
+    if (key.lensFocus) {
+      const lens = el.querySelector<HTMLElement>(`[data-lens-focus="${key.lensFocus}"]`);
+      if (lens) { lens.focus({ preventScroll: true }); return true; }
+    }
+    const scope = key.candidateId ? el.querySelector<HTMLElement>(`.card[data-candidate-id="${key.candidateId}"]`) : null;
+    const match = [...(scope ?? el).querySelectorAll<HTMLElement>("button, [role=\"button\"], canvas")].find(n => (n.getAttribute("aria-label") ?? n.textContent ?? "") === key.label);
+    if (match) { match.focus({ preventScroll: true }); return true; }
+    return false;
+  }
+  function restoreFocusReturn() {
+    const target = focusReturnEl;
+    const key = focusReturnKey;
+    focusReturnEl = null;
+    focusReturnKey = null;
+    focusModalKey = null;
+    if (target && document.contains(target)) { target.focus({ preventScroll: true }); return; }
+    // render() rebuilds the whole surface, so the opener element is normally
+    // destroyed; re-find its replacement by identity, like data-lens-focus.
+    // The interaction-release timer renders once more ~180ms after a close
+    // begun from a control, which would destroy the restored element again,
+    // so the restore is also left pending for that rebuild to re-apply.
+    if (!key) return;
+    applyFocusKey(key);
+    pendingFocusRestore = key;
+  }
+
   function openFocus(id: string) {
+    if (focusCandidateId === null) {
+      // Fresh open: remember the invoking element so close can restore focus
+      // to it, and start with no remembered in-modal control.
+      const ae = document.activeElement;
+      focusReturnEl = ae instanceof HTMLElement && el.contains(ae) ? ae : null;
+      focusReturnKey = focusReturnEl ? {
+        lensFocus: focusReturnEl.getAttribute("data-lens-focus"),
+        candidateId: focusReturnEl.closest<HTMLElement>("[data-candidate-id]")?.dataset.candidateId ?? "",
+        label: focusReturnEl.getAttribute("aria-label") ?? focusReturnEl.textContent ?? ""
+      } : null;
+      pendingFocusRestore = null;
+      focusModalKey = null;
+    }
     focusCandidateId = id;
     cancelReadyTimer();
     scheduleFocusRender(id);
@@ -579,6 +627,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     focusRender = null;
     cancelReadyTimer();
     render();
+    restoreFocusReturn();
   }
 
   async function refreshLibrary() {
@@ -767,6 +816,13 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     if(currentGate()!=="open")stopPresentationTimer();
     if(!journal.reviewing||interactionHeld||focusCandidateId!==null||libraryOpen||document.hidden)stopHistoryTimer();
     const lensFocus=el.contains(document.activeElement)?document.activeElement?.getAttribute("data-lens-focus"):null;
+    if (focusCandidateId !== null) {
+      // The rebuild below destroys the open Focus modal; remember which of its
+      // controls holds focus so it can be restored into the rebuilt modal.
+      const openModal = el.querySelector<HTMLElement>(".modal");
+      const ae = document.activeElement;
+      if (openModal && ae instanceof HTMLElement && openModal.contains(ae)) focusModalKey = ae === openModal ? "dialog" : ae.getAttribute("data-focus-key") ?? focusModalKey;
+    }
     for(const p of el.querySelectorAll<HTMLElement>(".lens-pane"))lensScroll.set(p.id,p.scrollTop);
     const priorScroll=el.querySelector<HTMLElement>(".modalBody")?.scrollTop??0;
     el.innerHTML = "";
@@ -1002,17 +1058,28 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
         focusRender = null;
         cancelReadyTimer();
         render();
+        restoreFocusReturn();
         return;
       }
       const back = document.createElement("div");
       back.className = "modalBack";
       back.onclick = (e) => { if (e.target === back) closeFocus(); };
+      back.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { e.preventDefault(); closeFocus(); return; }
+        if (e.key !== "Tab") return;
+        const items = focusModalItems(modal);
+        if (!items.length) { e.preventDefault(); modal.focus({ preventScroll: true }); return; }
+        const first = items[0], last = items[items.length - 1];
+        const ae = document.activeElement;
+        if (e.shiftKey) { if (ae === first || ae === modal || !modal.contains(ae)) { e.preventDefault(); last.focus({ preventScroll: true }); } }
+        else if (ae === last || ae === modal || !modal.contains(ae)) { e.preventDefault(); first.focus({ preventScroll: true }); }
+      });
 
-      const modal = document.createElement("div"); modal.className = "modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-label","Candidate focus");modal.setAttribute("aria-modal","true");
+      const modal = document.createElement("div"); modal.className = "modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-label","Candidate focus");modal.setAttribute("aria-modal","true");modal.tabIndex = -1; modal.setAttribute("data-focus-key","dialog");
       const mh = document.createElement("div"); mh.className = "modalHead";
       mh.innerHTML = `<b>Focus</b> <span class="small">${c.id}</span>`;
-      const close = document.createElement("button"); close.textContent = "Close"; close.onclick = () => closeFocus();
-      const radarToggle=document.createElement("button");radarToggle.textContent=radarCandidateId===c.id?"Image":"Radar";radarToggle.setAttribute("aria-expanded",String(radarCandidateId===c.id));radarToggle.onclick=()=>{radarCandidateId=radarCandidateId===c.id?null:c.id;render();};mh.append(radarToggle,close); modal.appendChild(mh);
+      const close = document.createElement("button"); close.textContent = "Close"; close.setAttribute("data-focus-key","close"); close.onclick = () => closeFocus();
+      const radarToggle=document.createElement("button");radarToggle.textContent=radarCandidateId===c.id?"Image":"Radar";radarToggle.setAttribute("aria-expanded",String(radarCandidateId===c.id));radarToggle.setAttribute("data-focus-key","radar");radarToggle.onclick=()=>{radarCandidateId=radarCandidateId===c.id?null:c.id;render();};mh.append(radarToggle,close); modal.appendChild(mh);
 
       const body = document.createElement("div"); body.className = "modalBody";
       const canvas2 = document.createElement("canvas"); canvas2.width = 960; canvas2.height = 540; canvas2.style.width = "100%";
@@ -1036,15 +1103,20 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       const frame=document.createElement("div");frame.className="focus-frame";frame.append(canvas2);const panel=renderCandidateRadar(src??undefined);panel.classList.toggle("open",radarCandidateId===c.id);panel.setAttribute("aria-hidden",String(radarCandidateId!==c.id));frame.append(panel);body.append(frame);
       const actions=document.createElement("div");actions.className="focus-actions";
       const items=gen.candidates,at=items.findIndex(x=>x.id===c.id);
-      const action=(label:string,fn:()=>void,disabled=false)=>{const b=document.createElement("button");b.textContent=label;b.disabled=disabled;b.onclick=fn;actions.append(b);};
-      action("Previous",()=>openFocus(items[at-1].id),at===0);
-      action(c.status==="picked"?"Unpick":"Pick",()=>toggleCandidateStatus(c.id,c.status==="picked"?"normal":"picked"),journal.reviewing||c.status==="retired");
-      action(c.status==="skipped"?"Unskip":"Skip",()=>toggleCandidateStatus(c.id,c.status==="skipped"?"normal":"skipped"),journal.reviewing||c.status==="retired");
-      action("Next image",()=>openFocus(items[at+1].id),at===items.length-1);
+      const action=(label:string,fn:()=>void,disabled=false,key?:string)=>{const b=document.createElement("button");b.textContent=label;b.disabled=disabled;if(key)b.setAttribute("data-focus-key",key);b.onclick=fn;actions.append(b);};
+      action("Previous",()=>openFocus(items[at-1].id),at===0,"prev");
+      action(c.status==="picked"?"Unpick":"Pick",()=>toggleCandidateStatus(c.id,c.status==="picked"?"normal":"picked"),journal.reviewing||c.status==="retired","pick");
+      action(c.status==="skipped"?"Unskip":"Skip",()=>toggleCandidateStatus(c.id,c.status==="skipped"?"normal":"skipped"),journal.reviewing||c.status==="retired","skip");
+      action("Next image",()=>openFocus(items[at+1].id),at===items.length-1,"next");
       body.append(actions);
       modal.appendChild(body);
       back.appendChild(modal);
       el.appendChild(back);body.scrollTop=priorScroll;
+      // Move focus into the rebuilt modal: back to the remembered control, or
+      // to the dialog container itself on a fresh open.
+      const restoreKey = focusModalKey;
+      const restoreTarget = restoreKey && restoreKey !== "dialog" ? modal.querySelector<HTMLElement>(`[data-focus-key="${restoreKey}"]`) : null;
+      (restoreTarget ?? modal).focus({ preventScroll: true });
     }
 
     if (libraryOpen) {
@@ -1147,6 +1219,13 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       modal.appendChild(body);
       back.appendChild(modal);
       el.appendChild(back);body.scrollTop=priorScroll;
+    }
+    if (pendingFocusRestore && focusCandidateId === null && !libraryOpen) {
+      // A rebuild (e.g. the interaction-release render) landed after a modal
+      // close restored focus; re-apply the restore to the rebuilt opener.
+      const key = pendingFocusRestore;
+      pendingFocusRestore = null;
+      applyFocusKey(key);
     }
     decorateMosaicChrome(el);
   }
