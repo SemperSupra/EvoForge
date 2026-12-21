@@ -5,7 +5,7 @@
       "id": "mosaic",
       "title": "Mosaic Atelier",
       "description": "Evolve mosaics through artistic motifs, construction techniques, materials, heraldic composition and favorite ancestry.",
-      "status": "Browser-based CPU rendering · versioned recipes",
+      "status": "Works in your browser · nothing to install",
       "actions": [
         {
           "label": "Craft Lab 3.0",
@@ -36,7 +36,7 @@
       "id": "alife",
       "title": "ALife Creature Arena",
       "description": "Watch and influence evolving artificial creatures across seven configurable environments.",
-      "status": "Experimental · WebGPU required · not bit-exact replay",
+      "status": "Needs a WebGPU browser",
       "actions": [
         {
           "label": "Observe",
