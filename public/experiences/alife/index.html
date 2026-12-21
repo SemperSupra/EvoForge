@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#07090c" />
   <title>EvoForge — ALife Creature Arena (experimental)</title>
   <link rel="manifest" href="./manifest.webmanifest" />
@@ -206,7 +206,10 @@ body[data-color-mode="guild"] .faction-card .dot{background:var(--muted)!importa
 @media(max-width:640px){:root{--left-panel-width:min(54vw,330px);--right-panel-width:min(54vw,330px)}}
 @media(max-height:500px) and (pointer:coarse){#hud-left,#hud-right,body.mobile-panel-left #hud-left,body.mobile-panel-right #hud-right{width:min(42vw,350px)!important} :root{--left-panel-width:min(42vw,350px);--right-panel-width:min(42vw,350px)}}
 @media(max-height:500px){#guardian-return{left:auto;right:calc(8px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));transform:none}}
-</style>
+
+    /* WP-A (EvoForge-private #30) F-08: one global coarse-pointer 44px floor for interactive elements (full/Studio surface); additive override placed after the existing rules, replacing nothing. */
+    @media (pointer:coarse){button,select,summary,input[type=checkbox],input[type=radio],input[type=range]{min-height:44px}}
+  </style>
 </head>
 <body data-color-mode="accents">
   <canvas id="canvas" tabindex="0" aria-label="Artificial life simulation arena" aria-describedby="navigation-help"></canvas>
