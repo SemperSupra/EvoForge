@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "0.2.0-rdte.256",
   "channel": "research-only",
-  "qualification": "r257-integrated-follow-smoothing-ux-correctives-research-not-release",
+  "qualification": "r258-interventions-state-machines-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,6 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "Integrated owner-evaluation candidate: the R241 build plus the smoothed follow camera with the EN/DE/TH follow hint, the WP-A CSS quick fixes (12px compact-Observe text floor, viewport-fit=cover, 44px coarse-pointer floor, modal scroll), WP-B Mosaic Focus modal focus management, and the WP-C launcher primaries with canonical status wording. No simulation change. Exact R197 compute/render programs preserved. Research only — not a release.",
+  "notes": "Follow-up owner-evaluation candidate on the R257 integrated build: interactive-element state-machine fixes (EvoForge-private #32) \u2014 a dedicated Swarm Worms rail button with the species fixed while armed, no silent drops (visible confirmations and refusal reasons in the tool status, honest surprise-meteor receipts), one aligned strike guard set, lightning cooldown countdown, cancel-after-descent explanation, surprise active-state legibility, and clock-drift hardening in the intervention step. Interaction layer only; no simulation change. Exact R197 compute/render programs preserved. Research only \u2014 not a release.",
   "arenaVersion": "0.1.0-rdte.56"
 }
