@@ -1,0 +1,24 @@
+{
+  "os": "linux",
+  "mode": "headed",
+  "node": "v20.20.2",
+  "results": [
+    {
+      "combo": "d-headed-c",
+      "headless": false,
+      "args": [
+        "--enable-unsafe-swiftshader",
+        "--use-vulkan=swiftshader",
+        "--enable-features=Vulkan,WebGPU",
+        "--disable-vulkan-surface"
+      ],
+      "browserVersion": "159.0.8154.58",
+      "result": {
+        "gpuInNavigator": true,
+        "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+        "webgl2Renderer": "ANGLE (Mesa, llvmpipe (LLVM 22.1.2 256 bits), OpenGL 4.6)",
+        "adapter": null
+      }
+    }
+  ]
+}
