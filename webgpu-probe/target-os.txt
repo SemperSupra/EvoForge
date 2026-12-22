@@ -1,1 +1,1 @@
-windows-latest
+ubuntu-latest
