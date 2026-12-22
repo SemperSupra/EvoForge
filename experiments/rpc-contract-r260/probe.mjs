@@ -1,4 +1,5 @@
 // INTEGRATION RE-POINT (r261, 2026-12-22): probe hash assert re-pointed exact-hash to the integrated r258+r259+r260 ALife output 5a47c128… (chain WP-D then WP-E); assertions otherwise unchanged.
+// INTEGRATION RE-POINT (r262, 2026-12-22): probe hash assert re-pointed exact-hash to the r262 output 086d065c… (chain …WP-E then follow-centroid); assertions otherwise unchanged.
 // R260 RPC contract probe (WP-E, EvoForge-private #30, F-10): asserts the
 // additive DX contract against the patched paired-dist ALife in headless
 // Chromium — (1) failing RPC calls surface errors carrying a stable `code`
@@ -11,7 +12,7 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {serve} from '../human-ux-r58/server.mjs';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve} from 'node:path';
 const root=process.cwd(),out=resolve('rpc-contract-r260-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'5a47c1284666d71bb7a9a80280cf17af07c84c8e52ecd029d0dfc105bc5de42c','patched ALife hash');
+assert.equal(H(html),'086d065c4df349ce87545d935c502eca9b36969d92aa0c98fb350e5c666f853b','patched ALife hash');
 // Part 1 — source assertions on the patched bytes.
 const HOOKS=['world-start','check-graphics','pause','lite-pause','night-toggle','creature-focus-select','creature-focus-home','tool-navigate','tool-beacon','tool-spawn','tool-worms','tool-lightning','tool-meteor','tool-stop','strike-meteor','strike-lightning','strike-cancel','strike-place'];
 for(const h of HOOKS)assert.ok(html.includes('data-testid="'+h+'"'),'hook missing: '+h);
