@@ -73,8 +73,12 @@ const rowB={id:'observe-lite-focus-contract',status:'NOT_RUN',errors:[],checks:{
 try{
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
  const page=await ctx.newPage();page.on('pageerror',e=>rowB.errors.push(String(e)));page.setDefaultTimeout(30000);
- await page.goto(server.base+'experiences/alife/index.html?profile=observe-lite&mode=observe&backend=webgl2&lang=en');
- await page.waitForFunction(()=>{const f=window.__ARENA_RPC__?.getCreatureFocus?.();return f&&f.available===true;},null,{timeout:180000});
+ await page.goto(server.base+'experiences/alife/index.html?profile=observe-lite&mode=observe&backend=webgl2&lang=en&starter=temperate/balanced/rich');
+ await page.locator('#mobile-start').waitFor({state:'visible'});
+ await page.locator('#scene-starter').selectOption('temperate/balanced/rich');
+ await page.locator('[data-testid="world-start"]').click();
+ await page.waitForFunction(()=>{const s=window.__ARENA_RPC__?.getState();return s?.phase==='error'||s?.telemetry?.tick>=30;},null,{timeout:180000});
+ await page.waitForFunction(()=>{const f=window.__ARENA_RPC__?.getCreatureFocus?.();return f&&f.available===true;},null,{timeout:60000});
  for(const h of ['night-toggle','creature-focus-select','lite-pause'])assert.ok(await page.locator('[data-testid="'+h+'"]').count()===1,'hook not in DOM: '+h);
  rowB.checks.hooksLite=true;
  const focus0=await grab(page,()=>window.__ARENA_RPC__.getCreatureFocus());
