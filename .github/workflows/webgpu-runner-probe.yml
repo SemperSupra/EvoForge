@@ -1,21 +1,22 @@
 name: webgpu-runner-probe
 
 # Scratch experiment (EvoForge-private #33): can a GitHub-hosted runner give
-# headless/stable Chrome a WebGPU adapter? workflow_dispatch only.
-# Results are committed back to the scratch branch under webgpu-probe/results/
-# so they can be read through the API (logs/artifacts are not API-readable
-# through our connector).
+# stable Chrome a WebGPU adapter? Push-triggered on the scratch branch only
+# (workflow_dispatch requires the file on the default branch, which this
+# experiment must not touch). Target OS is read from webgpu-probe/target-os.txt
+# on the branch. Results are committed back to the scratch branch under
+# webgpu-probe/results/ so they can be read through the API (logs/artifacts
+# are not readable through our connector). GITHUB_TOKEN pushes do not
+# retrigger workflows, and the path filter excludes results/ anyway.
 
 on:
-  workflow_dispatch:
-    inputs:
-      target_os:
-        description: Runner OS
-        type: choice
-        options:
-          - ubuntu-latest
-          - windows-latest
-        default: ubuntu-latest
+  push:
+    branches:
+      - rdte/webgpu-runner-probe
+    paths:
+      - .github/workflows/webgpu-runner-probe.yml
+      - webgpu-probe/probe.mjs
+      - webgpu-probe/target-os.txt
 
 permissions:
   contents: write
@@ -25,8 +26,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      os: ${{ steps.t.outputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: rdte/webgpu-runner-probe
+      - id: t
+        shell: bash
+        run: |
+          OS=$(tr -d ' \r\n' < webgpu-probe/target-os.txt)
+          echo "target os: $OS"
+          echo "os=$OS" >> "$GITHUB_OUTPUT"
+
   probe:
-    runs-on: ${{ inputs.target_os }}
+    needs: gate
+    runs-on: ${{ needs.gate.outputs.os }}
     timeout-minutes: 30
     steps:
       - name: Checkout scratch branch
@@ -70,7 +87,7 @@ jobs:
         shell: bash
         working-directory: webgpu-probe
         env:
-          RESULTS_FILE: results/${{ inputs.target_os }}-headless.json
+          RESULTS_FILE: results/${{ needs.gate.outputs.os }}-headless.json
         run: |
           mkdir -p results
           node probe.mjs
@@ -81,7 +98,7 @@ jobs:
         working-directory: webgpu-probe
         env:
           PROBE_MODE: headed
-          RESULTS_FILE: results/${{ inputs.target_os }}-headed.json
+          RESULTS_FILE: results/${{ needs.gate.outputs.os }}-headed.json
         run: |
           sudo apt-get install -y -qq xvfb
           xvfb-run -a node probe.mjs
@@ -92,5 +109,5 @@ jobs:
           git config user.name "webgpu-runner-probe"
           git config user.email "webgpu-runner-probe@localhost"
           git add webgpu-probe/results
-          git commit -m "webgpu probe results ${{ inputs.target_os }} run ${{ github.run_id }}" || echo "nothing to commit"
+          git commit -m "webgpu probe results ${{ needs.gate.outputs.os }} run ${{ github.run_id }}" || echo "nothing to commit"
           git push origin HEAD:rdte/webgpu-runner-probe
