@@ -93,7 +93,7 @@ export function mountLauncher(root:HTMLElement){
    const code=node("details","research-section");code.append(node("summary",undefined,"Inspect the implementation"));for(const path of article.paths){const a=node("a",undefined,path);a.href="https://github.com/SemperSupra/EvoForge/blob/rdte/launcher-status/"+path;const line=node("p");line.append(a);code.append(line);}research.append(code);
    h.focus();window.scrollTo(0,0);
  }
- function actionLink(action:Action){const a=node("a","launcher-launch",action.label);a.href=action.href;return a;}
+ function actionLink(action:Action){const a=node("a","launcher-launch",action.label);a.href=action.href;a.dataset.testid="launcher-action";a.dataset.action=action.label;return a;}
  // One primary action per experience on the first screen: "Start Mosaic" for
  // Mosaic, Observe/Play for the Arena. The five Mosaic variants keep their
  // original labels and destinations, disclosed under "More versions".
