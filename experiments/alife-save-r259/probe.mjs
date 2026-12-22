@@ -1,3 +1,4 @@
+// INTEGRATION RE-POINT (r263, 2026-12-22): probe hash assert re-pointed exact-hash to the r263 output 19b8b7df… (chain …follow-centroid then coverage-fixes D-01..D-04 + CR-1, EvoForge-private #33); assertions otherwise unchanged.
 // INTEGRATION RE-POINT (r261, 2026-12-22): probe hash assert re-pointed exact-hash to the integrated r258+r259+r260 ALife output 5a47c128… (chain WP-D then WP-E); assertions otherwise unchanged.
 // INTEGRATION RE-POINT (r262, 2026-12-22): probe hash assert re-pointed exact-hash to the r262 output 086d065c… (chain …WP-E then follow-centroid); assertions otherwise unchanged.
 // R259 ALife save/checkpoint probe (EvoForge-private #30 WP-D): proves the
@@ -11,7 +12,7 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {serve} from '../human-ux-r58/server.mjs';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve} from 'node:path';
 const root=process.cwd(),out=resolve('alife-save-r259-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'086d065c4df349ce87545d935c502eca9b36969d92aa0c98fb350e5c666f853b','patched ALife hash');
+assert.equal(H(html),'19b8b7df41f23b6f6c0b2e77282197fb5f86ef86a392c8a851964168ec638028','patched ALife hash');
 // Source assertions for the checkpoint carriers.
 assert.ok(html.includes("evoforge.alife.checkpoint.v1"),'checkpoint key missing');
 assert.ok(html.includes('Resume last world setup'),'resume offer missing');
