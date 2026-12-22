@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "0.2.0-rdte.256",
   "channel": "research-only",
-  "qualification": "r261-integrated-interventions-save-rpc-contract-research-not-release",
+  "qualification": "r262-integrated-follow-centroid-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,6 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "Integrated owner-evaluation candidate combining the R258 interventions build (EvoForge-private #32: dedicated Swarm Worms rail button, no silent drops, one aligned strike guard set, lightning cooldown countdown, clock-drift hardening), WP-D ALife save/checkpoint (#30 F-09: world setup checkpointed on this device on pause/leave, start dialog offers 'Resume last world setup' after a reload; restore is partial by architecture and labelled as such in the offer itself — seed, settings, species, controls, terrain craters and camera restored exactly, creatures restart from the world seed and evolution does not carry over), and WP-E RPC contract (#30 F-10: structured RPC error codes + remediation, additive rpcContract version evoforge.arena-rpc.v1, stable data-testid hooks). Patch chain order WP-D then WP-E so the RPC wrapper also covers the checkpoint methods. Additive interaction/DX layer only; no simulation change, no RPC signature or schema change. Exact R197 compute/render programs preserved. Research only — not a release.",
+  "notes": "Integrated owner-evaluation candidate combining the R258 interventions build (EvoForge-private #32: dedicated Swarm Worms rail button, no silent drops, one aligned strike guard set, lightning cooldown countdown, clock-drift hardening), WP-D ALife save/checkpoint (#30 F-09: world setup checkpointed on this device on pause/leave, start dialog offers 'Resume last world setup' after a reload; restore is partial by architecture and labelled as such in the offer itself \u2014 seed, settings, species, controls, terrain craters and camera restored exactly, creatures restart from the world seed and evolution does not carry over), and WP-E RPC contract (#30 F-10: structured RPC error codes + remediation, additive rpcContract version evoforge.arena-rpc.v1, stable data-testid hooks). Patch chain order WP-D then WP-E so the RPC wrapper also covers the checkpoint methods. Additive interaction/DX layer only; no simulation change, no RPC signature or schema change. Exact R197 compute/render programs preserved. Research only \u2014 not a release. R262 follow-centroid (#29 follow-up, owner report at the r261 check): the observe-lite follow camera and focus marker anchor to the sampled body centroid (mean of the creature's node positions in the sampled node buffer) instead of the first-node (head) position, so circling creatures stay centred in frame; the roster head position is unchanged for other consumers. Per-node mass is not exposed in the sampled buffers, so the anchor is the geometric centre of the body, not a mass-weighted integral.",
   "arenaVersion": "0.1.0-rdte.56"
 }
