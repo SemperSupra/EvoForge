@@ -1,0 +1,96 @@
+name: webgpu-runner-probe
+
+# Scratch experiment (EvoForge-private #33): can a GitHub-hosted runner give
+# headless/stable Chrome a WebGPU adapter? workflow_dispatch only.
+# Results are committed back to the scratch branch under webgpu-probe/results/
+# so they can be read through the API (logs/artifacts are not API-readable
+# through our connector).
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_os:
+        description: Runner OS
+        type: choice
+        options:
+          - ubuntu-latest
+          - windows-latest
+        default: ubuntu-latest
+
+permissions:
+  contents: write
+
+concurrency:
+  group: webgpu-runner-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ${{ inputs.target_os }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout scratch branch
+        uses: actions/checkout@v4
+        with:
+          ref: rdte/webgpu-runner-probe
+
+      - name: Chrome presence and version (informational)
+        shell: bash
+        run: |
+          echo "runner.os=$RUNNER_OS"
+          which google-chrome google-chrome-stable chrome 2>/dev/null || true
+          google-chrome --version 2>/dev/null || google-chrome-stable --version 2>/dev/null || true
+          ls "/c/Program Files/Google/Chrome/Application/chrome.exe" 2>/dev/null || true
+          ls "/usr/bin" 2>/dev/null | grep -i chrom || true
+
+      - name: Install Chrome stable if missing (ubuntu)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if ! command -v google-chrome >/dev/null 2>&1; then
+            wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ./google-chrome-stable_current_amd64.deb
+          fi
+          google-chrome --version
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install playwright-core (no browser download)
+        shell: bash
+        working-directory: webgpu-probe
+        run: |
+          npm init -y >/dev/null 2>&1
+          npm install playwright-core@1.49.1
+
+      - name: Probe headless flag matrix (stable Chrome, channel chrome)
+        shell: bash
+        working-directory: webgpu-probe
+        env:
+          RESULTS_FILE: results/${{ inputs.target_os }}-headless.json
+        run: |
+          mkdir -p results
+          node probe.mjs
+
+      - name: Probe headed under xvfb, combo c (ubuntu only)
+        if: runner.os == 'Linux'
+        shell: bash
+        working-directory: webgpu-probe
+        env:
+          PROBE_MODE: headed
+          RESULTS_FILE: results/${{ inputs.target_os }}-headed.json
+        run: |
+          sudo apt-get install -y -qq xvfb
+          xvfb-run -a node probe.mjs
+
+      - name: Commit results back to scratch branch
+        shell: bash
+        run: |
+          git config user.name "webgpu-runner-probe"
+          git config user.email "webgpu-runner-probe@localhost"
+          git add webgpu-probe/results
+          git commit -m "webgpu probe results ${{ inputs.target_os }} run ${{ github.run_id }}" || echo "nothing to commit"
+          git push origin HEAD:rdte/webgpu-runner-probe
