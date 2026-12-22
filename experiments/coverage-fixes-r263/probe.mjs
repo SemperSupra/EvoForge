@@ -1,3 +1,4 @@
+// INTEGRATION RE-POINT + D-02 ADAPTATION (r264, 2026-12-22): hash assert re-pointed exact-hash to the r264 output 82819f6a…. The D-02 chip structure is superseded by r264 (owner direction, #33 comment 7945854305): the chip is now itself the cancel <button id="meteor-chip"> and the inner #meteor-cancel element is retired, so the D-02 row's two #meteor-cancel references now target #meteor-chip and the source-fragment list asserts data-testid="meteor-chip" + the 'tap to cancel' label. All other assertions unchanged.
 // R263 coverage-fixes probe (EvoForge-private #33 D-01..D-04 + CR-1):
 // proves the audit fixes observably against the patched paired-dist
 // ALife, on the real journeys the audit exercised —
@@ -19,9 +20,9 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {serve} from '../human-ux-r58/server.mjs';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve} from 'node:path';
 const root=process.cwd(),out=resolve('coverage-fixes-r263-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'19b8b7df41f23b6f6c0b2e77282197fb5f86ef86a392c8a851964168ec638028','patched ALife hash');
+assert.equal(H(html),'82819f6a7451400bd9055f131ebdd0e084dddf299bde681406308c4e0b292e5e','patched ALife hash');
 // Source assertions for the carriers.
-for(const frag of ['id="meteor-chip"','id="meteor-cancel"','Fertilize · tap terrain to feed flora','function fertilizeAt(','min(1000u,flora[i]+p.amount)','offerCheckpointResumePanel','Arena family ','pillar layout and terrain rebuild at the next world reset','Not applied · Reset world before changing arena family.','Spawn · '])assert.ok(html.includes(frag),'missing fragment: '+frag);
+for(const frag of ['id="meteor-chip"','data-testid="meteor-chip"','tap to cancel','Fertilize · tap terrain to feed flora','function fertilizeAt(','min(1000u,flora[i]+p.amount)','offerCheckpointResumePanel','Arena family ','pillar layout and terrain rebuild at the next world reset','Not applied · Reset world before changing arena family.','Spawn · '])assert.ok(html.includes(frag),'missing fragment: '+frag);
 assert.ok(!html.includes('title="Place species spawn"'),'stale plant label present');
 process.chdir(resolve(root,'paired/r197'));const server=await serve();process.chdir(root);
 const receipt={source:process.env.GITHUB_SHA,scope:'R263 coverage fixes D-01..D-04 + CR-1: visible/honest feedback for spawn species, meteor cancel chip, desktop-Play resume, arena families; Fertilize tool with WebGPU effect (gated) and honest WebGL2 refusal; synthetic only',rows:[],status:'NOT_RUN'};
@@ -114,8 +115,8 @@ try{
  await page.waitForFunction(()=>{const c=document.getElementById('meteor-chip');return c&&!c.hidden;},null,{timeout:30000});
  const chipText=await page.locator('#meteor-chip-text').textContent();rowA.checks.chipCountdown=chipText;
  assert.ok(/Meteor · \d+ ticks to descent/.test(chipText),'chip countdown wrong: '+chipText);
- assert.equal(await page.locator('#meteor-cancel').isEnabled(),true,'chip Cancel must be enabled in countdown');
- await page.locator('#meteor-cancel').click();
+ assert.equal(await page.locator('#meteor-chip').isEnabled(),true,'chip Cancel must be enabled in countdown');
+ await page.locator('#meteor-chip').click();
  await page.waitForFunction(()=>window.__ARENA_RPC__.getState().interventions.pending===null,null,{timeout:30000});
  assert.equal(await page.evaluate(()=>document.getElementById('meteor-chip').hidden),true,'chip must hide after cancel');
  st=await toolStatus(page);rowA.checks.afterChipCancel=st;
