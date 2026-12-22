@@ -32,6 +32,16 @@ if (process.env.PROBE_MODE === 'headed') {
     { id: 'a-unsafe-swiftshader', headless: true, args: ['--enable-unsafe-swiftshader'] },
     { id: 'b-a-plus-angle-swiftshader', headless: true, args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] },
     { id: 'c-vulkan-swiftshader', headless: true, args: COMBO_C },
+    {
+      id: 'e-webgpu-adapter-swiftshader',
+      headless: true,
+      args: ['--enable-unsafe-swiftshader', '--use-webgpu-adapter=swiftshader'],
+    },
+    {
+      id: 'f-c-plus-webgpu-adapter-swiftshader',
+      headless: true,
+      args: [...COMBO_C, '--use-webgpu-adapter=swiftshader'],
+    },
   ];
 }
 
