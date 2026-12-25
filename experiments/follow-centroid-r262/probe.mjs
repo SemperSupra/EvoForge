@@ -1,4 +1,4 @@
-// INTEGRATION RE-POINT (r267, 2026-12-25): probe hash assert re-pointed exact-hash to the r267 output db0b0709… (chain …coherent-journeys then polish: spawn-menu portal + viewport fit, pause-save toast lands with the pause, toast countdown from first paint, EvoForge-private #31 comment 8062212360); assertions otherwise unchanged.
+// INTEGRATION RE-POINT (r272, 2026-12-25): probe hash assert re-pointed exact-hash to the r272 output 9099ff40… (chain …polish-r267 then demo-nav-r272: slim inter-demo tab strip injected into both ALife shells, the toolbars' home/Exit anchors removed, EvoForge-private #35); assertions otherwise unchanged.
 // INTEGRATION RE-POINT (r263, 2026-12-22): probe hash assert re-pointed exact-hash to the r263 output 19b8b7df… (chain …follow-centroid then coverage-fixes D-01..D-04 + CR-1, EvoForge-private #33); assertions otherwise unchanged.
 // R262 follow-centroid probe (EvoForge-private #29 follow-up).
 // Part 1 (node, synthetic): a rigid arc-of-nodes creature rotating in a
@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {serve} from '../human-ux-r58/server.mjs';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve} from 'node:path';import vm from 'node:vm';
 const root=process.cwd(),out=resolve('follow-centroid-r262-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'db0b0709f6793577a48e3d746e5e97414a7f170d931b86f670e110833210fb4c','paired ALife is not the exact R262 output');
+assert.equal(H(html),'9099ff40404d5ac378391ea904812da18a22e2be11b5bad84d16129027a71018','paired ALife is not the exact R262 output');
 // ---------- Part 1: synthetic circling creature ----------
 const policy=vm.runInNewContext(html.split('// R256_FOLLOW_POLICY_BEGIN')[1].split('// R256_FOLLOW_POLICY_END')[0]+'\n({followDeadZone,followGoal,followEase,followStep})');
 const centroidFn=vm.runInNewContext(html.split('// R262_FOLLOW_CENTROID_BEGIN')[1].split('// R262_FOLLOW_CENTROID_END')[0]+'\n(rosterCentroid)');
