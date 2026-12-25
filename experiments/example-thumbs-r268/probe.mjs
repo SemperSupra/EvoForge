@@ -62,10 +62,10 @@ try{
  const launcher=await readFile('src/ui/launcher.ts','utf8');
  const styles=await readFile('src/ui/styles.css','utf8');
  const release=JSON.parse(await readFile('public/release.json','utf8'));
- // Re-pointed at r271 (exact-string pin, reason: the integrated
- // candidate's qualification advances one batch (r272); the r268 covers
+ // Re-pointed at r273 (exact-string pin, reason: the integrated
+ // candidate's qualification advances one batch; the r268 covers
  // content this probe guards is unchanged).
- assert.equal(release.qualification,'r272-integrated-demo-nav-research-not-release','release.json qualification must be the r272 string');
+ assert.equal(release.qualification,'r273-integrated-gate-fix-research-not-release','release.json qualification must be the r273 string');
  for(const id of IDS)assert.ok(launcher.includes('src="./examples/\'+d.id+\'.webp"'),'launcher must wire the example asset for '+id);
  assert.ok(launcher.includes('EXAMPLE_ALT'),'launcher must carry the trilingual EXAMPLE_ALT record');
  assert.ok(!launcher.includes('Inline, lightweight illustrative covers'),'the old illustrative-cover code must be gone');
