@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "0.2.0-rdte.256",
   "channel": "research-only",
-  "qualification": "r273-integrated-gate-fix-research-not-release",
+  "qualification": "r274-integrated-alpine-pins-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,6 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "R273 integrated candidate: the dist gate (scripts/verify-dist.mjs) is modernized to the current product — the r268 examples/ directory and its seven artifacts are allowlisted exactly, the package arena identity 0.1.0-rdte.56 is asserted separately from the source-shell identity (0.1.0-rdte.16, dual 0.1.0-rdte.17), and the provenance expectations name this candidate line (0.2.0-rdte.256 / research-only) instead of the retired R107-era candidate. No check was dropped: the gate still rejects unexpected directories, unexpected artifacts, missing artifacts and any identity mismatch, proven in this batch's probe against the clean build and deliberately corrupted copies. Product bytes are unchanged from the r272 candidate; the composed site differs only in this manifest's qualification and notes. Research preview only; not a release.",
+  "notes": "R274 integrated candidate: the Alpine compiler image pins are refreshed to the Alpine v3.24 index's current exact versions (nodejs 24.24.0-r0, sqlite-libs 3.54.1-r1; all other Dockerfile.compiler pins verified unchanged against the index) and scripts/build-alpine-candidate.sh's stale sha pins are refreshed from recomputed evidence (package_sha recomputed from the current package.json, lockfile_sha re-verified, manifest_sha refreshed from this candidate's observed-manifest run). Qualification machinery only: product bytes are unchanged from the r273 candidate; the composed site differs only in this manifest's qualification and notes. Research preview only; not a release.",
   "arenaVersion": "0.1.0-rdte.56"
 }
