@@ -1,4 +1,4 @@
-// INTEGRATION RE-POINT (r266, 2026-12-25): probe hash assert re-pointed exact-hash to the r266 output ff1487c7… (chain …launcher-lite then coherent-journeys: verdict toasts via directToolFeedback + save/resume toast hooks + lite legend spacing, EvoForge-private #33); assertions otherwise unchanged.
+// INTEGRATION RE-POINT (r267, 2026-12-25): probe hash assert re-pointed exact-hash to the r267 output db0b0709… (chain …coherent-journeys then polish: spawn-menu portal + viewport fit, pause-save toast lands with the pause, toast countdown from first paint, EvoForge-private #31 comment 8062212360); Row C source fragment for menu.style.bottom adapted to the r267 portal implementation (fixed viewport coordinates); behavioural assertions unchanged.
 // R265 launcher-lite probe (EvoForge-private #31 comment 8058320832;
 // Paco's delegated review of the r264 preview, CONCERNs 1 and 2):
 //   Row A (launcher, WebGPU adapter present — simulated by a
@@ -24,9 +24,9 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {createServer} from 'node:http';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve,sep,extname} from 'node:path';
 const root=process.cwd(),out=resolve('launcher-lite-r265-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'ff1487c72a7f2272eeee46321d2c2663b8702cccf596ae2d1ec1758566f01226','patched ALife hash');
+assert.equal(H(html),'db0b0709f6793577a48e3d746e5e97414a7f170d931b86f670e110833210fb4c','patched ALife hash');
 // Source assertions for the menu carrier.
-for(const frag of ["menu.dataset.direction=up?'up':'down'",'max-height:min(288px,60vh);overflow-y:auto;',"menu.style.bottom=up?'calc(100% + 4px)':'auto'"])assert.ok(html.includes(frag),'missing fragment: '+frag);
+for(const frag of ["menu.dataset.direction=up?'up':'down'",'max-height:min(288px,60vh);overflow-y:auto;',"menu.style.bottom=up?(window.innerHeight-r.top+4)+'px':'auto'"])assert.ok(html.includes(frag),'missing fragment: '+frag);
 async function serveRoot(dir){
  const base=resolve(dir),mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.wasm':'application/wasm'};
  const server=createServer(async(req,res)=>{try{const u=new URL(req.url,'http://localhost');let rel=u.pathname.slice(1);if(!rel||rel.endsWith('/'))rel+='index.html';const p=resolve(base,decodeURIComponent(rel));if(!p.startsWith(base+sep))throw Error('path');const bytes=await readFile(p);if(res.destroyed)return;res.writeHead(200,{'content-type':mime[extname(p)]||'application/octet-stream'});res.end(bytes);}catch{if(res.destroyed)return;if(!res.headersSent)res.writeHead(404);res.end();}});
