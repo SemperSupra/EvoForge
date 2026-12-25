@@ -10,7 +10,8 @@
 //      meteor cancelled, pause-save, resume) raise meteor-chip-model
 //      toasts while #tool-status keeps the state line and #event-log
 //      keeps the detail; arming messages do NOT toast. Mosaic Favorite
-//      fills its star (aria-pressed) and toasts; Pick toasts.
+//      fills its star (aria-pressed) and toasts (R271: the overlay
+//      toggle; the Pick segment became the funnel oracle — see Row B2).
 //   C  Mosaic transport clarity: Play shows a progress surface within
 //      1s and it advances; the step/pause verbs and the two speed
 //      systems carry point-of-use explanations (titles).
@@ -192,27 +193,42 @@ const mosaicPage=async(ctx,variant)=>{
 };
 const mosaicToasts=page=>page.evaluate(()=>[...document.querySelectorAll('.toast-stack .toast')].map(t=>t.textContent));
 
-// ---------- Row B2: Mosaic Favorite + Pick toasts, star state ----------
-const rowB2={id:'mosaic-favorite-pick-toasts',status:'NOT_RUN',errors:[],checks:{}};
+// ---------- Row B2: Mosaic Favorite overlay, star state, funnel ----------
+// R271 re-point (EvoForge-private #34; assertions not weakened): the
+// Favorite control moved from the deleted .candidate-actions footer
+// onto the artwork as .fav-overlay — same locator target by aria-label,
+// same pressed/glyph/toast/Library assertions. The Pick segment's
+// subject was deleted by the owner's model change (Pick/Skip no longer
+// exist); it is replaced by (a) asserting the button row and its verbs
+// are absent, (b) the funnel oracle — the favorited candidate is the
+// sole member of the final "Human picks" stage, the pool semantics the
+// Pick verb used to express — and (c) the toggle-off toast.
+const rowB2={id:'mosaic-favorite-overlay',status:'NOT_RUN',errors:[],checks:{}};
 try{
  const {browser,ctx}=await launch({width:1280,height:800});
  const page=await mosaicPage(ctx,'mosaic');page.on('pageerror',e=>rowB2.errors.push(String(e)));
- const favBtn=page.locator('.grid .card').first().locator('.candidate-actions button[aria-label="Favorite"]');
+ const favBtn=page.locator('.grid .card').first().locator('.fav-overlay');
  assert.equal(await favBtn.getAttribute('aria-pressed'),'false','star must start unpressed');
  assert.equal((await favBtn.textContent()).trim(),'☆','star must start hollow');
  await favBtn.click();
- await page.waitForFunction(()=>{const b=document.querySelector('.grid .card .candidate-actions button[aria-label="Favorite"]');return b&&b.getAttribute('aria-pressed')==='true';},null,{timeout:15000});
+ await page.waitForFunction(()=>{const b=document.querySelector('.grid .card .fav-overlay');return b&&b.getAttribute('aria-pressed')==='true';},null,{timeout:15000});
  rowB2.checks.starPressedAfterFavorite=true;
- assert.equal((await page.locator('.grid .card').first().locator('.candidate-actions button[aria-label="Favorite"]').textContent()).trim(),'★','star must fill at the point of use');
+ assert.equal((await page.locator('.grid .card').first().locator('.fav-overlay').textContent()).trim(),'★','star must fill at the point of use');
  await page.waitForFunction(()=>[...document.querySelectorAll('.toast-stack .toast')].some(t=>t.textContent.includes('Saved to Library')),null,{timeout:15000});
  rowB2.checks.favoriteToast=true;
  const libBadge=await page.evaluate(()=>document.querySelector('.lib-count')?.textContent??null);
  rowB2.checks.libraryBadge=libBadge;
  assert.equal(libBadge,'1','Library must carry the favorites count after a save');
- const pickBtn=page.locator('.grid .card').first().locator('.candidate-actions button[aria-label="Pick"]');
- await pickBtn.click();
- await page.waitForFunction(()=>[...document.querySelectorAll('.toast-stack .toast')].some(t=>t.textContent.includes('Picked')),null,{timeout:15000});
- rowB2.checks.pickToast=true;
+ const rowState=await page.evaluate(()=>({actions:document.querySelectorAll('.candidate-actions').length,verbs:[...document.querySelectorAll('.grid .card button')].filter(b=>/^(Pick|Unpick|Skip|Unskip)$/.test(b.getAttribute('aria-label')||'')).length,funnel:[...document.querySelectorAll('.lens-stage-list button')].map(b=>b.textContent||'')}));
+ assert.equal(rowState.actions,0,'the candidate-actions row must not exist');
+ assert.equal(rowState.verbs,0,'Pick/Skip verbs must not exist on cards');
+ rowB2.checks.noPickSkipRow=true;
+ assert.ok(rowState.funnel.some(t=>/^Human picks · 1 ·/.test(t)),'the favorited candidate must be the sole Human picks member: '+JSON.stringify(rowState.funnel));
+ rowB2.checks.funnelHumanPicks=true;
+ await favBtn.click();
+ await page.waitForFunction(()=>[...document.querySelectorAll('.toast-stack .toast')].some(t=>t.textContent.includes('Favorite removed')),null,{timeout:15000});
+ rowB2.checks.unfavoriteToast=true;
+ assert.equal(await favBtn.getAttribute('aria-pressed'),'false','star must release on toggle off');
  // Toasts auto-dismiss without any further interaction.
  await page.waitForFunction(()=>document.querySelectorAll('.toast-stack .toast').length===0,null,{timeout:15000});
  rowB2.checks.autoDismiss=true;
