@@ -27,7 +27,8 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {createServer} from 'node:http';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve,sep,extname} from 'node:path';
 const root=process.cwd(),out=resolve('polish-r267-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'db0b0709f6793577a48e3d746e5e97414a7f170d931b86f670e110833210fb4c','patched ALife hash');
+// INTEGRATION RE-POINT (r272, 2026-12-25): hash assert re-pointed exact-hash to the r272 output 9099ff40… (demo-nav-r272 patch chained after this batch's patch; the r267 polish content this probe guards is unchanged, EvoForge-private #35).
+assert.equal(H(html),'9099ff40404d5ac378391ea904812da18a22e2be11b5bad84d16129027a71018','patched ALife hash');
 for(const frag of ['document.body.appendChild(menu)',"if(pauseSaved)showToast('World setup saved on this device')",'requestAnimationFrame(()=>{setTimeout(()=>{t.remove();},5000);});',"menu.style.bottom=up?(window.innerHeight-r.top+4)+'px':'auto'"])assert.ok(html.includes(frag),'missing fragment: '+frag);
 // Page-hide checkpoint writes stay toast-free by design (checked in
 // this batch): both handlers call saveCheckpoint('page-hide')
