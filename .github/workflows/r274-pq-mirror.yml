@@ -1,12 +1,10 @@
 name: R274 PQ build-job mirror (scratch, EvoForge-private #31)
 on:
+  push:
+    branches: [rdte/alpine-pins-r274-scratch]
   workflow_dispatch:
-    inputs:
-      mode:
-        description: 'build-alpine-candidate.sh mode'
-        type: choice
-        options: [observe, qualify]
-        default: observe
+env:
+  MIRROR_MODE: observe
 permissions:
   contents: read
   actions: read
@@ -48,7 +46,7 @@ jobs:
       - name: Rebuild from public pinned sources, then run two offline application builds
         run: |
           set -euo pipefail
-          if [ "${{ inputs.mode }}" = observe ]; then
+          if [ "$MIRROR_MODE" = observe ]; then
             bash scripts/build-alpine-candidate.sh "$RUNNER_TEMP/candidate" "$GITHUB_SHA" --observe-manifest
           else
             bash scripts/build-alpine-candidate.sh "$RUNNER_TEMP/candidate" "$GITHUB_SHA"
@@ -59,7 +57,7 @@ jobs:
           cmp debian-evidence/dist.sha256 evidence/dist-1.sha256
           cp debian-evidence/dist.sha256 evidence/debian-dist.sha256
       - name: Refresh full compiler vulnerability assessment
-        if: inputs.mode == 'qualify'
+        if: env.MIRROR_MODE == 'qualify'
         run: |
           set -euo pipefail
           test "$(cat evidence/source.txt)" = "$GITHUB_SHA"
@@ -81,7 +79,7 @@ jobs:
           assert not counts['CRITICAL'] and not counts['HIGH']
           PY
       - name: Record exact build and scanner gate
-        if: inputs.mode == 'qualify'
+        if: env.MIRROR_MODE == 'qualify'
         run: printf 'PASS\n' > evidence/result.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
