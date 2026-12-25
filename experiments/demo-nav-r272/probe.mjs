@@ -56,10 +56,10 @@ try{
  const wasm=await readFile("paired/r197/dist/experiences/alife/compiled.wasm");
  check("pins/wasm-unchanged",H(wasm)==="6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4",H(wasm));
  const release=JSON.parse(await readFile("public/release.json","utf8"));
- // Re-pointed at r274 (exact-string pin, reason: the integrated candidate's
+ // Re-pointed at r275 (exact-string pin, reason: the integrated candidate's
  // qualification advances one batch; the r272 demo-nav content this probe
  // guards is unchanged).
- check("pins/qualification",release.qualification==="r274-integrated-alpine-pins-research-not-release",release.qualification);
+ check("pins/qualification",release.qualification==="r275-integrated-regime-repair-research-not-release",release.qualification);
  const demoNav=await readFile("src/ui/demo-nav.ts","utf8");
  check("pins/shared-builder",demoNav.includes("buildDemoNav")&&demoNav.includes('aria-current'),"src/ui/demo-nav.ts");
  const main=await readFile("src/main.ts","utf8"),styles=await readFile("src/ui/styles.css","utf8"),launcher=await readFile("src/ui/launcher.ts","utf8");
