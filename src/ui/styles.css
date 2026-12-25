@@ -258,9 +258,47 @@ button, select { font: inherit; }
  .mosaic-gallery .header>.controls>button{width:auto}
  .mosaic-gallery .header>.controls>.playback-toggle{flex:0 0 76px;width:76px}
  .mosaic-gallery .header>.controls>.review-speed{flex:1 1 100%}
- .stage-transport{flex-wrap:wrap;padding:4px 6px;gap:3px 6px}
+ .stage-transport{flex-wrap:wrap;padding:3px 6px;gap:3px 6px}
  .stage-transport-heading{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .stage-transport-buttons{flex:0 0 auto;flex-wrap:nowrap}
+ .stage-transport-buttons button{min-height:36px}
  .stage-options-toggle{min-height:32px}
  .experience-nav{padding:2px 14px}
+ /* The review-speed slider is a primary transport control (it stays
+    visible — the R58 gate drives it at phone size); on phone it takes
+    one row with its readout inline instead of two stacked rows. The
+    selector outranks the older .header>.controls>.review-speed rule. */
+ .mosaic-gallery .header>.controls>.review-speed{grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center}
+ .mosaic-gallery .review-speed output{grid-column:auto;text-align:left}
+ /* Phone session layout: Play and the review-speed slider share the
+    first controls row; Next and More controls take the second. The
+    header budget is tight — the R58 gate drives the slider at this
+    size, so it cannot hide behind the disclosure. */
+ .mosaic-gallery .header>.controls{gap:2px 5px}
+ .mosaic-gallery .header>.controls>.review-speed{flex:1 1 0;min-width:0}
+ .mosaic-gallery .review-speed output{min-width:0}
+ /* One-row phone transport: Play/Next go icon-only (glyph + title +
+    aria-label carry the verb), the speed slider drops its Slow/Fast
+    end labels and lets its readout wrap — the slider keeps a usable
+    track instead of collapsing to zero width. */
+ .mosaic-gallery .header>.controls .ef-label{display:none}
+ .mosaic-gallery .session-more-toggle{padding:0 8px}
+ .mosaic-gallery .header>.controls>.review-speed{grid-template-columns:minmax(0,1fr)}
+ .mosaic-gallery .review-speed>span{display:none}
+ .mosaic-gallery .review-speed output{grid-column:1;white-space:nowrap;text-align:left}
+ .mosaic-gallery .transport-next{order:2}
+ .mosaic-gallery .session-more-toggle{order:2}
+ .advance-strip{padding:2px 8px}
+ .stage-transport-buttons button{min-height:34px;padding:2px 6px}
+ .header{padding:4px 12px}
+ .gallery-title{font-size:14px}
+ .experience-nav{padding:0 14px}
+ .mosaic-gallery .mosaic-workspace .lens-dock button{min-height:40px}
+ .mosaic-gallery .evolution-lenses.mosaic-workspace{padding:4px 8px}
+ /* Until a first stage is recorded the timeline heading is pure
+    chrome ("ready to record"); the section keeps its aria-label.
+    While reviewing (data-history=true) the heading carries the frame
+    position and stays. */
+ .stage-transport[data-history="false"] .stage-transport-heading{display:none}
+ .header{gap:6px}
 }
