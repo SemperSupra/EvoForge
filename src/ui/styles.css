@@ -218,3 +218,49 @@ button, select { font: inherit; }
 .launcher-more-versions .launcher-actions{margin-top:8px}
 .launcher-more-versions[hidden]{display:none}
 @media(pointer:coarse){.launcher-more-versions summary{min-height:44px}}
+
+/* R266 coherent journeys (EvoForge-private #33): toasts for verdicts,
+   transport progress, render-then-swap labels, phone chrome compaction,
+   and a light design-language pass for Mosaic's own frame. */
+/* Toasts: transient verdicts, visible above all chrome, auto-dismiss. */
+.mosaic-gallery .toast-stack{position:fixed;right:12px;bottom:12px;z-index:1200;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.mosaic-gallery .toast{pointer-events:auto;background:Canvas;color:CanvasText;border:1px solid rgba(127,127,127,.65);border-radius:999px;padding:10px 16px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.28);cursor:pointer;max-width:min(92vw,420px)}
+/* Transport progress toward the next generation (S-A): a bottom-edge
+   bar on the advance strip, so it costs no vertical chrome. */
+.advance-strip{position:relative}
+.advance-progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(127,127,127,.25);overflow:hidden}
+.advance-progress-fill{height:100%;width:0;background:#26877b;transition:width .2s linear}
+/* Render-then-swap label (V-03): previous image or placeholder, always labelled. */
+.canvasWrap{position:relative}
+.rendering-note{position:absolute;left:8px;bottom:8px;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;pointer-events:none}
+/* Favorite point-of-use state (V-05) and the Library count badge. */
+.candidate-actions button.favorite-active{color:#e8a33d;outline:2px solid rgba(232,163,61,.55);background:rgba(232,163,61,.08)}
+.lib-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:6px;padding:0 5px;border-radius:999px;background:#26877b;color:#fff;font-size:11px;font-weight:700;vertical-align:middle}
+/* Captions on every variant, including Legacy (V-07); modal caption (V-06). */
+.mosaic-gallery .atelier-caption{padding:8px 12px;font-size:13px;font-weight:600}
+.focus-caption{font-weight:600}
+/* Frame polish (V-09): Mosaic's own controls take the launcher's design
+   language — bordered, rounded, product-coloured; no default link blue. */
+.mosaic-gallery button,.mosaic-gallery select{border:1px solid rgba(127,127,127,.55);background:rgba(127,127,127,.07);border-radius:7px;color:inherit;padding:6px 10px;cursor:pointer}
+.mosaic-gallery button:hover:not(:disabled),.mosaic-gallery select:hover{background:rgba(127,127,127,.16)}
+.mosaic-gallery button:disabled{opacity:.45;cursor:default}
+.mosaic-gallery a{color:inherit}
+.mosaic-gallery input[type=range]{accent-color:#26877b}
+/* Chrome vs content (V-02): on phone the secondary session controls sit
+   behind one disclosure; the stage transport shares one row. Nothing is
+   removed — one tap on "More controls" reveals the full set. */
+.session-more-toggle{display:none}
+@media(max-width:640px){
+ .session-more-toggle{display:inline-flex;align-items:center;justify-content:center}
+ .header:not(.session-more-open) .session-secondary{display:none!important}
+ .header{padding:6px 12px}
+ .mosaic-gallery .header>.controls{display:flex;flex-wrap:wrap;align-items:center}
+ .mosaic-gallery .header>.controls>button{width:auto}
+ .mosaic-gallery .header>.controls>.playback-toggle{flex:0 0 76px;width:76px}
+ .mosaic-gallery .header>.controls>.review-speed{flex:1 1 100%}
+ .stage-transport{flex-wrap:wrap;padding:4px 6px;gap:3px 6px}
+ .stage-transport-heading{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .stage-transport-buttons{flex:0 0 auto;flex-wrap:nowrap}
+ .stage-options-toggle{min-height:32px}
+ .experience-nav{padding:2px 14px}
+}
