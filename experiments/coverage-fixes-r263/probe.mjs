@@ -1,4 +1,4 @@
-// INTEGRATION RE-POINT (r265, 2026-12-25): hash assert re-pointed exact-hash to the r265 output 884d75fd… (chain …rail-controls then launcher-lite: species-menu opens upward when space below is insufficient + capped height with own scroll, EvoForge-private #31); assertions otherwise unchanged.
+// INTEGRATION RE-POINT (r266, 2026-12-25): probe hash assert re-pointed exact-hash to the r266 output ff1487c7… (chain …launcher-lite then coherent-journeys: verdict toasts via directToolFeedback + save/resume toast hooks + lite legend spacing, EvoForge-private #33); assertions otherwise unchanged.
 // INTEGRATION RE-POINT + D-02 ADAPTATION (r264, 2026-12-22): the D-02 chip structure is superseded by r264 (owner direction, #33 comment 7945854305): the chip is now itself the cancel <button id="meteor-chip"> and the inner #meteor-cancel element is retired, so the D-02 row's two #meteor-cancel references now target #meteor-chip and the source-fragment list asserts data-testid="meteor-chip" + the 'tap to cancel' label. All other assertions unchanged.
 // R263 coverage-fixes probe (EvoForge-private #33 D-01..D-04 + CR-1):
 // proves the audit fixes observably against the patched paired-dist
@@ -21,7 +21,7 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {serve} from '../human-ux-r58/server.mjs';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve} from 'node:path';
 const root=process.cwd(),out=resolve('coverage-fixes-r263-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'884d75fd8330d8eff0f565b3b1dcdc54c9e8f73fe59b56c43332d6603350ad23','patched ALife hash');
+assert.equal(H(html),'ff1487c72a7f2272eeee46321d2c2663b8702cccf596ae2d1ec1758566f01226','patched ALife hash');
 // Source assertions for the carriers.
 for(const frag of ['id="meteor-chip"','data-testid="meteor-chip"','tap to cancel','Fertilize · tap terrain to feed flora','function fertilizeAt(','min(1000u,flora[i]+p.amount)','offerCheckpointResumePanel','Arena family ','pillar layout and terrain rebuild at the next world reset','Not applied · Reset world before changing arena family.','Spawn · '])assert.ok(html.includes(frag),'missing fragment: '+frag);
 assert.ok(!html.includes('title="Place species spawn"'),'stale plant label present');
