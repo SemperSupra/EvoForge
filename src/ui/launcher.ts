@@ -61,6 +61,11 @@ export function mountLauncher(root:HTMLElement){
    const n=(navigator.languages?.[0]||navigator.language||"en").toLowerCase();
    return n.startsWith("de")?"de":n.startsWith("th")?"th":"en";
  };
+ // R267 (delegated checklist run on the r266 preview, EvoForge-private
+ // #31 comment 8062212360, item 8): the graphics-check button label is
+ // carried in all three languages like the lite labels, so its sizing
+ // can be verified against the longest one (DE).
+ const CHECK_GRAPHICS_LABEL:Readonly<Record<string,string>>={en:"Check graphics support",de:"Grafikunterstützung prüfen",th:"ตรวจสอบการรองรับกราฟิก"};
  const OBSERVE_LITE_LABEL:Readonly<Record<string,string>>={en:"Observe (lite) — runs on this browser",de:"Beobachten (Lite) — läuft in diesem Browser",th:"ชมโลกจำลอง (ไลต์) — เปิดได้ในเบราว์เซอร์นี้"};
  // R266 (V-01): when the lite door is the Arena's entry, the graphics
  // result line and the card copy tell ONE story — the lite path is the
@@ -87,7 +92,7 @@ export function mountLauncher(root:HTMLElement){
    return projected;
  };
  const compatibility=node("p","launcher-compatibility");compatibility.setAttribute("role","status");
- const check=node("button","launcher-graphics-check","Check graphics support");check.type="button";
+ const check=node("button","launcher-graphics-check",CHECK_GRAPHICS_LABEL[liteLang()]);check.type="button";
  toolbar.append(check,compatibility);
  // The lite-door condition, exactly as liveActions applies it: no full
  // entry projects for the Arena, but WebGL2 is eligible.
