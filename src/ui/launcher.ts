@@ -19,13 +19,29 @@ export const CATEGORIES=[["all","All demos"],["life","Artificial life"],["art","
 export type Category=typeof CATEGORIES[number][0];
 export function filterDemos(category:Category,query:string){const words=query.trim().toLowerCase().split(/\s+/).filter(Boolean);return DEMOS.filter(d=>(category==="all"||d.category===category)&&words.every(w=>[d.title,d.description,d.requirement,...d.features,...d.actions.map(a=>a.label),...RESEARCH_ARTICLES[d.id].terms].join(" ").toLowerCase().includes(w)));}
 
-// Inline, lightweight illustrative covers, not screenshots or proof of live output.
-function cover(d:Demo):string{
- const frame=(body:string)=>'<svg viewBox="0 0 360 200" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><rect width="360" height="200" fill="#14232c"/>'+body+'</svg>';
- if(d.preview==="arena"){let trees="",creatures="";for(let i=0;i<13;i++){const x=60+(i*73)%238,y=50+(i*31)%105;creatures+='<path d="M'+x+' '+y+'q7 -11 15 0" stroke="'+["#ebba77","#77be9e","#80b3d4"][i%3]+'" stroke-width="5" stroke-linecap="round" fill="none"/>';}return frame('<ellipse cx="180" cy="104" rx="145" ry="78" fill="#3f604b" stroke="#7c9982" stroke-width="2"/><path d="M43 98Q95 53 150 94T317 89L305 136Q249 159 182 125T49 133Z" fill="#487e95"/>'+trees+creatures+'<ellipse cx="180" cy="104" rx="100" ry="53" fill="none" stroke="#9ac6a6" stroke-opacity=".4" stroke-dasharray="4 5"/>');}
- const palette=d.preview==="emblem"?["#c7a66b","#224b62","#dfdfce","#9c4b3d"]:d.preview==="motif"?["#ac7da8","#d6b67a","#365b70","#243744"]:["#d5b57d","#417d76","#ba785c","#345064","#91b6ad"];
- let tiles="";for(let y=0;y<10;y++)for(let x=0;x<18;x++){const cx=x*20+10,cy=y*20+10;const ring=Math.floor(Math.hypot(x-8.5,y-4.5));const idx=d.preview==="legacy"?(x*7+y*11)%palette.length:d.preview==="emblem"?(Math.abs(x-8.5)<3&&y>1&&y<8?0:(x+y)%3+1):d.preview==="motif"?(Math.floor(Math.abs(x-8.5)+Math.abs(y-4.5))%palette.length):d.preview==="craft"?((x^y)+ring)%palette.length:ring%palette.length;tiles+='<rect x="'+(cx-9)+'" y="'+(cy-9)+'" width="18" height="18" rx="'+(d.preview==="craft"?3:1)+'" fill="'+palette[idx]+'"/>';}
- return frame(tiles);
+// Real example covers (r268, EvoForge-private #33 comment 8063806552 —
+// the owner, checking the r267 preview: "The different mosaics on the
+// intro page should actually be examples from that type of mosaic", then
+// extended to every tile: "What about the others?"). Every cover is an
+// actual capture from the running experience its card launches: the five
+// Mosaic variants at the fixed seed/generation recorded in
+// public/examples/manifest.json, the Arena from a live world at the
+// recorded seed/tick. Regenerate with
+// experiments/example-thumbs-r268/capture.mjs — do not hand-edit the
+// images. Alt text names the variant, in the launcher's three languages,
+// following the same liteLang() selection rule as the other trilingual
+// labels below.
+const EXAMPLE_ALT:Readonly<Record<Demo["id"],Readonly<Record<string,string>>>>={
+ arena:{en:"Example world from the ALife Creature Arena",de:"Beispielwelt aus der ALife Creature Arena",th:"ตัวอย่างโลกจาก ALife Creature Arena"},
+ craft:{en:"Example mosaic evolved in Craft Lab 3.0",de:"Beispielmosaik, entwickelt in Craft Lab 3.0",th:"ตัวอย่างโมเสกที่วิวัฒนาการใน Craft Lab 3.0"},
+ motif:{en:"Example mosaic evolved in Motif & Heraldry Lab",de:"Beispielmosaik, entwickelt im Motif & Heraldry Lab",th:"ตัวอย่างโมเสกที่วิวัฒนาการในห้องทดลอง Motif & Heraldry"},
+ emblem:{en:"Example mosaic evolved in Emblems & flags",de:"Beispielmosaik, entwickelt in Embleme & Flaggen",th:"ตัวอย่างโมเสกที่วิวัฒนาการในตราสัญลักษณ์และธง"},
+ mosaic:{en:"Example mosaic evolved in Mosaic Atelier 2.0",de:"Beispielmosaik, entwickelt im Mosaic Atelier 2.0",th:"ตัวอย่างโมเสกที่วิวัฒนาการใน Mosaic Atelier 2.0"},
+ legacy:{en:"Example mosaic evolved in Legacy Mosaic 1.0.0",de:"Beispielmosaik, entwickelt in Legacy Mosaic 1.0.0",th:"ตัวอย่างโมเสกที่วิวัฒนาการใน Legacy Mosaic 1.0.0"}
+};
+function cover(d:Demo,alt:string):string{
+ const esc=alt.replace(/&/g,"&amp;").replace(/"/g,"&quot;");
+ return '<img src="./examples/'+d.id+'.webp" alt="'+esc+'" width="720" height="405" loading="lazy" decoding="async">';
 }
 const node=<K extends keyof HTMLElementTagNameMap>(tag:K,cls?:string,value?:string)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;};
 export function mountLauncher(root:HTMLElement){
@@ -144,11 +160,11 @@ export function mountLauncher(root:HTMLElement){
  function fillMoreVersions(list:readonly Demo[]){moreVersions.replaceChildren();const show=list.some(d=>(MOSAIC_VARIANT_IDS as readonly string[]).includes(d.id));moreVersions.hidden=!show;if(!show)return;moreVersions.append(node("summary",undefined,"More versions"));moreVersions.append(node("p","launcher-requirement","Every Mosaic version, including earlier ones kept so older recipes still run."));const group=node("div","launcher-actions");for(const id of MOSAIC_VARIANT_IDS){const d=DEMOS.find(x=>x.id===id);if(!d)continue;for(const a of liveActions(d))group.append(actionLink(a));}moreVersions.append(group);}
  function updateDetail(list:readonly Demo[]){detail.replaceChildren();const d=list.find(x=>x.id===selected);if(!d){detail.hidden=true;return;}detail.hidden=false;const title=node("h2",undefined,d.title),description=node("p",undefined,d.description),requirement=node("p","launcher-requirement",requirementFor(d)),tags=node("div","launcher-tags");for(const f of d.features)tags.append(node("span",undefined,f));detail.append(title,description,tags,requirement);detail.append(node("p","launcher-compatibility",d.id==="arena"&&liteOffered()?OBSERVE_LITE_STATUS[liteLang()]:admission(selectBackend(backends(d),runtime)??backend(d),runtime).reason));const note=node("p","launcher-detail-note",d.id==="arena"?"Choose Observe for read-only exploration or Play to modify the world.":d.id==="mosaic"?"Start Mosaic from its card above. Every Mosaic version is listed under More versions.":"Open this version from More versions below the demo list.");detail.append(note);for(const [id,b] of cardButtons)b.setAttribute("aria-pressed",String(id===selected));}
  function refresh(){const list=filterDemos(category,search.value);for(const [id,b] of categoryButtons)b.setAttribute("aria-pressed",String(id===category));if(!list.some(d=>d.id===selected))selected=list[0]?.id??"";count.textContent=list.length+" "+(list.length===1?"demo":"demos");grid.replaceChildren();cardButtons.clear();if(!list.length){grid.append(node("p","launcher-empty","No demos match. Try a different search or category."));fillMoreVersions(list);updateDetail(list);return;}
- for(const d of list){const card=node("article","launcher-card");card.dataset.demo=d.id;const preview=node("div","launcher-cover");preview.innerHTML=cover(d);const select=node("button","launcher-select",d.title);select.type="button";select.setAttribute("aria-pressed",String(d.id===selected));select.onclick=()=>{selected=d.id;updateDetail(list);};cardButtons.set(d.id,select);const summary=node("p","launcher-summary",d.description);const req=node("p","launcher-requirement",requirementFor(d));req.dataset.requirementFor=d.id;const actions=cardActions(d);const science=node("button","launcher-research-link","Explore the science");science.type="button";science.onclick=()=>showResearch(d,science);card.append(preview,select,summary,req,actions,science);grid.append(card);}
+ for(const d of list){const card=node("article","launcher-card");card.dataset.demo=d.id;const preview=node("div","launcher-cover");preview.innerHTML=cover(d,EXAMPLE_ALT[d.id][liteLang()]);const select=node("button","launcher-select",d.title);select.type="button";select.setAttribute("aria-pressed",String(d.id===selected));select.onclick=()=>{selected=d.id;updateDetail(list);};cardButtons.set(d.id,select);const summary=node("p","launcher-summary",d.description);const req=node("p","launcher-requirement",requirementFor(d));req.dataset.requirementFor=d.id;const actions=cardActions(d);const science=node("button","launcher-research-link","Explore the science");science.type="button";science.onclick=()=>showResearch(d,science);card.append(preview,select,summary,req,actions,science);grid.append(card);}
  fillMoreVersions(list);updateDetail(list);}
  search.addEventListener("input",refresh);
  body.append(toolbar,grid,moreVersions,detail);workspace.append(nav,body);
- const footer=node("footer","launcher-footer"),api=node("a",undefined,"Machine-readable experience catalog");api.href="./experiences.json";footer.append(node("span",undefined,"Illustrative demo covers · no simulation starts until launched"),api);
+ const footer=node("footer","launcher-footer"),api=node("a",undefined,"Machine-readable experience catalog");api.href="./experiences.json";footer.append(node("span",undefined,"Example covers are real output from each demo · no simulation starts until launched"),api);
  shell.append(header,workspace,research,footer);root.append(shell);refresh();updateRuntimeStatus();
  // Do not request a graphics adapter on touch devices without explicit consent.
  // CPU routes are independent of graphics admission; never pre-load the Arena.
