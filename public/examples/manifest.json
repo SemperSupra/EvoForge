@@ -1,0 +1,111 @@
+{
+  "pipeline": "experiments/example-thumbs-r268/capture.mjs",
+  "tileSize": "720x405",
+  "format": "webp",
+  "quality": 0.85,
+  "tiles": [
+    {
+      "id": "craft",
+      "kind": "mosaic",
+      "route": "mosaic-craft",
+      "seed": 123456789,
+      "seedSetVia": "input",
+      "generation": 6,
+      "candidateId": "g6-c0",
+      "caption": "Star lattice · Polygon inlay · Stone",
+      "focusSignal": "elapsed-fallback",
+      "file": "craft.webp",
+      "bytes": 77202,
+      "sha256": "1bea316213817f2531e255e957b411cd27fc095fa5ad8c56bcda58477c43e429",
+      "pageErrors": []
+    },
+    {
+      "id": "motif",
+      "kind": "mosaic",
+      "route": "mosaic-motifs",
+      "seed": 123456789,
+      "seedSetVia": "input",
+      "generation": 6,
+      "candidateId": "g6-c0",
+      "caption": "European-inspired dragon · Polygon inlay · Stone",
+      "focusSignal": "elapsed-fallback",
+      "file": "motif.webp",
+      "bytes": 52690,
+      "sha256": "705f3a1bd5336fdd82f8184cb7383f5a793ca768283e74e84667d272e41ae473",
+      "pageErrors": []
+    },
+    {
+      "id": "emblem",
+      "kind": "mosaic",
+      "route": "mosaic-emblems",
+      "seed": 123456789,
+      "seedSetVia": "input",
+      "generation": 6,
+      "candidateId": "g6-c0",
+      "caption": "United States flag · Polygon inlay · Stone",
+      "focusSignal": "radar-replaced",
+      "file": "emblem.webp",
+      "bytes": 80684,
+      "sha256": "ff481d85f5bca7b9010ab373f111e973f1c3c3547f8ac2a39b92fdc15ce578ec",
+      "pageErrors": []
+    },
+    {
+      "id": "mosaic",
+      "kind": "mosaic",
+      "route": "mosaic",
+      "seed": 123456789,
+      "seedSetVia": "input",
+      "generation": 6,
+      "candidateId": "g6-c0",
+      "caption": "Star and Cross · pompeii",
+      "focusSignal": "radar-replaced",
+      "file": "mosaic.webp",
+      "bytes": 86394,
+      "sha256": "ceb949cfa5f13bfb6e6d0880e74d70559bbf800ffc2e66f24c5ed2e565980ddd",
+      "pageErrors": []
+    },
+    {
+      "id": "legacy",
+      "kind": "mosaic",
+      "route": "mosaic-legacy",
+      "seed": 123456789,
+      "seedSetVia": "app-default",
+      "generation": 10,
+      "candidateId": "g10-c0",
+      "caption": "Generation 10 · In play",
+      "focusSignal": "elapsed-fallback",
+      "file": "legacy.webp",
+      "bytes": 95308,
+      "sha256": "c39ba31edd28391c0e11d6b7627dd2988e648f3cf136fe67cf77a3426267a1d1",
+      "pageErrors": []
+    },
+    {
+      "id": "arena",
+      "kind": "alife",
+      "seed": 42,
+      "seedEcho": 42,
+      "targetTick": 600,
+      "tick": 605,
+      "mode": "play",
+      "backend": "webgl2",
+      "viewport": {
+        "width": 1440,
+        "height": 810
+      },
+      "crop": {
+        "x": 274,
+        "y": 116,
+        "w": 897,
+        "h": 505
+      },
+      "frame": {
+        "w": 1440,
+        "h": 810
+      },
+      "file": "arena.webp",
+      "bytes": 16666,
+      "sha256": "6856689a34b53ca3e7e3f1696c33df8a843d5da1c30a07b19deeca7f1e9ff287",
+      "pageErrors": []
+    }
+  ]
+}
