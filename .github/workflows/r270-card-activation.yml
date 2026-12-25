@@ -159,7 +159,7 @@ jobs:
         run: |
           set -euo pipefail
           node experiments/radar-charts-r269/probe.mjs 2>&1 | tee r270-evidence/radar-charts-probe.log
-      - name: R270 card-activation probe (whole-card activation: Mosaic cover/title clicks, Arena touch pre-check tap runs the check, WebGPU card follows the full entry, keyboard + affordances)
+      - name: R270 card-activation probe (whole-card activation — Mosaic cover/title clicks, Arena touch pre-check tap runs the check, WebGPU card follows the full entry, keyboard + affordances)
         shell: bash
         run: |
           set -euo pipefail
