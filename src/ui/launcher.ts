@@ -48,13 +48,37 @@ export function mountLauncher(root:HTMLElement){
  const backends=(d:Demo):readonly BackendId[]=>d.id==="arena"?EXPERIENCES[1].backends:EXPERIENCES[0].backends;
  const backend=(d:Demo):BackendId=>backends(d)[0];
  const compactObserve=()=>DUAL_BACKEND_BUILD&&(navigator.maxTouchPoints>0||(window.matchMedia?.("(pointer: coarse)")?.matches??false)||/iPhone|iPad|iPod/.test(navigator.userAgent))&&Math.min(window.innerWidth,window.innerHeight)<640;
+ // The observe-lite door for browsers with no eligible WebGPU adapter
+ // (EvoForge-private #31 comment 8058320832 — delegated review of the
+ // r264 preview, CONCERN 1): the qualified WebGL2 lite path, in the
+ // exact URL profile the owner's checks use. The language follows the
+ // rule the lite page itself applies — an explicit ?lang= wins, then
+ // the browser language, then en — restricted to the three languages
+ // the lite build ships, and the label is carried in all three.
+ const liteLang=():string=>{
+   const q=new URLSearchParams(location.search).get("lang");
+   if(q==="en"||q==="de"||q==="th")return q;
+   const n=(navigator.languages?.[0]||navigator.language||"en").toLowerCase();
+   return n.startsWith("de")?"de":n.startsWith("th")?"th":"en";
+ };
+ const OBSERVE_LITE_LABEL:Readonly<Record<string,string>>={en:"Observe (lite) — runs on this browser",de:"Beobachten (Lite) — läuft in diesem Browser",th:"ชมโลกจำลอง (ไลต์) — เปิดได้ในเบราว์เซอร์นี้"};
+ const observeLiteAction=():Action=>({label:OBSERVE_LITE_LABEL[liteLang()],href:"./experiences/alife/index.html?profile=observe-lite&mode=observe&backend=webgl2&lang="+liteLang()});
  const liveActions=(d:Demo)=>{
    if(d.id==="arena"&&compactObserve()){
      // Opening the small scene picker is not simulation admission. The picker
      // validates graphics on the user's Watch action before loading any engine.
      return [{label:"Watch worlds",href:"./experiences/alife/index.html?mode=observe&profile=observe-lite"}];
    }
-   return projectActions(backends(d),d.actions,runtime);
+   const projected=projectActions(backends(d),d.actions,runtime);
+   if(d.id==="arena"&&!projected.length&&runtime.webgl2.state==="eligible"){
+     // No eligible WebGPU adapter, but the graphics check found WebGL2
+     // eligible — the same eligibility the observe-lite admission uses.
+     // Offer the lite door instead of leaving the Arena with no entry
+     // at all. The full WebGPU entries return unchanged as soon as an
+     // adapter qualifies; nothing about their messaging is weakened.
+     return [observeLiteAction()];
+   }
+   return projected;
  };
  const compatibility=node("p","launcher-compatibility");compatibility.setAttribute("role","status");
  const check=node("button","launcher-graphics-check","Check graphics support");check.type="button";
