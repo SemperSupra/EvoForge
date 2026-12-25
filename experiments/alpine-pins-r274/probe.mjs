@@ -57,8 +57,11 @@ check('manifest-pin-well-formed', /^[0-9a-f]{64}$/.test(pinOf('manifest_sha') ||
 
 const gate = await readFile('scripts/verify-dist.mjs', 'utf8');
 const release = JSON.parse(await readFile('public/release.json', 'utf8'));
+// Re-pointed at r275 (exact-string pin, reason: the integrated candidate's
+// qualification advances one batch; the r274 pin-refresh content this probe
+// guards is unchanged — rows above still recompute its pins from this tree).
 check('dist-gate-names-this-candidate',
-  gate.includes(`release.qualification!=='${release.qualification}'`) && release.qualification === 'r274-integrated-alpine-pins-research-not-release',
+  gate.includes(`release.qualification!=='${release.qualification}'`) && release.qualification === 'r275-integrated-regime-repair-research-not-release',
   `verify-dist expects qualification=${release.qualification}`);
 
 const verdict = rows.every(r => r.pass) ? 'PASS' : 'FAIL';
