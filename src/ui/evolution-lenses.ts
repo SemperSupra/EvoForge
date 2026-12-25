@@ -35,9 +35,12 @@ export function lensStages(candidates:Candidate[],previews:Map<string,Preview>,f
  const push=(label:string,ids:string[])=>{const before=stages.at(-1)?.ids??ids;const kept=new Set(ids);stages.push({label,ids,removed:before.filter(id=>!kept.has(id))});};
  push("Exploration",candidates.map(c=>c.id));
  push("Rendered",stages[0].ids.filter(id=>previews.get(id)?.status==="ready"&&(!presentation||(presentation.get(id)??0)>=1)));
- push("Eligible",stages[1].ids.filter(id=>(!presentation||(presentation.get(id)??0)>=2)&&candidates.some(c=>c.id===id&&(c.status==="normal"||c.status==="picked"))));
+ push("Eligible",stages[1].ids.filter(id=>(!presentation||(presentation.get(id)??0)>=2)&&candidates.some(c=>c.id===id&&(c.status==="normal"||c.status==="favorite"))));
  for(const f of filters)push(names[f.metric]+" ≥ "+Math.round(f.minimum*100)+"%",stages.at(-1)!.ids.filter(id=>{const p=previews.get(id);const m=p&&previewMetrics(p);return !!m&&m[f.metric]>=f.minimum;}));
- push("Human picks",stages.at(-1)!.ids.filter(id=>candidates.some(c=>c.id===id&&c.status==="picked")));
+ // R271 (EvoForge-private #34): stage names are unchanged (they name
+ // pipeline stages); the final stage now collects the single favorite
+ // state instead of the deleted pick state.
+ push("Human picks",stages.at(-1)!.ids.filter(id=>candidates.some(c=>c.id===id&&c.status==="favorite")));
  return stages;
 }
 export function ringMembership(stages:ReturnType<typeof lensStages>){
