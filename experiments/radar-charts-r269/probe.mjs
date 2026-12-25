@@ -23,7 +23,8 @@ import assert from 'node:assert/strict';import {chromium} from '@playwright/test
 const root=process.cwd(),out=resolve('radar-charts-r269-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});
 const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'db0b0709f6793577a48e3d746e5e97414a7f170d931b86f670e110833210fb4c','patched ALife hash must stay at the r267 output');
+// INTEGRATION RE-POINT (r272, 2026-12-25): hash assert re-pointed exact-hash to the r272 output 9099ff40… (demo-nav-r272 patch chained after the r267 patch; the r269 radar content this probe guards is unchanged, EvoForge-private #35).
+assert.equal(H(html),'9099ff40404d5ac378391ea904812da18a22e2be11b5bad84d16129027a71018','patched ALife hash must stay at the r272 output');
 const lenses=await readFile('src/ui/evolution-lenses.ts','utf8');
 for(const frag of ['class:"radar-scale-label"','class:"radar-radius-label"','class:"radar-angle-caption"','"Perimeter: "+names[angle]+" angle scale"'])assert.ok(lenses.includes(frag),'missing F-B/F-C source fragment: '+frag);
 async function serveRoot(dir){
