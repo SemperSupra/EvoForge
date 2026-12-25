@@ -140,6 +140,15 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
  const chart=svg("svg",{viewBox:"0 0 320 320",role:"group","aria-label":"Population radar candidate positions"});
  for(const f of [.25,.5,.75,1])chart.append(svg("circle",{cx:160,cy:160,r:130*f,fill:"none",stroke:"currentColor","stroke-opacity":.25}));
  for(const f of [0,.25,.5,.75,1]){const a=(-135+270*f)*Math.PI/180;chart.append(svg("line",{x1:160,y1:160,x2:160+130*Math.cos(a),y2:160+130*Math.sin(a),stroke:"currentColor","stroke-opacity":.25}));const t=svg("text",{x:160+145*Math.cos(a),y:164+145*Math.sin(a),"text-anchor":"middle","font-size":9,fill:"currentColor"});t.textContent=String(f*100);chart.append(t);}
+ // F-C (radar investigation, EvoForge-private #33 / RADAR.md row 8):
+ // the grid rings carried no scale and the only numerals labelled the
+ // angle axis, so the perimeter numbers read as the ring scale. Add
+ // the radius scale (percent of full radius, the F-B convention)
+ // along the 0-degree spoke just past each ring, and caption the
+ // perimeter numerals as the angle metric's scale. No existing
+ // numeral or geometry changes.
+ for(const f of [.25,.5,.75,1]){const t=svg("text",{x:160+130*f+4,y:156,"font-size":8,fill:"currentColor","fill-opacity":.7,class:"radar-radius-label"});t.textContent=String(f*100);chart.append(t);}
+ const perimeterCaption=svg("text",{x:8,y:310,"font-size":8,fill:"currentColor","fill-opacity":.7,class:"radar-angle-caption"});perimeterCaption.textContent="Perimeter: "+names[angle]+" angle scale";chart.append(perimeterCaption);
  const roster=document.createElement("div");roster.className="lens-stage-list";
  const measured:RadarPoint[]=[],descriptions=new Map<string,string>();
  for(const c of ready){const p=previews.get(c.id)!,m=previewMetrics(p);if(!m)continue;const q=populationProjection(m,angle,radius),i=membership.get(c.id)!;
@@ -214,9 +223,16 @@ export function renderCandidateRadar(p:Preview|undefined){
  const m=p&&previewMetrics(p);if(!m){host.textContent="Waiting for rendered image.";return host;}
  const v=svg("svg",{viewBox:"0 0 280 240",role:"img","aria-label":"Measured candidate raster metrics"});
  const pts=(scale:number)=>keys.map((_,i)=>{const a=-Math.PI/2+i*Math.PI/2;return (140+Math.cos(a)*78*scale)+","+(120+Math.sin(a)*78*scale);}).join(" ");
+ // F-B (radar investigation, EvoForge-private #33 / RADAR.md row 7):
+ // draw the four axis spokes under the grid, and put the 25/50/75/100
+ // scale on the chart itself along the top axis — until now the grid
+ // rings had no spokes and their scale existed only in the list
+ // beneath. Grid polygons, data plotting and the list are unchanged.
+ for(let i=0;i<keys.length;i++){const a=-Math.PI/2+i*Math.PI/2;v.append(svg("line",{x1:140,y1:120,x2:140+Math.cos(a)*78,y2:120+Math.sin(a)*78,stroke:"currentColor","stroke-opacity":.25}));}
  for(const scale of [.25,.5,.75,1])v.append(svg("polygon",{points:pts(scale),fill:"none",stroke:"currentColor","stroke-opacity":.25}));
  const poly=keys.map((k,i)=>{const a=-Math.PI/2+i*Math.PI/2;return (140+Math.cos(a)*78*m[k])+","+(120+Math.sin(a)*78*m[k]);}).join(" ");
  v.append(svg("polygon",{points:poly,fill:"#0d9488","fill-opacity":.25,stroke:"#0d9488","stroke-width":2}));
+ for(const f of [.25,.5,.75,1]){const t=svg("text",{x:146,y:120-78*f,"text-anchor":"start","font-size":8,fill:"currentColor","fill-opacity":.7,class:"radar-scale-label"});t.textContent=String(f*100);v.append(t);}
  keys.forEach((k,i)=>{const a=-Math.PI/2+i*Math.PI/2,t=svg("text",{x:140+Math.cos(a)*98,y:123+Math.sin(a)*98,"text-anchor":"middle","font-size":10,fill:"currentColor"});t.textContent=names[k];v.append(t);});
  host.append(v);const ul=document.createElement("ul");for(const k of keys){const li=document.createElement("li");li.textContent=names[k]+": "+Math.round(m[k]*100)+"%";ul.append(li);}host.append(ul);return host;
 }
