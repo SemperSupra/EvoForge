@@ -30,15 +30,17 @@ export function advanceGeneration(input: AdvanceInput): AdvanceOutput {
   const next: Candidate[] = [];
 
   const alive = candidates.filter(c => c.status !== "retired");
-  const picked = alive.filter(c => c.status === "picked").slice().sort(compare);
+  // R271 (EvoForge-private #34): favorites are the parent pool when any
+  // exist; with no favorites the generation proceeds unpicked (all
+  // living normal candidates). There is no skip state to exclude.
+  const favorites = alive.filter(c => c.status === "favorite").slice().sort(compare);
   const normals = alive.filter(c => c.status === "normal");
-  const pool = (picked.length ? picked : (normals.length ? normals : alive))
-    .filter(c => c.status !== "skipped")
+  const pool = (favorites.length ? favorites : (normals.length ? normals : alive))
     .slice()
     .sort(compare);
 
-  // Carry over picked candidates with longevity (age/maxAge). Picks are per-generation and are reset.
-  for (const c of picked) {
+  // Carry over favorited candidates with longevity (age/maxAge). Favorites are per-generation marks and are reset; the Library is the durable store.
+  for (const c of favorites) {
     const age2 = (c.age | 0) + 1;
     if (age2 >= (c.maxAge | 0)) next.push({ ...c, status: "retired", age: age2 });
     else next.push({ ...c, status: "normal", age: age2 });
