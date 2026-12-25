@@ -6,17 +6,15 @@ button, select { font: inherit; }
 .card { position: relative; border: 1px solid rgba(127,127,127,0.35); border-radius: 10px; overflow:hidden; background: rgba(127,127,127,0.08); }
 .canvasWrap { aspect-ratio: 16/9; background: rgba(0,0,0,0.2); display:flex; align-items:center; justify-content:center; }
 .badge { position:absolute; top:8px; left:8px; padding:4px 8px; border-radius: 999px; font-size:12px; background: rgba(0,0,0,0.55); color: white; }
-.badge.picked { background: rgba(0,128,0,0.65); }
-.badge.skipped { background: rgba(128,64,0,0.65); }
 .badge.retired { background: rgba(96,96,96,0.75); }
 .overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background: rgba(0,0,0,0.35); }
 .small { opacity:0.8; font-size: 12px; }
 .controls { display:flex; gap:8px; flex-wrap: wrap; align-items:center; }
 .spacer { flex:1; }
 .modalBack { position:fixed; inset:0; background: rgba(0,0,0,0.55); display:flex; align-items:center; justify-content:center; padding:16px; }
-.modal { max-width: 1100px; width: 100%; background: rgba(20,20,20,0.95); border: 1px solid rgba(127,127,127,0.35); border-radius: 12px; overflow:hidden; }
+.modal { max-width: 1100px; width: 100%; background: rgba(20,20,20,0.95); border: 1px solid rgba(127,127,127,0.35); border-radius: 12px; max-height: 100dvh; overflow:hidden; }
 .modalHead { display:flex; gap:12px; align-items:center; padding:12px; border-bottom: 1px solid rgba(127,127,127,0.35); }
-.modalBody { padding: 12px; display:grid; gap:12px; }
+.modalBody { padding: 12px; display:grid; gap:12px; overflow:auto; }
 .list { display: grid; gap: 8px; }
 .row { display:flex; gap:10px; align-items:center; padding: 8px; border: 1px solid rgba(127,127,127,0.25); border-radius: 10px; background: rgba(127,127,127,0.06); }
 .row .meta { display:flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -33,7 +31,7 @@ button, select { font: inherit; }
 .experience-links { display:flex; gap:10px; flex-wrap:wrap; margin-top:auto; padding-top:12px; }
 .experience-links a { border:1px solid currentColor; border-radius:7px; padding:10px 14px; color:inherit; text-decoration:none; }
 .experience-links a:hover,.experience-links a:focus-visible { background:rgba(127,127,127,.2); }
-.experience-nav { padding:10px 14px; }
+
 
 .atelier .header{flex-wrap:wrap}
 .atelier .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px;padding:16px}
@@ -93,3 +91,247 @@ button, select { font: inherit; }
 @media(min-width:641px) and (max-width:1199px){.evolution-lenses{grid-template-columns:minmax(0,1fr)}.evolution-lenses details[data-layout=auto] .ring-visual,.evolution-lenses details[data-layout=auto] .ring-stage-legend{display:none}.evolution-lenses details[data-layout=auto] .ring-lanes{display:grid}}
 @media(max-width:640px){.evolution-lenses details[data-layout=auto] .ring-visual,.evolution-lenses details[data-layout=auto] .ring-stage-legend{display:none}.evolution-lenses details[data-layout=auto] .ring-compact{display:block}.evolution-lenses .radar-roster{display:none}.evolution-lenses .radar-cards{display:grid}.evolution-lenses .radar-plot-toggle{display:inline-flex}.evolution-lenses details[data-show-plot=false] .population-plot{display:none}.focus-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(pointer:coarse){.evolution-lenses button,.evolution-lenses select,.evolution-lenses summary,.focus-actions button{min-height:44px;min-width:44px}}
+
+.review-speed{display:grid;grid-template-columns:auto minmax(90px,1fr) auto;align-items:center;gap:4px 8px;min-width:min(100%,220px);font-size:13px}.review-speed input{width:100%;min-width:0;margin:0;min-height:32px}.review-speed output{grid-column:1/-1;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}@media(pointer:coarse),(max-width:640px){.review-speed{flex-basis:100%;max-width:360px}.review-speed input{min-height:44px}}
+
+/* Reserve identical geometry for Play/Pause and selection counts. Keep the review slider on its own stable row at narrow widths. */
+.playback-toggle{flex:0 0 76px;width:76px;box-sizing:border-box}.favorite-count{min-width:100px;white-space:nowrap}.review-speed output{min-width:120px}
+@media(max-width:640px){.header>.controls{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px}.header>.controls>*{min-width:0;max-width:100%;box-sizing:border-box}.header>.controls>.review-speed{grid-column:1/-1;width:100%;max-width:none;min-width:0}.header>.controls>.playback-toggle{width:100%;min-width:0}.header>.controls>.favorite-count{grid-column:1/-1;min-width:0}.header>.controls>.spacer{display:none}.header>.controls>select{width:100%;text-overflow:ellipsis}.header>.controls>input{width:100%!important}}
+
+@media(max-width:640px){.header,.header>.controls,.review-speed{box-sizing:border-box;min-width:0;max-width:100%}.header>.controls{grid-template-columns:repeat(2,minmax(0,1fr));width:100%;flex:0 1 100%}.header>.controls>.review-speed{grid-template-columns:auto minmax(0,1fr) auto}.review-speed input[type=range]{width:100%;max-width:100%;min-width:0;box-sizing:border-box}.header>.controls>select,.header>.controls>button,.header>.controls>input{min-width:0;width:100%;max-width:100%;box-sizing:border-box}.header>.controls>.small:not(.favorite-count){grid-column:1/-1;overflow-wrap:anywhere}.gallery-title{max-width:100%;overflow-wrap:anywhere}.advance-strip{grid-template-columns:minmax(0,1fr) max-content max-content;max-width:100%;min-width:0}}
+
+/* Constrain native WebKit range/select intrinsic overflow within the control surface. */
+@media(max-width:640px){.header>.controls{contain:inline-size;overflow:clip}.header>.controls>*{min-inline-size:0;max-inline-size:100%}.review-speed{inline-size:100%;overflow:clip}.review-speed input[type=range]{appearance:auto;min-inline-size:0;max-inline-size:100%}.advance-strip,.gallery-notice,.evolution-lenses{box-sizing:border-box;max-inline-size:100%}.evolution-lenses details{overflow:clip}}
+
+/* Qt-style demo browser: searchable categories, individual launches, compact responsive cards. */
+.launcher-shell{max-width:1440px;margin:auto;padding:clamp(12px,3vw,40px);box-sizing:border-box}.launcher-header{border-bottom:1px solid #8885;margin-bottom:20px;padding-bottom:16px}.launcher-header h1{font-size:clamp(2rem,4vw,3rem);margin:0 0 6px;letter-spacing:-.04em}.launcher-intro{margin:0;line-height:1.5;color:inherit;opacity:.8}.launcher-workspace{display:grid;grid-template-columns:180px minmax(0,1fr);gap:20px}.launcher-categories{display:flex;flex-direction:column;gap:6px;align-self:start;position:sticky;top:12px}.launcher-categories button{font:inherit;text-align:left;color:inherit;background:transparent;border:1px solid #8885;border-radius:7px;padding:10px;cursor:pointer}.launcher-categories button[aria-pressed=true]{border-color:#26877b;background:#26877b20;font-weight:650}.launcher-toolbar{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;margin-bottom:16px}.launcher-toolbar label{display:grid;gap:5px;font-size:13px;flex:1;max-width:520px}.launcher-toolbar input{font:inherit;font-size:16px;width:100%;min-width:0;min-height:44px;padding:8px 12px;border:1px solid #8888;border-radius:7px;box-sizing:border-box}.launcher-count{font-size:13px;white-space:nowrap;align-self:center}.launcher-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}.launcher-card{min-width:0;display:flex;flex-direction:column;border:1px solid #8885;border-radius:10px;overflow:hidden;padding:12px;gap:8px}.launcher-cover{display:block;aspect-ratio:16/9;overflow:hidden;border-radius:6px;background:#14232c}.launcher-cover svg{display:block;width:100%;height:100%}.launcher-cover img{display:block;width:100%;height:100%;object-fit:cover}.launcher-card-link{display:flex;flex-direction:column;gap:8px;color:inherit;text-decoration:none;cursor:pointer}.launcher-card-title{display:flex;align-items:center;box-sizing:border-box;font-size:16px;text-align:left;border:1px solid #8885;border-radius:7px;padding:8px;min-height:44px;width:100%}.launcher-card-link:hover .launcher-card-title{border-color:#26877b}.launcher-card-link[aria-current=true] .launcher-card-title{border-color:#26877b;background:#26877b20;font-weight:650}.launcher-summary{font-size:14px;line-height:1.45;margin:0}.launcher-requirement{font-size:12px;opacity:.82;margin:0;line-height:1.4}.launcher-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px}.launcher-launch{display:inline-flex;align-items:center;min-height:44px;justify-content:center;padding:5px 12px;box-sizing:border-box;border:1px solid #26877b;border-radius:6px;text-decoration:none;color:inherit;background:#26877b18;font-size:14px;font-weight:600}.launcher-detail{margin-top:16px;padding:16px;border:1px solid #8885;border-radius:9px}.launcher-detail h2{font-size:20px;margin:0 0 8px}.launcher-detail p{margin:7px 0;line-height:1.5}.launcher-tags{display:flex;gap:6px;flex-wrap:wrap}.launcher-tags span{font-size:12px;border:1px solid #8885;border-radius:5px;padding:4px 8px}.launcher-compatibility{font-size:13px;border-left:3px solid #c18c39;padding-left:10px}.launcher-graphics-check{flex:none;white-space:nowrap;min-height:44px;padding:8px 14px;font:inherit;color:inherit;background:transparent;border:1px solid #8885;border-radius:7px;cursor:pointer}.launcher-toolbar .launcher-compatibility{flex:1 1 100%;margin:0}.launcher-footer{margin-top:20px;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;font-size:12px;opacity:.85}.launcher-shell button:focus-visible,.launcher-shell input:focus-visible,.launcher-shell a:focus-visible{outline:2px solid #26877b;outline-offset:3px}.launcher-empty{grid-column:1/-1}.launcher-content{min-width:0}@media(max-width:760px){.launcher-workspace{grid-template-columns:minmax(0,1fr);gap:12px}.launcher-categories{position:static;display:flex;flex-direction:row;flex-wrap:wrap}.launcher-categories button{min-height:44px;flex:1 1 auto;text-align:center}.launcher-toolbar{align-items:center}.launcher-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}.launcher-detail{padding:12px}}@media(max-width:480px){.launcher-grid{grid-template-columns:minmax(0,1fr)}.launcher-header{margin-bottom:12px}.launcher-card{padding:10px}.launcher-cover{max-height:190px}.launcher-actions a{flex:1}.launcher-toolbar label{min-width:0}.launcher-count{font-size:12px}}
+
+/* Research encyclopedia uses progressive disclosure and natural reading width. */
+.launcher-research-link{background:transparent;color:inherit;border:1px solid #8887;border-radius:6px;padding:9px;min-height:44px;text-align:left;cursor:pointer;font:inherit;font-size:14px}.launcher-research[hidden],.launcher-workspace[hidden]{display:none}.launcher-research{max-width:850px;margin:0 auto;line-height:1.65;overflow-wrap:anywhere}.research-top{display:flex;justify-content:flex-start;margin-bottom:12px}.research-top button{min-height:44px;padding:8px 15px;border:1px solid #8887;border-radius:6px;font:inherit;cursor:pointer}.launcher-research h2{font-size:clamp(1.65rem,3vw,2.3rem);line-height:1.2;margin:10px 0}.research-lead{font-size:1.1rem}.research-terms{font-size:.9rem;opacity:.85;margin:18px 0}.research-section{border:1px solid #8885;border-radius:8px;margin:10px 0;padding:12px}.research-section summary{cursor:pointer;font-weight:650;min-height:32px;line-height:1.5}.research-section p{margin:10px 0}.research-citations{font-size:.85rem}.research-challenge,.research-scope,.research-references{border-top:1px solid #8885;margin-top:24px;padding-top:8px}.research-challenge li,.research-references li{margin:8px 0}.research-references p{font-size:.9rem;opacity:.85;margin:4px 0}.launcher-research a{color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}.launcher-research .launcher-launch{text-decoration:none}.research-section summary:focus-visible{outline:2px solid #26877b;outline-offset:3px}@media(pointer:coarse){.research-section summary{min-height:44px}}
+
+/* Teaching visualizations are lightweight, opt-in, and keyboard-operable. */
+.teaching-model{border:1px solid #8886;border-radius:9px;padding:14px;margin:20px 0}.teaching-model h3{margin:0 0 8px}.teaching-stage{width:100%;max-width:640px;margin:12px auto}.teaching-stage svg{display:block;width:100%;height:auto}.teaching-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.teaching-controls label{display:grid;gap:4px;flex:1 1 100%;font-size:14px}.teaching-controls input[type=range]{width:100%;margin:0;min-height:44px;accent-color:#26877b}.teaching-controls button{font:inherit;min-height:44px;min-width:44px;padding:5px 12px;border:1px solid #8887;border-radius:6px;cursor:pointer}.teaching-controls button[aria-pressed=true]{background:#26877b33;border-color:#26877b}.teaching-output{font-variant-numeric:tabular-nums;font-size:14px;min-height:2.8em}.teaching-note{font-size:13px;opacity:.85}.research-limitations{border-top:1px solid #8885;margin-top:24px;padding-top:8px}.teaching-controls button:focus-visible,.teaching-controls input:focus-visible{outline:2px solid #26877b;outline-offset:3px}
+
+/* Keep modal headers reachable even on short landscape displays. Scroll the body, not the dialog chrome. */
+.modalBack{box-sizing:border-box;z-index:1000;align-items:center;overflow:hidden}.modal{box-sizing:border-box;display:flex;flex-direction:column;min-width:0;min-height:0;max-height:calc(100dvh - 32px);overflow:hidden}.modalHead{flex:0 0 auto;min-width:0;flex-wrap:wrap;background:inherit}.modalHead button{min-height:36px}.modalBody{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}.modalBody>*{min-width:0}.focus-frame{min-width:0}.modalBody canvas{max-width:100%}
+@media(max-width:640px),(max-height:600px),(pointer:coarse){.modalBack{padding:8px}.modal{max-height:calc(100dvh - 16px)}.modalHead button{min-height:44px;min-width:44px}.modalHead{gap:6px;padding:8px}.modalBody{padding:8px}.focus-frame{min-height:0;aspect-ratio:16/9}.focus-frame canvas{height:100%;object-fit:contain}.focus-radar{max-height:100%;overflow:auto}}
+
+/* Modal chrome follows the system color scheme, avoiding dark-on-dark labels in light mode. */
+.modal{background:Canvas;color:CanvasText;color-scheme:light dark}.modalHead{background:Canvas;color:CanvasText}.modalBody{color:CanvasText}
+
+/* Keep frequent commands visible; scientific design parameters remain explicitly labeled and discoverable. */
+.design-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0;max-width:100%}.design-controls[hidden]{display:none!important}.design-toggle{white-space:nowrap;min-height:36px}.design-controls>*{max-width:100%;min-width:0;box-sizing:border-box}
+@media(max-width:640px),(max-height:500px){.header>.controls>.design-controls{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.design-controls>select,.design-controls>input{width:100%!important;min-height:44px}.design-controls>.small{grid-column:1/-1}.header>.controls>.design-toggle{min-height:44px}.header>.controls{gap:5px}.gallery-notice:empty{height:0;min-height:0;padding:0}.evolution-lenses{padding-block:4px}.advance-strip{min-height:44px}}
+
+
+/* R80: workspace splitters, inspired by group/panel/separator semantics; no framework dependency. */
+.evolution-lenses.mosaic-workspace{--lens-left:320px;--lens-right:320px;--splitter-size:12px;display:grid;grid-template-columns:var(--lens-left) var(--splitter-size) minmax(0,1fr) var(--splitter-size) var(--lens-right);gap:0;padding:8px;align-items:start;box-sizing:border-box;max-width:100%;min-width:0;position:relative}
+.mosaic-workspace .lens-pane{position:sticky;top:8px;max-height:calc(100dvh - 24px);overflow:auto;min-width:0;box-sizing:border-box;container-type:inline-size;scrollbar-gutter:stable}
+.mosaic-workspace .lens-pane-left{grid-column:1;grid-row:1}.mosaic-workspace .lens-pane-right{grid-column:5;grid-row:1}
+.mosaic-workspace .mosaic-viewer{grid-column:3;grid-row:1;min-width:0;min-height:240px;box-sizing:border-box;padding:6px;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))}
+.atelier .mosaic-workspace .mosaic-viewer{grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px}
+.mosaic-workspace .lens-pane:not([open]){padding:6px 3px;min-height:172px;scrollbar-gutter:auto;overflow:hidden}
+.mosaic-workspace .lens-pane:not([open])>summary{writing-mode:vertical-rl;min-width:0;white-space:nowrap;padding:8px 5px;min-height:145px}
+.mosaic-workspace .lens-pane[open]>summary{position:sticky;top:-.65rem;z-index:2;background:var(--ef-surface,Canvas);color:var(--ef-ink,CanvasText);padding:6px 2px;margin-bottom:4px}
+.mosaic-workspace .lens-divider{height:min(62vh,560px);min-height:128px;position:sticky;top:12px;align-self:start;cursor:col-resize;touch-action:none;display:flex;justify-content:center;align-items:center;outline-offset:-2px}
+.mosaic-workspace .lens-divider::before{content:"";width:3px;height:46px;border-radius:4px;background:currentColor;opacity:.28}
+.mosaic-workspace .lens-divider:hover::before,.mosaic-workspace .lens-divider:focus-visible::before{opacity:1}
+.mosaic-workspace .lens-divider-left{grid-column:2;grid-row:1}.mosaic-workspace .lens-divider-right{grid-column:4;grid-row:1}.mosaic-workspace .lens-divider[hidden]{display:none}
+.mosaic-workspace .lens-dock{display:none}
+.mosaic-workspace .lens-mode-row{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.mosaic-workspace .lens-mode-row>*{max-width:100%;min-width:0;flex:1 1 auto}
+.mosaic-workspace .lens-pane svg{width:100%;height:auto;max-height:none;display:block}
+.mosaic-workspace .lens-pane .ring-visual{overflow:hidden}
+.mosaic-workspace .lens-pane[data-layout=auto] .ring-visual,.mosaic-workspace .lens-pane[data-layout=auto] .ring-stage-legend{display:block}
+.mosaic-workspace .lens-pane[data-layout=auto] .ring-compact,.mosaic-workspace .lens-pane[data-layout=auto] .ring-lanes{display:none}
+.mosaic-workspace .ring-lanes{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr);overflow-x:hidden}
+.mosaic-workspace .ring-lane{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr));align-items:start}
+.mosaic-workspace .ring-lane h3{grid-column:1/-1;min-height:0}
+.mosaic-workspace .lens-pane .lens-stage-list{display:flex;gap:5px}
+.mosaic-workspace .lens-pane .ring-stage-legend{overflow-wrap:anywhere}
+.mosaic-workspace .lens-pane .population-plot{display:block}
+@container (max-width:255px){.mosaic-workspace .lens-pane[data-layout=auto] .ring-visual,.mosaic-workspace .lens-pane[data-layout=auto] .ring-stage-legend{display:none}.mosaic-workspace .lens-pane[data-layout=auto] .ring-lanes{display:grid}}
+@media(min-width:1000px) and (pointer:coarse){.evolution-lenses.mosaic-workspace{--splitter-size:24px}}
+/* Keep the center usable during viewport resize without destroying preferred widths. */
+@media(min-width:1000px){.evolution-lenses.mosaic-workspace[data-left-open=true][data-right-open=true]{grid-template-columns:min(var(--lens-left),calc((100vw - 388px)/2)) var(--splitter-size) minmax(0,1fr) var(--splitter-size) min(var(--lens-right),calc((100vw - 388px)/2))}.evolution-lenses.mosaic-workspace[data-left-open=true][data-right-open=false]{grid-template-columns:min(var(--lens-left),calc(100vw - 432px)) var(--splitter-size) minmax(0,1fr) var(--splitter-size) 44px}.evolution-lenses.mosaic-workspace[data-left-open=false][data-right-open=true]{grid-template-columns:44px var(--splitter-size) minmax(0,1fr) var(--splitter-size) min(var(--lens-right),calc(100vw - 432px))}}
+@media(max-width:999px){
+ .evolution-lenses.mosaic-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:4px}
+ .mosaic-workspace .lens-dock{display:flex;grid-column:1;grid-row:1;gap:6px;justify-content:space-between;padding:0 4px;min-width:0}
+ .mosaic-workspace .lens-dock button{min-height:44px;flex:1;min-width:0;max-width:50%;white-space:normal}
+ .mosaic-workspace .mosaic-viewer{grid-column:1;grid-row:2}
+ .mosaic-workspace .lens-divider{display:none}
+ .mosaic-workspace .lens-pane:not([open]){display:none}
+ .mosaic-workspace .lens-pane[open]{position:fixed;z-index:25;top:6px;bottom:6px;max-height:calc(100dvh - 12px);width:min(92vw,480px);background:var(--ef-surface,Canvas);color:var(--ef-ink,CanvasText);box-shadow:0 8px 28px #0006;border:1px solid #8888}
+ .mosaic-workspace .lens-pane-left{left:6px}.mosaic-workspace .lens-pane-right{right:6px}
+ .mosaic-workspace .lens-pane[data-layout=auto] .ring-visual,.mosaic-workspace .lens-pane[data-layout=auto] .ring-stage-legend{display:block}
+ .mosaic-workspace .lens-pane[data-layout=auto] .ring-lanes,.mosaic-workspace .lens-pane[data-layout=auto] .ring-compact{display:none}
+ .mosaic-workspace .lens-pane .population-plot{display:block}
+ .mosaic-workspace .lens-pane .radar-roster{display:flex}.mosaic-workspace .lens-pane .radar-cards,.mosaic-workspace .lens-pane .radar-plot-toggle{display:none}
+}
+
+/* Linked stage transport: independent of generation Play and review speed. */
+.stage-transport{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:5px 12px;box-sizing:border-box;border-block-end:1px solid #8883;min-width:0}
+.stage-transport-heading{font-size:12px;font-weight:600;min-width:0}
+.stage-transport-buttons{display:flex;gap:4px;flex-wrap:wrap}
+.stage-transport-buttons button{min-width:32px;min-height:32px;border:1px solid #8887;background:transparent;border-radius:5px;color:inherit;font:inherit;font-size:16px;cursor:pointer}
+.stage-transport-buttons button:disabled{opacity:.4;cursor:default}
+.stage-transport-buttons button:last-child{font-size:12px;padding-inline:8px}
+.stage-transport>input[type=range]{flex:1 1 96px;min-width:0;max-width:220px;accent-color:#0e7490}
+.stage-interval{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;min-width:0}
+.stage-interval input{width:112px;min-width:0;accent-color:#0e7490}
+.stage-interval output{min-width:45px;font-variant-numeric:tabular-nums}
+.stage-transport[data-history=true]{background:#0e74900e}
+.radar-pending{display:grid;gap:5px;font-size:12px;margin-top:8px;border-block:1px solid #8883;padding:6px 0}
+.radar-pending-items{display:flex;flex-wrap:wrap;gap:4px}
+.radar-pending-items button{font-size:12px;min-width:28px;min-height:28px;border:1px dashed #888a;background:transparent;color:inherit;border-radius:5px}
+.radar-stage-key{display:flex;gap:5px 10px;flex-wrap:wrap;margin:6px 0;font-size:12px}
+.radar-stage-key span{display:inline-flex;gap:5px;align-items:center}
+.radar-stage-key span::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--stage-color);border:1px solid currentColor}
+@media(max-width:999px){.stage-transport{padding:5px 6px;gap:4px 7px}.stage-transport-heading{flex:1 1 100%}.stage-transport-buttons{flex:1 1 100%}.stage-transport>input[type=range]{max-width:100%}.stage-interval{flex:1 1 100%}.stage-interval input{flex:1 1 90px}.stage-transport-buttons button{min-width:38px;min-height:38px}}
+@media(pointer:coarse){.stage-transport-buttons button,.radar-pending-items button{min-height:44px;min-width:44px}}
+
+/* R100: clusters preserve metrics; compact timeline leaves more space for art. */
+.radar-cluster-inspector{display:grid;gap:5px;min-width:0;margin:5px 0}
+.radar-cluster-inspector>button{width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.radar-cluster-members{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:5px;min-width:0}
+.radar-cluster-members .lens-candidate{min-width:0;overflow-wrap:anywhere}
+.radar-all-candidates{padding:6px 0}.radar-all-candidates summary{cursor:pointer;min-height:32px}
+.population-plot g[data-cluster-id]{cursor:pointer}.population-plot g[data-cluster-id]:focus-visible>circle{stroke:Highlight;stroke-width:3}
+.stage-options-toggle{display:none}
+@media(max-width:640px),(max-height:500px){
+ .stage-transport{gap:3px 6px;padding:4px 6px}
+ .stage-transport-heading{flex:1 1 auto;font-size:12px}
+ .stage-options-toggle{display:inline-flex;align-items:center;justify-content:center;min-height:36px;font-size:12px;padding:3px 7px}
+ .stage-transport-buttons{flex:1 1 100%;gap:3px;justify-content:space-between}
+ .stage-transport[data-options=false] .stage-interval{display:none}
+ .stage-transport[data-options=false][data-history=false]>input[type=range]{display:none}
+ .stage-transport[data-options=false][data-history=true]>input[type=range]{flex:1 1 100%}
+}
+@media(pointer:coarse){.stage-options-toggle,.radar-cluster-inspector>button,.radar-all-candidates summary{min-height:44px}}
+
+/* WP-C: canonical status line + More versions disclosure */
+.launcher-status{font-size:13px;font-weight:650;margin:8px 0 0}
+.launcher-more-versions{margin-top:14px;border:1px solid #8885;border-radius:9px;padding:10px 12px}
+.launcher-more-versions summary{cursor:pointer;font-weight:650;min-height:32px;line-height:1.5}
+.launcher-more-versions .launcher-actions{margin-top:8px}
+.launcher-more-versions[hidden]{display:none}
+@media(pointer:coarse){.launcher-more-versions summary{min-height:44px}}
+
+/* R266 coherent journeys (EvoForge-private #33): toasts for verdicts,
+   transport progress, render-then-swap labels, phone chrome compaction,
+   and a light design-language pass for Mosaic's own frame. */
+/* Toasts: transient verdicts, visible above all chrome, auto-dismiss. */
+.mosaic-gallery .toast-stack{position:fixed;right:12px;bottom:12px;z-index:1200;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.mosaic-gallery .toast{pointer-events:auto;background:Canvas;color:CanvasText;border:1px solid rgba(127,127,127,.65);border-radius:999px;padding:10px 16px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.28);cursor:pointer;max-width:min(92vw,420px)}
+/* Transport progress toward the next generation (S-A): a bottom-edge
+   bar on the advance strip, so it costs no vertical chrome. */
+.advance-strip{position:relative}
+.advance-progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(127,127,127,.25);overflow:hidden}
+.advance-progress-fill{height:100%;width:0;background:#26877b;transition:width .2s linear}
+/* Render-then-swap label (V-03): previous image or placeholder, always labelled. */
+.canvasWrap{position:relative}
+.rendering-note{position:absolute;left:8px;bottom:8px;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;pointer-events:none}
+/* Favorite point-of-use state (V-05; R271: the overlay star and the
+   focus-modal toggle carry it now) and the Library count badge. */
+.fav-overlay.favorite-active,.focus-actions button.favorite-active{color:#e8a33d;outline:2px solid rgba(232,163,61,.55);background:rgba(232,163,61,.08)}
+.lib-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:6px;padding:0 5px;border-radius:999px;background:#26877b;color:#fff;font-size:11px;font-weight:700;vertical-align:middle}
+/* Captions on every variant, including Legacy (V-07); modal caption (V-06). */
+.mosaic-gallery .atelier-caption{padding:8px 12px;font-size:13px;font-weight:600}
+.focus-caption{font-weight:600}
+/* Frame polish (V-09): Mosaic's own controls take the launcher's design
+   language — bordered, rounded, product-coloured; no default link blue. */
+.mosaic-gallery button,.mosaic-gallery select{border:1px solid rgba(127,127,127,.55);background:rgba(127,127,127,.07);border-radius:7px;color:inherit;padding:6px 10px;cursor:pointer}
+.mosaic-gallery button:hover:not(:disabled),.mosaic-gallery select:hover{background:rgba(127,127,127,.16)}
+.mosaic-gallery button:disabled{opacity:.45;cursor:default}
+.mosaic-gallery a{color:inherit}
+.mosaic-gallery input[type=range]{accent-color:#26877b}
+/* Chrome vs content (V-02): on phone the secondary session controls sit
+   behind one disclosure; the stage transport shares one row. Nothing is
+   removed — one tap on "More controls" reveals the full set. */
+.session-more-toggle{display:none}
+@media(max-width:640px){
+ .session-more-toggle{display:inline-flex;align-items:center;justify-content:center}
+ .header:not(.session-more-open) .session-secondary{display:none!important}
+ .header{padding:6px 12px}
+ .mosaic-gallery .header>.controls{display:flex;flex-wrap:wrap;align-items:center}
+ .mosaic-gallery .header>.controls>button{width:auto}
+ .mosaic-gallery .header>.controls>.playback-toggle{flex:0 0 76px;width:76px}
+ .mosaic-gallery .header>.controls>.review-speed{flex:1 1 100%}
+ .stage-transport{flex-wrap:wrap;padding:3px 6px;gap:3px 6px}
+ .stage-transport-heading{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .stage-transport-buttons{flex:0 0 auto;flex-wrap:nowrap}
+ .stage-transport-buttons button{min-height:36px}
+ .stage-options-toggle{min-height:32px}
+ /* The review-speed slider is a primary transport control (it stays
+    visible — the R58 gate drives it at phone size); on phone it takes
+    one row with its readout inline instead of two stacked rows. The
+    selector outranks the older .header>.controls>.review-speed rule. */
+ .mosaic-gallery .header>.controls>.review-speed{grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center}
+ .mosaic-gallery .review-speed output{grid-column:auto;text-align:left}
+ /* Phone session layout: Play and the review-speed slider share the
+    first controls row; Next and More controls take the second. The
+    header budget is tight — the R58 gate drives the slider at this
+    size, so it cannot hide behind the disclosure. */
+ .mosaic-gallery .header>.controls{gap:2px 5px}
+ .mosaic-gallery .header>.controls>.review-speed{flex:1 1 0;min-width:0}
+ .mosaic-gallery .review-speed output{min-width:0}
+ /* One-row phone transport: Play/Next go icon-only (glyph + title +
+    aria-label carry the verb), the speed slider drops its Slow/Fast
+    end labels and lets its readout wrap — the slider keeps a usable
+    track instead of collapsing to zero width. */
+ .mosaic-gallery .header>.controls .ef-label{display:none}
+ .mosaic-gallery .session-more-toggle{padding:0 8px}
+ .mosaic-gallery .header>.controls>.review-speed{grid-template-columns:minmax(0,1fr)}
+ .mosaic-gallery .review-speed>span{display:none}
+ .mosaic-gallery .review-speed output{grid-column:1;white-space:nowrap;text-align:left}
+ .mosaic-gallery .transport-next{order:2}
+ .mosaic-gallery .session-more-toggle{order:2}
+ .advance-strip{padding:2px 8px}
+ .stage-transport-buttons button{min-height:34px;padding:2px 6px}
+ .header{padding:4px 12px}
+ .gallery-title{font-size:14px}
+ .mosaic-gallery .mosaic-workspace .lens-dock button{min-height:40px}
+ .mosaic-gallery .evolution-lenses.mosaic-workspace{padding:4px 8px}
+ /* Until a first stage is recorded the timeline heading is pure
+    chrome ("ready to record"); the section keeps its aria-label.
+    While reviewing (data-history=true) the heading carries the frame
+    position and stays. */
+ .stage-transport[data-history="false"] .stage-transport-heading{display:none}
+ .header{gap:6px}
+}
+
+/* R271 (EvoForge-private #34): merged transport strip + overlay favorite.
+   Appended last so its geometry wins ties against the legacy per-bar
+   rules (.advance-strip grid, .stage-transport) that the merged element
+   still carries as class hooks. */
+.transport-strip{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:4px 12px;min-height:0;position:relative;box-sizing:border-box;border-bottom:1px solid rgba(127,127,127,.35)}
+.transport-strip .advance-status{flex:1 1 150px;min-width:0}
+.transport-strip .stage-transport-heading{flex:0 1 auto}
+@media(max-width:640px){.transport-strip{padding:2px 8px;gap:2px 8px}}
+@media(min-width:1150px){.mosaic-gallery .header>.controls{flex-wrap:nowrap}}
+@media(min-width:1000px){.transport-strip .advance-status{flex:0 0 200px}}
+/* (the fixed status basis above keeps Hold/Advance geometry constant
+   while the timeline side of the merged strip flexes — the r266
+   transport-jitter discipline, carried into the merged strip.) */
+@media(min-width:1000px){.mosaic-gallery .header>.controls{gap:6px}.header>.controls>.review-speed{flex:0 1 210px;min-width:200px}.header>.controls>select{max-width:132px}}
+.card .fav-overlay{position:absolute;top:6px;right:6px;z-index:3;display:flex;align-items:center;justify-content:center;min-width:44px!important;min-height:44px!important;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.45);color:#fff;font-size:22px;line-height:1;cursor:pointer}
+.card .fav-overlay:hover{background:rgba(0,0,0,.65)}
+.card .fav-overlay[aria-pressed="true"]{color:#e8a33d;border-color:rgba(232,163,61,.85)}
+.card .fav-overlay:disabled{opacity:.45;cursor:default}
+.card .fav-overlay:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+
+/* R272 (EvoForge-private #35): the slim inter-demo tab strip — one
+   40px strip on every surface, replacing the per-surface navigation
+   dialects. It never wraps: on narrow viewports the tab row scrolls
+   horizontally inside the strip's single row. The current demo's tab
+   is a marker (aria-current, no href), not a control. The chrome
+   settings trigger keeps its home at the strip's end in the Mosaic
+   shell (installChrome's host), as it had in the replaced nav bar. */
+.demo-nav{display:flex;align-items:center;gap:2px;height:40px;box-sizing:border-box;padding:3px 8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;border-bottom:1px solid rgba(127,127,127,.35);background:Canvas;color:CanvasText}
+.demo-nav::-webkit-scrollbar{display:none}
+.demo-nav-tab{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;min-height:32px;padding:0 10px;border-radius:6px;color:inherit;text-decoration:none;font-size:13px}
+.demo-nav-tab:hover{background:rgba(127,127,127,.16)}
+.demo-nav-tab:focus-visible{outline:2px solid #26877b;outline-offset:2px}
+.demo-nav-current{background:rgba(38,135,123,.16);font-weight:650;cursor:default}
+.demo-nav-current:hover{background:rgba(38,135,123,.16)}
+.demo-nav .ef-settings-trigger{margin-inline-start:auto;flex:0 0 auto}
