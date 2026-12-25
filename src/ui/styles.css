@@ -6,8 +6,6 @@ button, select { font: inherit; }
 .card { position: relative; border: 1px solid rgba(127,127,127,0.35); border-radius: 10px; overflow:hidden; background: rgba(127,127,127,0.08); }
 .canvasWrap { aspect-ratio: 16/9; background: rgba(0,0,0,0.2); display:flex; align-items:center; justify-content:center; }
 .badge { position:absolute; top:8px; left:8px; padding:4px 8px; border-radius: 999px; font-size:12px; background: rgba(0,0,0,0.55); color: white; }
-.badge.picked { background: rgba(0,128,0,0.65); }
-.badge.skipped { background: rgba(128,64,0,0.65); }
 .badge.retired { background: rgba(96,96,96,0.75); }
 .overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background: rgba(0,0,0,0.35); }
 .small { opacity:0.8; font-size: 12px; }
@@ -94,13 +92,13 @@ button, select { font: inherit; }
 @media(max-width:640px){.evolution-lenses details[data-layout=auto] .ring-visual,.evolution-lenses details[data-layout=auto] .ring-stage-legend{display:none}.evolution-lenses details[data-layout=auto] .ring-compact{display:block}.evolution-lenses .radar-roster{display:none}.evolution-lenses .radar-cards{display:grid}.evolution-lenses .radar-plot-toggle{display:inline-flex}.evolution-lenses details[data-show-plot=false] .population-plot{display:none}.focus-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(pointer:coarse){.evolution-lenses button,.evolution-lenses select,.evolution-lenses summary,.focus-actions button{min-height:44px;min-width:44px}}
 
-.review-speed{display:grid;grid-template-columns:auto minmax(90px,1fr) auto;align-items:center;gap:4px 8px;min-width:min(100%,220px);font-size:13px}.review-speed input{width:100%;min-width:0;margin:0;min-height:32px}.review-speed output{grid-column:1/-1;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}.candidate-actions{display:flex;justify-content:flex-end;gap:5px;padding:3px 8px;align-items:center}.candidate-actions button{font-size:19px;line-height:1;min-width:36px;min-height:32px;padding:2px 6px;border:1px solid #8888;border-radius:6px;background:transparent;color:inherit}.candidate-actions button[aria-pressed=true]{outline:2px solid #0d9488;background:#0d948822}.candidate-actions button:focus-visible{outline:2px solid currentColor}@media(pointer:coarse),(max-width:640px){.candidate-actions button,.atelier .candidate-actions button{min-height:44px;min-width:44px;font-size:20px}.review-speed{flex-basis:100%;max-width:360px}.review-speed input{min-height:44px}}
+.review-speed{display:grid;grid-template-columns:auto minmax(90px,1fr) auto;align-items:center;gap:4px 8px;min-width:min(100%,220px);font-size:13px}.review-speed input{width:100%;min-width:0;margin:0;min-height:32px}.review-speed output{grid-column:1/-1;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}@media(pointer:coarse),(max-width:640px){.review-speed{flex-basis:100%;max-width:360px}.review-speed input{min-height:44px}}
 
 /* Reserve identical geometry for Play/Pause and selection counts. Keep the review slider on its own stable row at narrow widths. */
-.playback-toggle{flex:0 0 76px;width:76px;box-sizing:border-box}.picked-count{min-width:155px;white-space:nowrap}.review-speed output{min-width:120px}
-@media(max-width:640px){.header>.controls{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px}.header>.controls>*{min-width:0;max-width:100%;box-sizing:border-box}.header>.controls>.review-speed{grid-column:1/-1;width:100%;max-width:none;min-width:0}.header>.controls>.playback-toggle{width:100%;min-width:0}.header>.controls>.picked-count{grid-column:1/-1;min-width:0}.header>.controls>.spacer{display:none}.header>.controls>select{width:100%;text-overflow:ellipsis}.header>.controls>input{width:100%!important}}
+.playback-toggle{flex:0 0 76px;width:76px;box-sizing:border-box}.favorite-count{min-width:100px;white-space:nowrap}.review-speed output{min-width:120px}
+@media(max-width:640px){.header>.controls{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px}.header>.controls>*{min-width:0;max-width:100%;box-sizing:border-box}.header>.controls>.review-speed{grid-column:1/-1;width:100%;max-width:none;min-width:0}.header>.controls>.playback-toggle{width:100%;min-width:0}.header>.controls>.favorite-count{grid-column:1/-1;min-width:0}.header>.controls>.spacer{display:none}.header>.controls>select{width:100%;text-overflow:ellipsis}.header>.controls>input{width:100%!important}}
 
-@media(max-width:640px){.header,.header>.controls,.review-speed{box-sizing:border-box;min-width:0;max-width:100%}.header>.controls{grid-template-columns:repeat(2,minmax(0,1fr));width:100%;flex:0 1 100%}.header>.controls>.review-speed{grid-template-columns:auto minmax(0,1fr) auto}.review-speed input[type=range]{width:100%;max-width:100%;min-width:0;box-sizing:border-box}.header>.controls>select,.header>.controls>button,.header>.controls>input{min-width:0;width:100%;max-width:100%;box-sizing:border-box}.header>.controls>.small:not(.picked-count){grid-column:1/-1;overflow-wrap:anywhere}.gallery-title{max-width:100%;overflow-wrap:anywhere}.advance-strip{grid-template-columns:minmax(0,1fr) max-content max-content;max-width:100%;min-width:0}}
+@media(max-width:640px){.header,.header>.controls,.review-speed{box-sizing:border-box;min-width:0;max-width:100%}.header>.controls{grid-template-columns:repeat(2,minmax(0,1fr));width:100%;flex:0 1 100%}.header>.controls>.review-speed{grid-template-columns:auto minmax(0,1fr) auto}.review-speed input[type=range]{width:100%;max-width:100%;min-width:0;box-sizing:border-box}.header>.controls>select,.header>.controls>button,.header>.controls>input{min-width:0;width:100%;max-width:100%;box-sizing:border-box}.header>.controls>.small:not(.favorite-count){grid-column:1/-1;overflow-wrap:anywhere}.gallery-title{max-width:100%;overflow-wrap:anywhere}.advance-strip{grid-template-columns:minmax(0,1fr) max-content max-content;max-width:100%;min-width:0}}
 
 /* Constrain native WebKit range/select intrinsic overflow within the control surface. */
 @media(max-width:640px){.header>.controls{contain:inline-size;overflow:clip}.header>.controls>*{min-inline-size:0;max-inline-size:100%}.review-speed{inline-size:100%;overflow:clip}.review-speed input[type=range]{appearance:auto;min-inline-size:0;max-inline-size:100%}.advance-strip,.gallery-notice,.evolution-lenses{box-sizing:border-box;max-inline-size:100%}.evolution-lenses details{overflow:clip}}
@@ -233,8 +231,9 @@ button, select { font: inherit; }
 /* Render-then-swap label (V-03): previous image or placeholder, always labelled. */
 .canvasWrap{position:relative}
 .rendering-note{position:absolute;left:8px;bottom:8px;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;pointer-events:none}
-/* Favorite point-of-use state (V-05) and the Library count badge. */
-.candidate-actions button.favorite-active{color:#e8a33d;outline:2px solid rgba(232,163,61,.55);background:rgba(232,163,61,.08)}
+/* Favorite point-of-use state (V-05; R271: the overlay star and the
+   focus-modal toggle carry it now) and the Library count badge. */
+.fav-overlay.favorite-active,.focus-actions button.favorite-active{color:#e8a33d;outline:2px solid rgba(232,163,61,.55);background:rgba(232,163,61,.08)}
 .lib-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:6px;padding:0 5px;border-radius:999px;background:#26877b;color:#fff;font-size:11px;font-weight:700;vertical-align:middle}
 /* Captions on every variant, including Legacy (V-07); modal caption (V-06). */
 .mosaic-gallery .atelier-caption{padding:8px 12px;font-size:13px;font-weight:600}
@@ -302,3 +301,23 @@ button, select { font: inherit; }
  .stage-transport[data-history="false"] .stage-transport-heading{display:none}
  .header{gap:6px}
 }
+
+/* R271 (EvoForge-private #34): merged transport strip + overlay favorite.
+   Appended last so its geometry wins ties against the legacy per-bar
+   rules (.advance-strip grid, .stage-transport) that the merged element
+   still carries as class hooks. */
+.transport-strip{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:4px 12px;min-height:0;position:relative;box-sizing:border-box;border-bottom:1px solid rgba(127,127,127,.35)}
+.transport-strip .advance-status{flex:1 1 150px;min-width:0}
+.transport-strip .stage-transport-heading{flex:0 1 auto}
+@media(max-width:640px){.transport-strip{padding:2px 8px;gap:2px 8px}}
+@media(min-width:1150px){.mosaic-gallery .header>.controls{flex-wrap:nowrap}}
+@media(min-width:1000px){.transport-strip .advance-status{flex:0 0 200px}}
+/* (the fixed status basis above keeps Hold/Advance geometry constant
+   while the timeline side of the merged strip flexes — the r266
+   transport-jitter discipline, carried into the merged strip.) */
+@media(min-width:1000px){.mosaic-gallery .header>.controls{gap:6px}.header>.controls>.review-speed{flex:0 1 210px;min-width:200px}.header>.controls>select{max-width:132px}}
+.card .fav-overlay{position:absolute;top:6px;right:6px;z-index:3;display:flex;align-items:center;justify-content:center;min-width:44px!important;min-height:44px!important;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.45);color:#fff;font-size:22px;line-height:1;cursor:pointer}
+.card .fav-overlay:hover{background:rgba(0,0,0,.65)}
+.card .fav-overlay[aria-pressed="true"]{color:#e8a33d;border-color:rgba(232,163,61,.85)}
+.card .fav-overlay:disabled{opacity:.45;cursor:default}
+.card .fav-overlay:focus-visible{outline:2px solid currentColor;outline-offset:1px}
