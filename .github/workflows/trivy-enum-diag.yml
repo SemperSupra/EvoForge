@@ -83,7 +83,10 @@ jobs:
           cat enumeration.md >> "$GITHUB_STEP_SUMMARY"
           cp enumeration.md evidence/enumeration.md
           gzip -9 -c evidence/compiler-audit.json > compiler-audit.json.gz
-          ls -l compiler-audit.json.gz enumeration.md
+          sha256sum evidence/compiler-audit.json compiler-audit.json.gz > compiler-audit.sha256
+          date -u +%Y-%m-%dT%H:%M:%SZ > evidence/scan-date.txt
+          split -b 20000 compiler-audit.json.gz audit-part-
+          ls -l compiler-audit.json.gz enumeration.md audit-part-*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -95,7 +98,9 @@ jobs:
         if: always()
         with:
           name: trivy-enum-table
-          path: enumeration.md
+          path: |
+            enumeration.md
+            compiler-audit.sha256
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -104,4 +109,46 @@ jobs:
           name: trivy-enum-audit-json-gz
           path: compiler-audit.json.gz
           if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: trivy-enum-audit-part-aa
+          path: audit-part-aa
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: trivy-enum-audit-part-ab
+          path: audit-part-ab
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: trivy-enum-audit-part-ac
+          path: audit-part-ac
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: trivy-enum-audit-part-ad
+          path: audit-part-ad
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: trivy-enum-audit-part-ae
+          path: audit-part-ae
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: trivy-enum-audit-part-af
+          path: audit-part-af
+          if-no-files-found: ignore
           retention-days: 30
