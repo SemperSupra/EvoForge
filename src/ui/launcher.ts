@@ -59,7 +59,7 @@ export function mountLauncher(root:HTMLElement){
  let category:Category="all",selected=DEMOS[0].id;
  const categoryButtons=new Map<Category,HTMLButtonElement>();
  for(const [id,name] of CATEGORIES){const b=node("button",undefined,name);b.type="button";b.setAttribute("aria-pressed",String(id===category));b.onclick=()=>{category=id;refresh();};nav.append(b);categoryButtons.set(id,b);}
- const cardButtons=new Map<string,HTMLButtonElement>();
+ const cardLinks=new Map<string,HTMLAnchorElement>();
  let runtime=observeBaseRuntime(),checking=false,pending:Promise<RuntimeReceipt>|null=null;
  const backends=(d:Demo):readonly BackendId[]=>d.id==="arena"?EXPERIENCES[1].backends:EXPERIENCES[0].backends;
  const backend=(d:Demo):BackendId=>backends(d)[0];
@@ -156,11 +156,31 @@ export function mountLauncher(root:HTMLElement){
  // original labels and destinations, disclosed under "More versions".
  const MOSAIC_VARIANT_IDS=["craft","motif","emblem","mosaic","legacy"] as const;
  function primaryMosaicGroup(d:Demo){const group=node("div","launcher-actions");const projected=liveActions(d);if(projected.length){group.append(actionLink({label:"Start Mosaic",href:projected[0].href}));}else{group.append(node("p","launcher-compatibility",admission(selectBackend(backends(d),runtime)??backend(d),runtime).reason));}return group;}
- function cardActions(d:Demo){if(d.id==="arena")return actionGroup(d);if(d.id==="mosaic")return primaryMosaicGroup(d);return node("p","launcher-requirement","Find this version under “More versions” below.");}
+ function cardActions(d:Demo){if(d.id==="mosaic")return primaryMosaicGroup(d);return actionGroup(d);}
+ // R270 whole-card activation (EvoForge-private #33 comment 8066785983 —
+ // the owner, checking the r269 preview: the cards "look like and act
+ // like buttons but don't do anything"). One real anchor per card wraps
+ // the cover and the title and activates the card's primary action: the
+ // first entry liveActions projects, the same list that fills the
+ // card's actions area — so every card, including the four Mosaic
+ // variants that previously carried no in-card launch control at all,
+ // launches its own experience from its largest surface. The anchor's
+ // target is recomputed by the same reconcile path as the actions
+ // area (syncCardLinks runs from updateDetail/reconcileActions). For
+ // the Arena with no projected entry — graphics not yet checked on a
+ // touch device, or nothing eligible — the click is intercepted and
+ // runs the graphics check instead of navigating; until an entry
+ // projects, the href carries the card's first static action purely
+ // as a fallback target and the handler never lets it navigate. The
+ // detail pane's selection follows the last focused or activated
+ // card: the old title button's select-only behaviour is subsumed by
+ // activation (focusing or activating a card selects it).
+ const cardHref=(d:Demo):string=>liveActions(d)[0]?.href??d.actions[0]?.href??"./";
+ function syncCardLinks(){for(const [id,a] of cardLinks){const d=DEMOS.find(x=>x.id===id);if(!d)continue;a.href=cardHref(d);if(id===selected)a.setAttribute("aria-current","true");else a.removeAttribute("aria-current");}}
  function fillMoreVersions(list:readonly Demo[]){moreVersions.replaceChildren();const show=list.some(d=>(MOSAIC_VARIANT_IDS as readonly string[]).includes(d.id));moreVersions.hidden=!show;if(!show)return;moreVersions.append(node("summary",undefined,"More versions"));moreVersions.append(node("p","launcher-requirement","Every Mosaic version, including earlier ones kept so older recipes still run."));const group=node("div","launcher-actions");for(const id of MOSAIC_VARIANT_IDS){const d=DEMOS.find(x=>x.id===id);if(!d)continue;for(const a of liveActions(d))group.append(actionLink(a));}moreVersions.append(group);}
- function updateDetail(list:readonly Demo[]){detail.replaceChildren();const d=list.find(x=>x.id===selected);if(!d){detail.hidden=true;return;}detail.hidden=false;const title=node("h2",undefined,d.title),description=node("p",undefined,d.description),requirement=node("p","launcher-requirement",requirementFor(d)),tags=node("div","launcher-tags");for(const f of d.features)tags.append(node("span",undefined,f));detail.append(title,description,tags,requirement);detail.append(node("p","launcher-compatibility",d.id==="arena"&&liteOffered()?OBSERVE_LITE_STATUS[liteLang()]:admission(selectBackend(backends(d),runtime)??backend(d),runtime).reason));const note=node("p","launcher-detail-note",d.id==="arena"?"Choose Observe for read-only exploration or Play to modify the world.":d.id==="mosaic"?"Start Mosaic from its card above. Every Mosaic version is listed under More versions.":"Open this version from More versions below the demo list.");detail.append(note);for(const [id,b] of cardButtons)b.setAttribute("aria-pressed",String(id===selected));}
- function refresh(){const list=filterDemos(category,search.value);for(const [id,b] of categoryButtons)b.setAttribute("aria-pressed",String(id===category));if(!list.some(d=>d.id===selected))selected=list[0]?.id??"";count.textContent=list.length+" "+(list.length===1?"demo":"demos");grid.replaceChildren();cardButtons.clear();if(!list.length){grid.append(node("p","launcher-empty","No demos match. Try a different search or category."));fillMoreVersions(list);updateDetail(list);return;}
- for(const d of list){const card=node("article","launcher-card");card.dataset.demo=d.id;const preview=node("div","launcher-cover");preview.innerHTML=cover(d,EXAMPLE_ALT[d.id][liteLang()]);const select=node("button","launcher-select",d.title);select.type="button";select.setAttribute("aria-pressed",String(d.id===selected));select.onclick=()=>{selected=d.id;updateDetail(list);};cardButtons.set(d.id,select);const summary=node("p","launcher-summary",d.description);const req=node("p","launcher-requirement",requirementFor(d));req.dataset.requirementFor=d.id;const actions=cardActions(d);const science=node("button","launcher-research-link","Explore the science");science.type="button";science.onclick=()=>showResearch(d,science);card.append(preview,select,summary,req,actions,science);grid.append(card);}
+ function updateDetail(list:readonly Demo[]){detail.replaceChildren();const d=list.find(x=>x.id===selected);if(!d){detail.hidden=true;return;}detail.hidden=false;const title=node("h2",undefined,d.title),description=node("p",undefined,d.description),requirement=node("p","launcher-requirement",requirementFor(d)),tags=node("div","launcher-tags");for(const f of d.features)tags.append(node("span",undefined,f));detail.append(title,description,tags,requirement);detail.append(node("p","launcher-compatibility",d.id==="arena"&&liteOffered()?OBSERVE_LITE_STATUS[liteLang()]:admission(selectBackend(backends(d),runtime)??backend(d),runtime).reason));const note=node("p","launcher-detail-note",d.id==="arena"?"Choose Observe for read-only exploration or Play to modify the world.":d.id==="mosaic"?"Start Mosaic from its card above. Every Mosaic version is listed under More versions.":"Open this version from its card above, or from More versions below the demo list.");detail.append(note);syncCardLinks();}
+ function refresh(){const list=filterDemos(category,search.value);for(const [id,b] of categoryButtons)b.setAttribute("aria-pressed",String(id===category));if(!list.some(d=>d.id===selected))selected=list[0]?.id??"";count.textContent=list.length+" "+(list.length===1?"demo":"demos");grid.replaceChildren();cardLinks.clear();if(!list.length){grid.append(node("p","launcher-empty","No demos match. Try a different search or category."));fillMoreVersions(list);updateDetail(list);return;}
+ for(const d of list){const card=node("article","launcher-card");card.dataset.demo=d.id;const link=node("a","launcher-card-link");link.dataset.cardLink=d.id;link.href=cardHref(d);if(d.id===selected)link.setAttribute("aria-current","true");const preview=node("span","launcher-cover");preview.innerHTML=cover(d,EXAMPLE_ALT[d.id][liteLang()]);const title=node("span","launcher-card-title",d.title);link.append(preview,title);link.addEventListener("focus",()=>{if(selected!==d.id){selected=d.id;updateDetail(list);}});link.addEventListener("click",e=>{selected=d.id;updateDetail(list);if(!liveActions(d).length){e.preventDefault();if(d.id==="arena")void checkGraphics();}});cardLinks.set(d.id,link);const summary=node("p","launcher-summary",d.description);const req=node("p","launcher-requirement",requirementFor(d));req.dataset.requirementFor=d.id;const actions=cardActions(d);const science=node("button","launcher-research-link","Explore the science");science.type="button";science.onclick=()=>showResearch(d,science);card.append(link,summary,req,actions,science);grid.append(card);}
  fillMoreVersions(list);updateDetail(list);}
  search.addEventListener("input",refresh);
  body.append(toolbar,grid,moreVersions,detail);workspace.append(nav,body);
