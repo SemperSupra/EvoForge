@@ -4,7 +4,7 @@
 //   Row 1 (source pins): the dead title button (.launcher-select) is
 //     gone from source and styles; the card anchor, its target rule
 //     (cardHref) and the reconcile sync (syncCardLinks) are present;
-//     the paired ALife bytes stay at the r267 output db0b0709….
+//     the paired ALife bytes stay at the r272 output 9099ff40… (re-pointed at r272: the demo-nav patch is chained after the r267 patch; the r270 card content is unchanged).
 //   Row 2 (Mosaic variant cards): for each of the five variant cards,
 //     a real click on the cover image centre and a real click on the
 //     title each navigate to that variant's own experience; every
@@ -48,14 +48,14 @@ const expParam=page=>new URL(page.url()).searchParams.get('experience');
 const row1={id:'source-pins',status:'NOT_RUN',errors:[],checks:{}};
 try{
  const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
- assert.equal(H(html),'db0b0709f6793577a48e3d746e5e97414a7f170d931b86f670e110833210fb4c','patched ALife hash must stay at the r267 output');
+ assert.equal(H(html),'9099ff40404d5ac378391ea904812da18a22e2be11b5bad84d16129027a71018','patched ALife hash must stay at the r267 output');
  const launcher=await readFile('src/ui/launcher.ts','utf8');
  const styles=await readFile('src/ui/styles.css','utf8');
  const release=JSON.parse(await readFile('public/release.json','utf8'));
- // Re-pointed at r271 (exact-string pin, reason: the integrated
+ // Re-pointed at r272 (exact-string pin, reason: the integrated
  // candidate's qualification advances one batch; the r270 card
  // activation content this probe guards is unchanged).
- assert.equal(release.qualification,'r271-integrated-favorites-overlay-research-not-release','release.json qualification must be the r271 string');
+ assert.equal(release.qualification,'r272-integrated-demo-nav-research-not-release','release.json qualification must be the r272 string');
  for(const frag of ['launcher-card-link','launcher-card-title','const cardHref=','function syncCardLinks()','void checkGraphics()'])assert.ok(launcher.includes(frag),'launcher missing r270 fragment: '+frag);
  assert.ok(!launcher.includes('launcher-select'),'the dead title button must be gone from the launcher source');
  assert.ok(!styles.includes('.launcher-select'),'the dead title button styles must be gone');
