@@ -62,18 +62,20 @@ try{
   assert.equal(await page.getByRole('link',{name:'Play',exact:true}).count(),1);
   for(const [label,href] of mosaicRoutes){
     assert.equal(await page.evaluate(()=>typeof window.__ARENA_RPC__),'undefined');
-    const link=page.getByRole('link',{name:label,exact:true});
+    // R272 (EvoForge-private #35): the variant's canonical launcher link is its demo-nav tab (the catalog's More-versions link carries the same label and href).
+    const link=page.locator('.demo-nav').getByRole('link',{name:label,exact:true});
     assert.equal(await link.count(),1,label);
     assert.equal(await link.getAttribute('href'),href,label);
     await link.click();
-    await page.getByRole('link',{name:'All EvoForge experiences'}).waitFor();
+    await page.locator('.demo-nav').getByRole('link',{name:'Home',exact:true}).waitFor();
     // A placeholder canvas is not a rendered candidate. All 16 must be ready,
     // and any explicit render error is a failing gate rather than a timeout.
     await page.waitForFunction(()=>{const cards=[...document.querySelectorAll('.grid .card')];return cards.some(c=>c.getAttribute('data-render-state')==='err')||cards.length===16&&cards.every(c=>c.getAttribute('data-render-state')==='ready');},null,{timeout:60000});
     assert.equal(await page.locator('.grid .card[data-render-state="err"]').count(),0,label+' render errors');
     assert.equal(await page.locator('.grid .card[data-render-state="ready"]').count(),16,label+' ready cards');
     assert.equal(await page.evaluate(()=>typeof window.__ARENA_RPC__),'undefined');
-    await page.getByRole('link',{name:'All EvoForge experiences'}).click();
+    // R272: return via the strip's Home tab (the 'All EvoForge experiences' link was replaced by the demo-nav strip).
+    await page.locator('.demo-nav').getByRole('link',{name:'Home',exact:true}).click();
     await page.getByRole('heading',{name:'EvoForge',exact:true}).waitFor();
   }
   await page.goto(base+'experiences/alife/index.html?mode=observe&profile=smoke&seed=42');
@@ -89,6 +91,7 @@ try{
   // View controls are presentation-only and must work during simulation pause.
   assert.equal(await page.locator('#cam-interact').isDisabled(),true);
   const initialView=paused.knobs.state;
+  await page.getByRole('button',{name:'Orbit',exact:true}).click();
   await page.getByRole('button',{name:'Rotate camera right',exact:true}).click();
   await page.waitForFunction(r=>window.__ARENA_RPC__.getState().knobs.state.viewRevision>r,initialView.viewRevision);
   const orbit=await snapshot();assert.notEqual(orbit.knobs.state.camYaw,initialView.camYaw);assert.equal(orbit.tick,paused.tick);
@@ -97,7 +100,7 @@ try{
   const pan=await snapshot();assert.ok(Math.hypot(pan.knobs.state.camCenterX,pan.knobs.state.camCenterZ)>0);assert.equal(pan.tick,paused.tick);
   await page.getByRole('button',{name:'Zoom in',exact:true}).click();
   assert.ok((await snapshot()).knobs.state.camDist<initialView.camDist);
-  await page.getByRole('button',{name:'Top',exact:true}).click();
+  await page.getByRole('button',{name:'Top view',exact:true}).click();
   const top=await snapshot();assert.ok(top.knobs.state.camPitch>1.4&&top.knobs.state.camPitch<Math.PI/2);
   await page.waitForFunction(r=>window.__ARENA_RPC__.getState().knobs.state.viewRevision>r,top.knobs.state.viewRevision-1);
   await capture(page,'arena-top-view');
@@ -122,6 +125,14 @@ try{
   await page.getByRole('heading',{name:'EvoForge',exact:true}).waitFor();
   await page.goto(base+'experiences/alife/index.html?mode=play&profile=smoke&seed=42');
   await progress(15);
+  // Compact layouts start with Life only. Open World through its public control
+  // before exercising the family buttons, just as a person using this layout does.
+  async function openWorldPanel(){
+    const control=page.getByRole('button',{name:'World panel',exact:true});
+    if(await control.getAttribute('aria-expanded')!=='true')await control.click();
+    assert.equal(await page.locator('#hud-right').isVisible(),true);
+  }
+  await openWorldPanel();
   for(let family=0;family<7;family++){
     await page.evaluate(()=>window.__ARENA_RPC__.setPaused(true));
     await page.locator('#fam-'+family).click();
@@ -136,6 +147,7 @@ try{
   // Never bypass overlay interception with force clicks.
   for(const viewport of [{width:390,height:844},{width:844,height:390}]){
     await page.setViewportSize(viewport);
+    await openWorldPanel();
     await page.locator('#fam-0').click({trial:true,timeout:10000});
     await page.locator('#fam-6').click({trial:true,timeout:10000});
     await page.getByRole('link',{name:'All experiences',exact:true}).click({trial:true,timeout:10000});

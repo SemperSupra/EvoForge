@@ -23,7 +23,8 @@ try {
     ['Mosaic Atelier 2.0','./?experience=mosaic'],
     ['Legacy Mosaic 1.0.0','./?experience=mosaic-legacy']
   ]) {
-    const link=page.getByRole('link',{name:label,exact:true});
+    // R272 (EvoForge-private #35): the variant's canonical launcher link is its demo-nav tab (the catalog's More-versions link carries the same label and href).
+    const link=page.locator('.demo-nav').getByRole('link',{name:label,exact:true});
     assert.equal(await link.getAttribute('href'),href);
     await link.click();
     await page.waitForFunction(()=>{
@@ -34,7 +35,8 @@ try {
     assert.equal(await page.locator('.grid .card[data-render-state="ready"]').count(),16,label);
     assert.equal(await page.evaluate(()=>typeof window.__evoforgeGoldenRender),'undefined');
     await capture(page,href.split('=')[1]);
-    await page.getByRole('link',{name:'All EvoForge experiences'}).click();
+    // R272: the Mosaic surfaces' return route is the strip's Home tab (the 'All EvoForge experiences' link was replaced by the demo-nav strip).
+    await page.locator('.demo-nav').getByRole('link',{name:'Home',exact:true}).click();
     await page.getByRole('heading',{name:'EvoForge',exact:true}).waitFor();
   }
   for(const label of ['Observe','Play']){

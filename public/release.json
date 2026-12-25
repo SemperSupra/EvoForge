@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "0.2.0-rc.1",
-  "channel": "release-candidate",
-  "qualification": "pending",
+  "version": "0.2.0-rdte.256",
+  "channel": "research-only",
+  "qualification": "r272-integrated-demo-nav-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,5 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "R33 feedback preview (not promoted). Experimental ALife requires functional WebGPU. Candidate status is not stable-release or platform certification."
+  "notes": "R272 integrated candidate: one slim inter-demo tab strip (Home + one tab per experience, current tab aria-current and inert, relative links that resolve identically at the root and under any preview subpath) now sits on every surface — launcher, all five Mosaic variants, and both ALife shells — replacing the per-surface navigation dialects (the Mosaic 'All EvoForge experiences' link and the ALife toolbars' home/Exit anchors are removed; the bars' other controls are untouched). Content start moves by no more than the strip's own height on every surface (same-harness before/after on the composed candidate: launcher grid 327px -> 367px of 800 desktop, exactly the 40px strip; Mosaic grid 207px -> 191px, the replaced nav bar was taller than the strip; ALife full toolbar 8px -> 46px and lite toolbar 0px -> 38px, exactly the 38px strip). The ALife change is shell-only (patch carrier chained after r267): simulation and wasm are unchanged. docs/USAGE.md now describes the r271 favorites-overlay model. Research preview only; not a release.",
+  "arenaVersion": "0.1.0-rdte.56"
 }

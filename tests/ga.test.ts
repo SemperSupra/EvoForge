@@ -20,8 +20,8 @@ function mk(id: string, genome: Uint16Array, status: Candidate["status"], age: n
 }
 
 describe("ga advance", () => {
-  it("carries over picked candidates (age increments, status resets)", () => {
-    const a = mk("a", u16([1, 2, 3, 4]), "picked", 0, 3);
+  it("carries over favorited candidates (age increments, status resets)", () => {
+    const a = mk("a", u16([1, 2, 3, 4]), "favorite", 0, 3);
     const b = mk("b", u16([9, 9, 9, 9]), "normal", 0, 3);
 
     const out = advanceGeneration({ sessionSeed: 123, generationIndex: 0, candidates: [b, a], settings: SETTINGS }).nextCandidates;
@@ -32,8 +32,8 @@ describe("ga advance", () => {
     expect(carried!.status).toBe("normal");
   });
 
-  it("expires picked candidates into retired for one generation, then replaces them next advance", () => {
-    const a = mk("a", u16([1, 1, 1, 1]), "picked", 2, 3);
+  it("expires favorited candidates into retired for one generation, then replaces them next advance", () => {
+    const a = mk("a", u16([1, 1, 1, 1]), "favorite", 2, 3);
     const b = mk("b", u16([2, 2, 2, 2]), "normal", 0, 3);
 
     const g1 = advanceGeneration({ sessionSeed: 123, generationIndex: 0, candidates: [a, b], settings: SETTINGS }).nextCandidates;
@@ -46,18 +46,22 @@ describe("ga advance", () => {
     expect(g2).toHaveLength(2);
   });
 
-  it("excludes skipped candidates from the parent pool", () => {
-    const skipped = mk("a", u16([100, 100, 100, 100]), "skipped", 0, 99);
-    const parent = mk("b", u16([200, 200, 200, 200]), "normal", 0, 99);
+  // R271 (EvoForge-private #34): the pre-r271 form of this test used a
+  // "skipped" candidate, a state the single-favorite model deletes.
+  // The equivalent exclusion in the new model: when any favorite
+  // exists, unmarked (normal) candidates are not parents.
+  it("restricts the parent pool to favorites when any exist", () => {
+    const unmarked = mk("a", u16([100, 100, 100, 100]), "normal", 0, 99);
+    const parent = mk("b", u16([200, 200, 200, 200]), "favorite", 0, 99);
 
-    const out = advanceGeneration({ sessionSeed: 1, generationIndex: 0, candidates: [skipped, parent], settings: SETTINGS }).nextCandidates;
+    const out = advanceGeneration({ sessionSeed: 1, generationIndex: 0, candidates: [unmarked, parent], settings: SETTINGS }).nextCandidates;
     for (const c of out) {
       expect(Array.from(c.genomeQ16)).toEqual(Array.from(parent.genomeQ16));
     }
   });
 
   it("is deterministic for the same inputs", () => {
-    const a = mk("a", u16([1, 2, 3, 4]), "picked", 0, 3);
+    const a = mk("a", u16([1, 2, 3, 4]), "favorite", 0, 3);
     const b = mk("b", u16([9, 8, 7, 6]), "normal", 0, 3);
 
     const one = advanceGeneration({ sessionSeed: 999, generationIndex: 7, candidates: [a, b], settings: SETTINGS }).nextCandidates;

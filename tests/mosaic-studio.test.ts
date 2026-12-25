@@ -20,8 +20,8 @@ test("favorites are actual normalized and deduplicated ancestry, independent of 
  const families=new Set(Array.from({length:14},(_,i)=>(engine.decode(initialAtelierGenome(new XorShift32(i),i+2,parents,16),{}) as any).family));
  expect(families.size).toBe(ATELIER_FAMILIES.length);
 });
-test("GA dispatches semantic engine operators and preserves picked parent",()=>{
- const g=new Uint16Array(16).fill(123),a:Candidate={id:"a",genomeQ16:g,status:"picked",age:0,maxAge:5},b:Candidate={id:"b",genomeQ16:new Uint16Array(16).fill(444),status:"normal",age:0,maxAge:5};
+test("GA dispatches semantic engine operators and preserves favorite parent",()=>{
+ const g=new Uint16Array(16).fill(123),a:Candidate={id:"a",genomeQ16:g,status:"favorite",age:0,maxAge:5},b:Candidate={id:"b",genomeQ16:new Uint16Array(16).fill(444),status:"normal",age:0,maxAge:5};
  let cross=0,mutate=0;
  const out=advanceGeneration({sessionSeed:42,generationIndex:0,candidates:[a,b],settings,engine:{crossover(x,y,r,s){cross++;return engine.crossover(x,y,r,s)},mutate(x,r,s){mutate++;return engine.mutate(x,r,s)}}});
  expect(cross).toBe(1);expect(mutate).toBe(1);expect(out.nextCandidates[0].genomeQ16).toEqual(g);expect(out.nextCandidates[1].genomeQ16.length).toBe(16);

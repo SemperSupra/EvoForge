@@ -1,13 +1,13 @@
 {
   "name": "evoforge-pwa",
   "private": true,
-  "version": "0.2.0-rc.1",
+  "version": "0.2.0-rc.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/split-arena-backend.mjs",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run tests && node --test scripts/wait-for-server.test.mjs",
     "test:watch": "vitest",
     "golden:test": "node scripts/golden-test.mjs",
     "golden:update": "node scripts/golden-update.mjs",
@@ -22,7 +22,8 @@
     "container:dev": "./scripts/container-npm.sh run dev",
     "verify:dist": "node scripts/verify-dist.mjs",
     "arena:smoke": "node scripts/arena-smoke.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:dual": "node scripts/build-arena-dual.mjs"
   },
   "dependencies": {
     "idb": "^8.0.0"
