@@ -1,4 +1,4 @@
-// INTEGRATION RE-POINT (r265, 2026-12-25): probe hash assert re-pointed exact-hash to the r265 output 884d75fd… (chain …rail-controls then launcher-lite: species-menu placement only, EvoForge-private #31); assertions otherwise unchanged.
+// INTEGRATION RE-POINT (r266, 2026-12-25): probe hash assert re-pointed exact-hash to the r266 output ff1487c7… (chain …launcher-lite then coherent-journeys: verdict toasts via directToolFeedback + save/resume toast hooks + lite legend spacing, EvoForge-private #33); assertions otherwise unchanged.
 // INTEGRATION RE-POINT (r263, 2026-12-22): probe hash assert re-pointed exact-hash to the r263 output 19b8b7df… (chain …follow-centroid then coverage-fixes D-01..D-04 + CR-1, EvoForge-private #33); assertions otherwise unchanged.
 // INTEGRATION RE-POINT (r261, 2026-12-22): probe hash assert re-pointed exact-hash to the integrated r258+r259+r260 ALife output 5a47c128… (chain WP-D then WP-E); assertions otherwise unchanged.
 // INTEGRATION RE-POINT (r262, 2026-12-22): probe hash assert re-pointed exact-hash to the r262 output 086d065c… (chain …WP-E then follow-centroid); assertions otherwise unchanged.
@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {serve} from '../human-ux-r58/server.mjs';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve} from 'node:path';
 const root=process.cwd(),out=resolve('rpc-contract-r260-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'884d75fd8330d8eff0f565b3b1dcdc54c9e8f73fe59b56c43332d6603350ad23','patched ALife hash');
+assert.equal(H(html),'ff1487c72a7f2272eeee46321d2c2663b8702cccf596ae2d1ec1758566f01226','patched ALife hash');
 // Part 1 — source assertions on the patched bytes.
 const HOOKS=['world-start','check-graphics','pause','lite-pause','night-toggle','creature-focus-select','creature-focus-home','tool-navigate','tool-beacon','tool-spawn','tool-worms','tool-lightning','tool-meteor','tool-stop','strike-meteor','strike-lightning','strike-cancel','strike-place'];
 for(const h of HOOKS)assert.ok(html.includes('data-testid="'+h+'"'),'hook missing: '+h);
