@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "0.2.0-rdte.256",
   "channel": "research-only",
-  "qualification": "r272-integrated-demo-nav-research-not-release",
+  "qualification": "r273-integrated-gate-fix-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,6 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "R272 integrated candidate: one slim inter-demo tab strip (Home + one tab per experience, current tab aria-current and inert, relative links that resolve identically at the root and under any preview subpath) now sits on every surface — launcher, all five Mosaic variants, and both ALife shells — replacing the per-surface navigation dialects (the Mosaic 'All EvoForge experiences' link and the ALife toolbars' home/Exit anchors are removed; the bars' other controls are untouched). Content start moves by no more than the strip's own height on every surface (same-harness before/after on the composed candidate: launcher grid 327px -> 367px of 800 desktop, exactly the 40px strip; Mosaic grid 207px -> 191px, the replaced nav bar was taller than the strip; ALife full toolbar 8px -> 46px and lite toolbar 0px -> 38px, exactly the 38px strip). The ALife change is shell-only (patch carrier chained after r267): simulation and wasm are unchanged. docs/USAGE.md now describes the r271 favorites-overlay model. Research preview only; not a release.",
+  "notes": "R273 integrated candidate: the dist gate (scripts/verify-dist.mjs) is modernized to the current product — the r268 examples/ directory and its seven artifacts are allowlisted exactly, the package arena identity 0.1.0-rdte.56 is asserted separately from the source-shell identity (0.1.0-rdte.16, dual 0.1.0-rdte.17), and the provenance expectations name this candidate line (0.2.0-rdte.256 / research-only) instead of the retired R107-era candidate. No check was dropped: the gate still rejects unexpected directories, unexpected artifacts, missing artifacts and any identity mismatch, proven in this batch's probe against the clean build and deliberately corrupted copies. Product bytes are unchanged from the r272 candidate; the composed site differs only in this manifest's qualification and notes. Research preview only; not a release.",
   "arenaVersion": "0.1.0-rdte.56"
 }
