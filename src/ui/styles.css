@@ -31,7 +31,7 @@ button, select { font: inherit; }
 .experience-links { display:flex; gap:10px; flex-wrap:wrap; margin-top:auto; padding-top:12px; }
 .experience-links a { border:1px solid currentColor; border-radius:7px; padding:10px 14px; color:inherit; text-decoration:none; }
 .experience-links a:hover,.experience-links a:focus-visible { background:rgba(127,127,127,.2); }
-.experience-nav { padding:10px 14px; }
+
 
 .atelier .header{flex-wrap:wrap}
 .atelier .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px;padding:16px}
@@ -262,7 +262,6 @@ button, select { font: inherit; }
  .stage-transport-buttons{flex:0 0 auto;flex-wrap:nowrap}
  .stage-transport-buttons button{min-height:36px}
  .stage-options-toggle{min-height:32px}
- .experience-nav{padding:2px 14px}
  /* The review-speed slider is a primary transport control (it stays
     visible — the R58 gate drives it at phone size); on phone it takes
     one row with its readout inline instead of two stacked rows. The
@@ -291,7 +290,6 @@ button, select { font: inherit; }
  .stage-transport-buttons button{min-height:34px;padding:2px 6px}
  .header{padding:4px 12px}
  .gallery-title{font-size:14px}
- .experience-nav{padding:0 14px}
  .mosaic-gallery .mosaic-workspace .lens-dock button{min-height:40px}
  .mosaic-gallery .evolution-lenses.mosaic-workspace{padding:4px 8px}
  /* Until a first stage is recorded the timeline heading is pure
@@ -321,3 +319,19 @@ button, select { font: inherit; }
 .card .fav-overlay[aria-pressed="true"]{color:#e8a33d;border-color:rgba(232,163,61,.85)}
 .card .fav-overlay:disabled{opacity:.45;cursor:default}
 .card .fav-overlay:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+
+/* R272 (EvoForge-private #35): the slim inter-demo tab strip — one
+   40px strip on every surface, replacing the per-surface navigation
+   dialects. It never wraps: on narrow viewports the tab row scrolls
+   horizontally inside the strip's single row. The current demo's tab
+   is a marker (aria-current, no href), not a control. The chrome
+   settings trigger keeps its home at the strip's end in the Mosaic
+   shell (installChrome's host), as it had in the replaced nav bar. */
+.demo-nav{display:flex;align-items:center;gap:2px;height:40px;box-sizing:border-box;padding:3px 8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;border-bottom:1px solid rgba(127,127,127,.35);background:Canvas;color:CanvasText}
+.demo-nav::-webkit-scrollbar{display:none}
+.demo-nav-tab{display:inline-flex;align-items:center;flex:0 0 auto;white-space:nowrap;min-height:32px;padding:0 10px;border-radius:6px;color:inherit;text-decoration:none;font-size:13px}
+.demo-nav-tab:hover{background:rgba(127,127,127,.16)}
+.demo-nav-tab:focus-visible{outline:2px solid #26877b;outline-offset:2px}
+.demo-nav-current{background:rgba(38,135,123,.16);font-weight:650;cursor:default}
+.demo-nav-current:hover{background:rgba(38,135,123,.16)}
+.demo-nav .ef-settings-trigger{margin-inline-start:auto;flex:0 0 auto}
