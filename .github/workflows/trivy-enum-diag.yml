@@ -1,0 +1,63 @@
+name: Trivy compiler-image enumeration (diagnostic, EvoForge-private #31)
+# DIAGNOSIS ONLY (owner decision, Mark, 2026-12-26): enumerate the compiler
+# image's Trivy HIGHs with the report retained unconditionally. No assertion,
+# no fixes, no pin changes. Scratch branch only; feeds no qualification.
+on:
+  push:
+    branches: [rdte/trivy-enum-scratch]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  COMPILER: evoforge-alpine-compiler:node24-npm12
+jobs:
+  enumerate:
+    if: github.repository == 'SemperSupra/EvoForge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build the compiler image exactly as build-alpine-candidate.sh does
+        run: |
+          set -euo pipefail
+          mkdir -p evidence context
+          base=alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+          npm_sha=fa0711dd513fa1386bbad3962a292cb813461cb57dedf07d6eb7efe76dffe897
+          git show "HEAD:containers/alpine/Dockerfile.compiler" > context/Dockerfile
+          sha256sum context/Dockerfile > evidence/dockerfile.sha256
+          curl -fsSL --proto '=https' --retry 3 https://registry.npmjs.org/npm/-/npm-12.2.3.tgz -o context/npm.tgz
+          printf '%s  %s\n' "$npm_sha" context/npm.tgz | sha256sum -c -
+          docker build --platform linux/amd64 --no-cache --build-arg BASE="$base" --iidfile evidence/compiler-id.txt -f context/Dockerfile context
+          image="$(cat evidence/compiler-id.txt)"
+          docker tag "$image" "$COMPILER"
+          docker image inspect "$image" > evidence/compiler-image.json
+          docker run --rm --network none --platform linux/amd64 --entrypoint sh "$image" -ec 'apk info -v | sort; node --version; npm --version' > evidence/compiler-inventory.txt
+          git rev-parse HEAD > evidence/source.txt
+      - name: Run the regime's Trivy scan (no assertion; report retained unconditionally)
+        if: always()
+        run: |
+          set -euo pipefail
+          curl -fsSL --proto '=https' https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz -o "$RUNNER_TEMP/trivy.tar.gz"
+          printf '%s  %s\n' bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf "$RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP" trivy
+          "$RUNNER_TEMP/trivy" --version | tee evidence/trivy-version.txt
+          "$RUNNER_TEMP/trivy" version --format json > evidence/trivy-version.json || true
+          "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln --pkg-types os,library --list-all-pkgs --format json --output evidence/compiler-audit.json --exit-code 0 "$COMPILER"
+          "$RUNNER_TEMP/trivy" image --image-src docker --format cyclonedx --output evidence/compiler-sbom.json "$COMPILER"
+          "$RUNNER_TEMP/trivy" image --image-src docker --scanners vuln --pkg-types os,library --format table --output evidence/compiler-audit-table.txt --exit-code 0 "$COMPILER" || true
+          python3 - <<'PY'
+          import json,collections
+          a=json.load(open('evidence/compiler-audit.json'))
+          r=a.get('Results',[])
+          counts=collections.Counter(v['Severity'] for x in r for v in x.get('Vulnerabilities') or [])
+          print('severity counts:', dict(counts))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: trivy-enum-evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
