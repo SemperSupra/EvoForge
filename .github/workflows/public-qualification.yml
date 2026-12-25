@@ -139,7 +139,7 @@ jobs:
           USER 0
           # Chromium needs full ICU; explicitly remove only the competing world constraint.
           RUN sed -i '/^icu-data-en\(=.*\)\?$/d' /etc/apk/world \
-              && apk add --no-cache icu-data-full=78.1-r0 chromium=158.0.8127.36-r0 font-dejavu font-noto font-noto-cjk \
+              && apk add --no-cache icu-data-full=78.1-r0 chromium=158.0.8127.107-r0 font-dejavu font-noto font-noto-cjk \
               && apk info -e icu-data-full && ! apk info -e icu-data-en
           USER 10001:10001
           DOCKER
