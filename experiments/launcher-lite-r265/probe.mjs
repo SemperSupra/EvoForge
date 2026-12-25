@@ -1,3 +1,4 @@
+// INTEGRATION RE-POINT (r266, 2026-12-25): probe hash assert re-pointed exact-hash to the r266 output ff1487c7… (chain …launcher-lite then coherent-journeys: verdict toasts via directToolFeedback + save/resume toast hooks + lite legend spacing, EvoForge-private #33); assertions otherwise unchanged.
 // R265 launcher-lite probe (EvoForge-private #31 comment 8058320832;
 // Paco's delegated review of the r264 preview, CONCERNs 1 and 2):
 //   Row A (launcher, WebGPU adapter present — simulated by a
@@ -23,7 +24,7 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {createServer} from 'node:http';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve,sep,extname} from 'node:path';
 const root=process.cwd(),out=resolve('launcher-lite-r265-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'884d75fd8330d8eff0f565b3b1dcdc54c9e8f73fe59b56c43332d6603350ad23','patched ALife hash');
+assert.equal(H(html),'ff1487c72a7f2272eeee46321d2c2663b8702cccf596ae2d1ec1758566f01226','patched ALife hash');
 // Source assertions for the menu carrier.
 for(const frag of ["menu.dataset.direction=up?'up':'down'",'max-height:min(288px,60vh);overflow-y:auto;',"menu.style.bottom=up?'calc(100% + 4px)':'auto'"])assert.ok(html.includes(frag),'missing fragment: '+frag);
 async function serveRoot(dir){
