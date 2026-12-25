@@ -62,7 +62,10 @@ try{
  const launcher=await readFile('src/ui/launcher.ts','utf8');
  const styles=await readFile('src/ui/styles.css','utf8');
  const release=JSON.parse(await readFile('public/release.json','utf8'));
- assert.equal(release.qualification,'r268-integrated-example-thumbs-research-not-release','release.json qualification must be the r268 string');
+ // Re-pointed at r269 (exact-string pin, reason: the integrated
+ // candidate's qualification advances one batch; the r268 covers
+ // content this probe guards is unchanged).
+ assert.equal(release.qualification,'r269-integrated-radar-charts-research-not-release','release.json qualification must be the r269 string');
  for(const id of IDS)assert.ok(launcher.includes('src="./examples/\'+d.id+\'.webp"'),'launcher must wire the example asset for '+id);
  assert.ok(launcher.includes('EXAMPLE_ALT'),'launcher must carry the trilingual EXAMPLE_ALT record');
  assert.ok(!launcher.includes('Inline, lightweight illustrative covers'),'the old illustrative-cover code must be gone');
