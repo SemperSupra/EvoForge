@@ -1,3 +1,4 @@
+// INTEGRATION RE-POINT (r265, 2026-12-25): probe hash assert re-pointed exact-hash to the r265 output 884d75fd… (chain …rail-controls then launcher-lite: species-menu placement only, EvoForge-private #31); assertions otherwise unchanged.
 // R264 rail-controls probe (EvoForge-private #33 comment 7945854305;
 // owner directions 2026-12-22): proves the two rail-controls changes
 // observably against the patched paired-dist ALife —
@@ -22,7 +23,7 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {serve} from '../human-ux-r58/server.mjs';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve} from 'node:path';
 const root=process.cwd(),out=resolve('rail-controls-r264-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'82819f6a7451400bd9055f131ebdd0e084dddf299bde681406308c4e0b292e5e','patched ALife hash');
+assert.equal(H(html),'884d75fd8330d8eff0f565b3b1dcdc54c9e8f73fe59b56c43332d6603350ad23','patched ALife hash');
 // Source assertions for the carriers.
 for(const frag of ['id="spawn-split"','id="spawn-species-caret"','id="spawn-species-menu"','spawn-species-option','menuitemradio','function chooseSpawnSpecies(','data-testid="meteor-chip"','tap to cancel',"Meteor descending · too late to cancel';chip.disabled=true","strikeEl('meteor-chip').onclick=()=>cancelStrike();"])assert.ok(html.includes(frag),'missing fragment: '+frag);
 assert.ok(!html.includes('id="meteor-cancel"'),'retired meteor-cancel element present');
