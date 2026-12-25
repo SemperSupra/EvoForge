@@ -1,4 +1,4 @@
-// INTEGRATION RE-POINT (r264, 2026-12-22): probe hash assert re-pointed exact-hash to the r264 output 82819f6a… (chain …coverage-fixes then rail-controls, EvoForge-private #33); assertions otherwise unchanged.
+// INTEGRATION RE-POINT (r265, 2026-12-25): probe hash assert re-pointed exact-hash to the r265 output 884d75fd… (chain …rail-controls then launcher-lite: species-menu placement only, EvoForge-private #31); assertions otherwise unchanged.
 // INTEGRATION RE-POINT (r263, 2026-12-22): probe hash assert re-pointed exact-hash to the r263 output 19b8b7df… (chain …follow-centroid then coverage-fixes D-01..D-04 + CR-1, EvoForge-private #33); assertions otherwise unchanged.
 // R262 follow-centroid probe (EvoForge-private #29 follow-up).
 // Part 1 (node, synthetic): a rigid arc-of-nodes creature rotating in a
@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {serve} from '../human-ux-r58/server.mjs';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve} from 'node:path';import vm from 'node:vm';
 const root=process.cwd(),out=resolve('follow-centroid-r262-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'82819f6a7451400bd9055f131ebdd0e084dddf299bde681406308c4e0b292e5e','paired ALife is not the exact R262 output');
+assert.equal(H(html),'884d75fd8330d8eff0f565b3b1dcdc54c9e8f73fe59b56c43332d6603350ad23','paired ALife is not the exact R262 output');
 // ---------- Part 1: synthetic circling creature ----------
 const policy=vm.runInNewContext(html.split('// R256_FOLLOW_POLICY_BEGIN')[1].split('// R256_FOLLOW_POLICY_END')[0]+'\n({followDeadZone,followGoal,followEase,followStep})');
 const centroidFn=vm.runInNewContext(html.split('// R262_FOLLOW_CENTROID_BEGIN')[1].split('// R262_FOLLOW_CENTROID_END')[0]+'\n(rosterCentroid)');
