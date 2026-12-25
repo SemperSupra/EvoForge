@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "0.2.0-rdte.256",
   "channel": "research-only",
-  "qualification": "r274-integrated-alpine-pins-research-not-release",
+  "qualification": "r275-integrated-regime-repair-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,6 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "R274 integrated candidate: the Alpine compiler image pins are refreshed to the Alpine v3.24 index's current exact versions (nodejs 24.24.0-r0, sqlite-libs 3.54.1-r1; all other Dockerfile.compiler pins verified unchanged against the index) and scripts/build-alpine-candidate.sh's stale sha pins are refreshed from recomputed evidence (package_sha recomputed from the current package.json, lockfile_sha re-verified, manifest_sha refreshed from this candidate's observed-manifest run). Qualification machinery only: product bytes are unchanged from the r273 candidate; the composed site differs only in this manifest's qualification and notes. Research preview only; not a release.",
+  "notes": "R275 integrated candidate: the regime repair is completed. The lockfile's single CRITICAL audit finding (cross-spawn command injection on Windows, GHSA-ghv9-86vm-4v8m; the same bump also clears the high-severity GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f advisories) is remediated by updating cross-spawn 7.0.6 to 7.1.2 \u2014 the only package-lock entry changed by npm audit fix, package.json untouched; npm audit --audit-level=low now reports zero vulnerabilities \u2014 and scripts/build-alpine-candidate.sh's lockfile_sha is re-pinned to the remediated lockfile. Public-qualification's isolated-browser Chromium pin is refreshed to the Alpine v3.24 index's current exact version (158.0.8127.107-r0). Qualification machinery and dependency pins only: product bytes are unchanged from the r274 candidate; the composed site differs only in this manifest's qualification and notes. Research preview only; not a release.",
   "arenaVersion": "0.1.0-rdte.56"
 }
