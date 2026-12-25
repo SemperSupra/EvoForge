@@ -1,6 +1,8 @@
+import { decorateMosaicChrome } from "./chrome.mjs";
 import type { Candidate, CandidateStatus, GenerationState, Pace, Playback, GASettingsSnapshot } from "../core/types";
 import { paceProfile } from "../core/pace";
-import { renderEvolutionLenses, renderCandidateRadar, type LensState } from "./evolution-lenses";
+import { renderEvolutionLenses, renderCandidateRadar, readLensLayout, saveLensLayout, type LensState } from "./evolution-lenses";
+import { advanceDisplayedStage, nextStageTime, StageJournal, clampDwell, presentationComplete, type PresentationStage, type PresentationRecord } from "./lens-presentation";
 import { WorkerPool } from "../workers/pool";
 import type { RenderJob, MainMessage } from "../workers/protocol";
 import { XorShift32, mixU32 } from "../core/prng";
@@ -40,10 +42,14 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   const novelty=motif?((g:Uint16Array)=>motifNoveltyKey(g,engineConfig)):craft?((g:Uint16Array)=>mosaicNoveltyKey(g,engineConfig)):undefined;
   let engineConfig=engine.defaultConfig();
   const el = document.createElement("div");
+  el.classList.add("mosaic-gallery");
   if(atelier)el.classList.add("atelier");
 
   let playback: Playback = "paused";
-  let pace: Pace = atelier ? "manual" : "medium";
+  let pace: Pace = atelier ? "slow" : "medium";
+  let reviewSeconds=20;
+  let interactionHeld=false,interactionRelease:number|null=null;
+  let editingControl:HTMLElement|null=null;
 
   let sessionSeed = 123456789;
   let effectiveSessionSeed=sessionSeed;
@@ -67,16 +73,51 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   let gen: GenerationState = { generationId, renderIntentId, candidates: [] };
   const thumbMap = new Map<string, { w:number; h:number; rgba: Uint8ClampedArray; status: "gen"|"ready"|"err" }>();
   let focusCandidateId: string | null = null;
+  let focusReturnEl: HTMLElement | null = null;
+  let focusReturnKey: { lensFocus: string | null; candidateId: string; label: string } | null = null;
+  let pendingFocusRestore: { lensFocus: string | null; candidateId: string; label: string } | null = null;
+  let focusModalKey: string | null = null;
   let radarCandidateId: string | null = null;
   let focusRender: { candidateId: string; w:number; h:number; rgba: Uint8ClampedArray; status: "gen"|"ready"|"err" } | null = null;
 
-  const lensState:LensState={ringsOpen:false,radarOpen:false,selected:null,filters:[],stage:2};
+  const compactLens=window.matchMedia("(max-width: 999px)");
+  const lensState:LensState={ringsOpen:!compactLens.matches,radarOpen:!compactLens.matches,selected:null,filters:[],stage:0,pipelineMode:"walkthrough",...readLensLayout()};
+  if(compactLens.matches){lensState.ringsOpen=false;lensState.radarOpen=false;}
+  let presentationKey="",presentationElapsed=0,presentationLast:number|null=null,presentationTimer:number|null=null,presentationStarted=false;
+  let presentationRecords=new Map<string,PresentationRecord>(),presentationStages=new Map<string,PresentationStage>();
+  type StageFrame={stages:Map<string,PresentationStage>;candidates:Candidate[];previews:typeof thumbMap;filters:LensState["filters"];elapsed:number};
+  const journal=new StageJournal<StageFrame>();
+  let historyDirection:-1|0|1=0,historyTimer:number|null=null;
+  let timelineOptionsExpanded=false;
+  const stageInterval=()=>clampDwell(lensState.stageMs??1100);
+  const lensScroll=new Map<string,number>();
   let libraryOpen = false;
   let libraryItems: FavoriteRecord[] = [];
   // `null` means "all favorites" (default when unset). `[]` means "none".
   let seedFavoriteIds: string[] | null = null;
   let lastActionMsg: string | null = null;
   let lastActionTimer: number | null = null;
+  // R266 (EvoForge-private #33): transient verdict toasts, modelled on the
+  // ALife meteor chip — visible with panels closed, auto-dismissing,
+  // aria-live polite. The gallery notice keeps the persistent record.
+  let toasts: { id: number; msg: string }[] = [];
+  let toastSeq = 0;
+  // Genome keys of stored Library favorites (V-05 point-of-use state;
+  // R271: the card star itself reads the candidate's favorite status —
+  // this set only prevents duplicate Library records and feeds the
+  // session-seed derivation).
+  const favGenomeKeys = new Set<string>();
+  const genomeKey = (g: Uint16Array) => Array.from(g, n => n.toString(16).padStart(4, "0")).join("");
+  // Render-then-swap (V-03): the previous generation's ready thumbnails,
+  // kept by candidate id (same-id re-renders) and by slot index (advance),
+  // so a generation change never blanks the grid to bare grey boxes.
+  let prevById = new Map<string, { rgba: Uint8ClampedArray; w: number; h: number }>();
+  let prevByIndex: ({ rgba: Uint8ClampedArray; w: number; h: number } | null)[] = [];
+  // Transport progress (S-A): the armed auto-advance deadline and the
+  // lightweight DOM-only progress driver.
+  let readyDeadline: number | null = null;
+  let progressTimer: number | null = null;
+  let sessionMoreOpen = false;
 
   let auxSeq = 0;
   let focusSeq=0;
@@ -88,6 +129,28 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   pool.onMessage(onWorkerMessage);
   const replaceGalleryPool=()=>{pool.terminate();pool=new WorkerPool(workerCountFromPace(pace));pool.onMessage(onWorkerMessage);};
 
+  // Preserve the live control during pointer gestures, native pickers and keyboard edits.
+  const actionable=(t:EventTarget|null)=>t instanceof Element?t.closest<HTMLElement>("button,select,input,summary,canvas,[role=button],[role=separator]"):null;
+  function holdInteraction(){if(interactionRelease!==null){clearTimeout(interactionRelease);interactionRelease=null;}interactionHeld=true;cancelReadyTimer();stopPresentationTimer();stopHistoryTimer();presentationLast=null;}
+  function releaseInteraction(){if(interactionRelease!==null)clearTimeout(interactionRelease);interactionRelease=window.setTimeout(()=>{interactionRelease=null;interactionHeld=false;editingControl=null;render();},180);}
+  el.addEventListener("pointerdown",e=>{const target=actionable(e.target);if(target){holdInteraction();if(target.matches("select,input:not([type=range])"))editingControl=target;}},true);
+  window.addEventListener("pointerup",()=>{if(interactionHeld&&!editingControl)releaseInteraction();},true);
+  window.addEventListener("pointercancel",()=>{if(interactionHeld)releaseInteraction();},true);
+  el.addEventListener("focusin",e=>{const target=actionable(e.target);if(target?.matches("select,input:not([type=range])")){editingControl=target;holdInteraction();}},true);
+  el.addEventListener("focusout",e=>{if(editingControl===e.target)releaseInteraction();},true);
+  // A committed click/change can update synchronously, but never replace the control mid-gesture.
+  function commitInteraction(){if(!interactionHeld)return;if(interactionRelease!==null){clearTimeout(interactionRelease);interactionRelease=null;}interactionHeld=false;editingControl=null;}
+  el.addEventListener("click",e=>{const target=actionable(e.target);if(target?.matches("button,summary,canvas,[role=button]"))commitInteraction();},true);
+  el.addEventListener("change",()=>commitInteraction(),true);
+  el.addEventListener("keydown",e=>{const target=actionable(e.target);if(target){if(target.matches("[role=button]")&&(e.key==="Enter"||e.key===" ")){commitInteraction();return;}holdInteraction();if(target.matches("select,input:not([type=range])"))editingControl=target;else releaseInteraction();}},true);
+  // R271 (EvoForge-private #34, Part 2): the design-options disclosure
+  // starts CLOSED at every viewport — the workspace leads with the
+  // candidates, and the header toggle opens the options. (Pre-r271 it
+  // started open on desktop, stacking a full selects row — plus the
+  // New Seed row — above the grid.)
+  let designExpanded=false;
+  compactLens.addEventListener("change",()=>{if(el.isConnected)render();});
+  document.addEventListener("visibilitychange",()=>{if(!el.isConnected)return;presentationLast=null;stopPresentationTimer();stopHistoryTimer();cancelReadyTimer();render();});
   // First session seed is derived from favorites (if any). App() can't be async, so bootstrap.
   void startNewSession();
 
@@ -97,6 +160,58 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     return Math.max(1, Math.min(cap, cores, matchMedia('(pointer: coarse) and (max-width: 900px)').matches ? 2 : 8));
   }
 
+  // R271 (EvoForge-private #34) load-time migration. A legacy
+  // selection record — genome keys under the mosaic-selection-v1 key,
+  // the only cross-session candidate identity the product has — is
+  // consumed where persisted state loads: stored picks become Library
+  // favorites in this experience (the record the new model keeps);
+  // stored skips become nothing, deleted with the verb. The key is
+  // removed on first read, so the migration runs exactly once.
+  function legacySelectionKey(): string {
+    return /\/preview\//.test(location.pathname) ? "evoforge:preview:mosaic-selection-v1" : "evoforge:mosaic-selection-v1";
+  }
+  function genomeFromKey(key: string): Uint16Array | null {
+    if (!/^(?:[0-9a-f]{4})+$/i.test(key)) return null;
+    const out = new Uint16Array(key.length / 4);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(key.slice(i * 4, i * 4 + 4), 16);
+    return out;
+  }
+  async function migrateLegacySelection(existing: FavoriteRecord[]): Promise<boolean> {
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(legacySelectionKey()); } catch { return false; }
+    if (!raw) return false;
+    try { localStorage.removeItem(legacySelectionKey()); } catch { /* consumed regardless */ }
+    let parsed: any = null;
+    try { parsed = JSON.parse(raw); } catch { return false; }
+    // Scoped to the engine that stored it: a record naming a different
+    // engine is not this session's selection (genome lengths collide
+    // across engines, so the length check alone is not a scope check).
+    if (typeof parsed?.engine === "string" && parsed.engine !== engineRef.engineId) return false;
+    const picks: unknown[] = Array.isArray(parsed?.picked) ? parsed.picked : [];
+    if (!picks.length) return false;
+    const known = new Set<string>();
+    for (const f of existing) { try { known.add(genomeKey(recipeGenomeU16(parseRecipe(f.recipeJson)))); } catch { /* invalid recipe */ } }
+    let wrote = false;
+    for (const key of picks) {
+      if (typeof key !== "string" || known.has(key)) continue;
+      const genome = genomeFromKey(key);
+      if (!genome || genome.length !== engine.spec().genomeLength) continue;
+      const prof = paceProfile(pace);
+      const recipe = makeRecipe({
+        engineId: engineRef.engineId,
+        engineVersion: engineRef.engineVersion,
+        genomeQ16: genome,
+        engineConfig: { ...engineConfig },
+        renderIntent: { kind: "full", width: 1920, height: 1080, lod: Math.max(2, prof.lod), format: "png" },
+        provenance: { sessionSeed, generationIndex, gaSettings: settings, migratedFrom: "mosaic-selection-v1" }
+      });
+      await putFavorite({ id: crypto.randomUUID(), createdAt: new Date().toISOString(), label: `${engine.spec().displayName} · migrated favorite`, tags: [], recipeJson: recipe });
+      known.add(key);
+      wrote = true;
+    }
+    return wrote;
+  }
+
   async function startNewSession() {
     cancelReadyTimer();
     focusCandidateId = null;
@@ -104,6 +219,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
     const request=++sessionRequest;
     generationIndex = 0;
+    prevById = new Map(); prevByIndex = [];
     refineHold = false;
     generationId++;
     renderIntentId = 0;
@@ -113,13 +229,17 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     replaceGalleryPool();
     render();
 
-    const favs = await listFavorites();
+    let favs = await listFavorites();
+    if (await migrateLegacySelection(favs)) favs = await listFavorites();
     const ids = await getSetting<any>(SEED_FAVORITE_IDS_KEY);
     if(request!==sessionRequest)return;
     seedFavoriteIds = Array.isArray(ids) ? ids.slice() : null;
     const selectedIds=seedFavoriteIds;
     const selected = selectedIds === null ? favs : favs.filter(f => selectedIds.includes(f.id));
     const compatible=atelier?selected.filter(f=>f.recipeJson?.engineId===engineId&&f.recipeJson?.engineVersion===engineVersion&&(!emblem||f.recipeJson?.engineConfig?.symbolId===engineConfig.symbolId)&&(!motif||sameMotif(f.recipeJson?.engineConfig??{}))):selected;
+    libraryItems = favs.slice();
+    favGenomeKeys.clear();
+    for(const f of compatible){try{favGenomeKeys.add(genomeKey(recipeGenomeU16(parseRecipe(f.recipeJson))));}catch{/* invalid recipe */}}
     let parents:Uint16Array[]=[];
     if(emblem){
       const unique=new Map<string,Uint16Array>();
@@ -236,6 +356,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       if (!focusRender || focusRender.candidateId !== msg.candidateId) return;
       if (msg.type === "result") focusRender = { candidateId: msg.candidateId, w: msg.width, h: msg.height, rgba: msg.rgba, status: "ready" };
       else focusRender = { ...focusRender, status: "err" };
+      if(updateFocusSurface())return;
     }
     if (refineHold && gen.candidates.length && gen.candidates.every(c => {
       const s = thumbMap.get(c.id)?.status;
@@ -244,19 +365,175 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     render();
   }
 
-  function pickedCount(): number { return gen.candidates.filter(c => c.status === "picked").length; }
-  function readyToAdvance(): boolean { return gen.candidates.length > 0 && gen.candidates.every(c => thumbMap.get(c.id)?.status === "ready"); }
+  function updateFocusSurface():boolean {
+    const frame=el.querySelector<HTMLElement>(".focus-frame"),canvas=frame?.querySelector("canvas");
+    if(!frame||!canvas||!focusCandidateId||!focusRender||focusRender.candidateId!==focusCandidateId)return false;
+    const ctx=canvas.getContext("2d");if(!ctx)return false;
+    const fallback=thumbMap.get(focusCandidateId),src=focusRender.status==="ready"?focusRender:fallback?.status==="ready"?fallback:null;
+    if(src){const tmp=document.createElement("canvas");tmp.width=src.w;tmp.height=src.h;tmp.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(src.rgba),src.w,src.h),0,0);ctx.drawImage(tmp,0,0,canvas.width,canvas.height);}
+    else{ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle="white";ctx.fillText("render error",10,20);}
+    const panel=renderCandidateRadar(src??undefined),old=frame.querySelector(".focus-radar");panel.classList.toggle("open",radarCandidateId===focusCandidateId);panel.setAttribute("aria-hidden",String(radarCandidateId!==focusCandidateId));old?.replaceWith(panel);return true;
+  }
 
-  function cancelReadyTimer() { if (readyTimer !== null) { clearTimeout(readyTimer); readyTimer = null; } }
+  function favoriteCount(): number { return gen.candidates.filter(c => c.status === "favorite").length; }
+  function actualReady():boolean {return gen.candidates.length>0&&gen.candidates.every(c=>thumbMap.get(c.id)?.status==="ready");}
+  function activePresentation():boolean{return lensState.pipelineMode!=="live"&&presentationStarted;}
+  function stopPresentationTimer(){if(presentationTimer!==null){clearTimeout(presentationTimer);presentationTimer=null;}}
+  function syncPresentation():boolean{
+    const key=gen.generationId+":"+gen.renderIntentId+":"+(lensState.pipelineMode??"walkthrough");
+    if(presentationKey!==key){presentationKey=key;presentationElapsed=0;presentationLast=null;presentationStarted=false;presentationRecords.clear();presentationStages.clear();stopPresentationTimer();stopHistoryTimer();historyDirection=0;journal.clear();}
+    if(lensState.pipelineMode==="live"){presentationLast=null;return false;}
+    if(playback==="playing")presentationStarted=true;
+    const now=performance.now(),running=presentationStarted&&currentGate()==="open"&&!document.hidden;
+    if(running&&presentationLast!==null)presentationElapsed+=Math.max(0,Math.min(250,now-presentationLast));
+    presentationLast=running?now:null;
+    let changed=false;
+    for(const [index,c] of gen.candidates.entries()){
+      const ready=thumbMap.get(c.id)?.status==="ready";
+      if(ready&&!presentationRecords.has(c.id))presentationRecords.set(c.id,{readyAt:presentationElapsed});
+      const old=presentationStages.get(c.id)??0;
+      const next=advanceDisplayedStage(ready,presentationRecords.get(c.id),presentationElapsed,index,stageInterval(),old);
+      presentationStages.set(c.id,next);changed||=next!==old;
+    }
+    if(activePresentation()&&gen.candidates.length){
+      // Store only immutable references to the real receipt objects, not copied pixel buffers.
+      const signature=JSON.stringify([gen.candidates.map(c=>[c.id,c.status,presentationStages.get(c.id),thumbMap.get(c.id)?.status==="err"]),lensState.filters]);
+      journal.append(signature,{stages:new Map(presentationStages),candidates:gen.candidates.map(c=>({...c})),previews:new Map(thumbMap),filters:lensState.filters.map(f=>({...f})),elapsed:presentationElapsed});
+    }
+    return changed;
+  }
+  function stopHistoryTimer(){if(historyTimer!==null){clearTimeout(historyTimer);historyTimer=null;}}
+  function prepareHistory(){
+    if(lensState.pipelineMode==="live"){lensState.pipelineMode="walkthrough";saveLensLayout(lensState);}
+    playback="paused";cancelReadyTimer();stopPresentationTimer();presentationLast=null;
+    syncPresentation();presentationStarted=true;syncPresentation();
+    if(!journal.reviewing&&journal.length)journal.seek(journal.index);
+  }
+  function nextRecordedOrAvailable():boolean{
+    if(!journal.atEnd){journal.step(1);return true;}
+    const times=gen.candidates.map((c,index)=>nextStageTime(thumbMap.get(c.id)?.status==="ready",presentationRecords.get(c.id),index,stageInterval(),presentationStages.get(c.id)??0)).filter((v):v is number=>v!==null);
+    if(!times.length)return false;
+    presentationElapsed=Math.max(presentationElapsed,Math.min(...times));presentationLast=null;
+    const changed=syncPresentation();journal.seek(journal.length-1);return changed;
+  }
+  function armHistoryTimer(){
+    if(historyTimer!==null||!historyDirection||!journal.reviewing||interactionHeld||document.hidden||focusCandidateId!==null||libraryOpen)return;
+    historyTimer=window.setTimeout(()=>{
+      historyTimer=null;if(!el.isConnected)return;
+      if(historyDirection===-1){if(journal.index>0)journal.step(-1);if(journal.index===0)historyDirection=0;}
+      else if(historyDirection===1&&!nextRecordedOrAvailable())historyDirection=0;
+      render();
+    },stageInterval());
+  }
+  function timelineAction(command:"first"|"prev"|"next"|"reverse"|"forward"|"pause"|"live",seek?:number){
+    stopHistoryTimer();historyDirection=0;
+    if(command==="live"){journal.live();render();return;}
+    if(!gen.candidates.length)return;
+    prepareHistory();
+    if(seek!==undefined)journal.seek(seek);
+    else if(command==="first")journal.seek(0);
+    else if(command==="prev")journal.step(-1);
+    else if(command==="next")nextRecordedOrAvailable();
+    else if(command==="reverse"){if(journal.index>0)historyDirection=-1;}
+    else if(command==="forward"){historyDirection=1;}
+    render();
+  }
+  function renderTimeline(){
+    const section=document.createElement("section");section.className="stage-transport";
+    section.setAttribute("aria-label","Reality Rings and radar timeline");
+    section.dataset.history=String(journal.reviewing);section.dataset.frame=String(journal.index);section.dataset.frames=String(journal.length);section.dataset.direction=String(historyDirection);
+    const heading=document.createElement("div");heading.className="stage-transport-heading";heading.textContent=journal.reviewing?"Timeline · frame "+(journal.index+1)+" / "+journal.length+" · evolution paused":"Stage timeline · "+(journal.length?journal.length+" recorded states":"ready to record");
+    const buttons=document.createElement("div");buttons.className="stage-transport-buttons";
+    const add=(glyph:string,label:string,command:Parameters<typeof timelineAction>[0],disabled=false)=>{const b=document.createElement("button");b.type="button";b.textContent=glyph;b.title=label;b.setAttribute("aria-label",label);b.dataset.lensFocus="timeline-"+command;b.disabled=disabled;b.onclick=()=>timelineAction(command);buttons.append(b);return b;};
+    const empty=!gen.candidates.length;
+    add("⏮","Rewind stage timeline","first",empty);
+    add("◀","Play stages backward","reverse",empty||journal.length<2||journal.index===0);
+    add("‹","Previous stage frame","prev",empty||journal.length<2||journal.index===0);
+    add("Ⅱ","Pause stage replay","pause",empty||!historyDirection);
+    add("›","Next stage frame","next",empty);
+    add("▶","Play stages forward","forward",empty);
+    add("Live","Return to live stages","live",!journal.reviewing);
+    const scrub=document.createElement("input");scrub.type="range";scrub.min="0";scrub.max=String(Math.max(0,journal.length-1));scrub.step="1";scrub.value=String(journal.index);scrub.disabled=journal.length<2;scrub.setAttribute("aria-label","Stage history position");scrub.setAttribute("aria-valuetext","Frame "+(journal.index+1)+" of "+journal.length);scrub.dataset.lensFocus="timeline-scrub";
+    scrub.oninput=()=>{scrub.setAttribute("aria-valuetext","Frame "+(Number(scrub.value)+1)+" of "+journal.length);heading.textContent="Timeline · frame "+(Number(scrub.value)+1)+" / "+journal.length;};
+    scrub.onchange=()=>{const pos=Number(scrub.value);commitInteraction();timelineAction("pause",pos);};
+    const rate=document.createElement("label");rate.className="stage-interval";rate.title="Stage interval — time between recorded stage frames during stage-timeline replay; it does not change the generation review speed";const label=document.createElement("span");label.textContent="Stage interval";const range=document.createElement("input");range.type="range";range.min="250";range.max="10000";range.step="50";range.value=String(stageInterval());range.setAttribute("aria-label","Stage interval");range.title="Stage interval — replay frame timing only; generations advance at the review speed";range.dataset.lensFocus="timeline-interval";
+    const output=document.createElement("output");const show=()=>{output.textContent=(stageInterval()/1000).toFixed(2)+" s";range.setAttribute("aria-valuetext",output.textContent+" per stage");};show();
+    range.oninput=()=>{lensState.stageMs=clampDwell(Number(range.value));show();stopHistoryTimer();};
+    range.onchange=()=>{saveLensLayout(lensState);commitInteraction();render();};rate.append(label,range,output);
+    section.dataset.options=String(timelineOptionsExpanded);
+    const options=document.createElement("button");options.type="button";options.className="stage-options-toggle";options.textContent=timelineOptionsExpanded?"Less":"Stage options";options.setAttribute("aria-label","Stage timing and position options");options.setAttribute("aria-expanded",String(timelineOptionsExpanded));options.dataset.lensFocus="stage-options";
+    options.onclick=()=>{timelineOptionsExpanded=!timelineOptionsExpanded;render();};
+    section.append(heading,options,buttons,scrub,rate);
+    return section;
+  }
+  function armPresentationTimer(){
+    if(presentationTimer!==null||!activePresentation()||currentGate()!=="open"||document.hidden)return;
+    if(!gen.candidates.some(c=>thumbMap.get(c.id)?.status==="ready"&&presentationStages.get(c.id)!==2))return;
+    presentationTimer=window.setTimeout(()=>{presentationTimer=null;if(!el.isConnected)return;if(syncPresentation())render();else armPresentationTimer();},100);
+  }
+  function readyToAdvance(): boolean { return actualReady()&&(!activePresentation()||presentationComplete(gen.candidates.map(c=>c.id),presentationStages)); }
+
+  function cancelReadyTimer() { if (readyTimer !== null) { clearTimeout(readyTimer); readyTimer = null; } readyDeadline = null; }
 
   function setLastAction(msg: string) {
     lastActionMsg = msg;
+    // Async actions must acknowledge completion without waiting for another
+    // gallery render or replacing the control the user is interacting with.
+    const notice = el.querySelector(".gallery-notice");
+    if (notice) notice.textContent = msg;
     if (lastActionTimer !== null) clearTimeout(lastActionTimer);
     lastActionTimer = window.setTimeout(() => {
       lastActionTimer = null;
       lastActionMsg = null;
-      render();
+      const notice = el.querySelector(".gallery-notice");
+      if (notice) notice.textContent = "";
     }, 1500);
+  }
+
+  function toastNode(id: number, msg: string): HTMLElement {
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.dataset.toastId = String(id);
+    t.setAttribute("role", "status");
+    t.textContent = msg;
+    t.title = "Dismiss";
+    t.onclick = () => { toasts = toasts.filter(x => x.id !== id); t.remove(); };
+    return t;
+  }
+
+  function showToast(msg: string) {
+    const id = ++toastSeq;
+    toasts.push({ id, msg });
+    if (toasts.length > 3) toasts.splice(0, toasts.length - 3);
+    const stack = el.querySelector(".toast-stack");
+    if (stack) {
+      for (const child of [...stack.children]) if (!toasts.some(t => String(t.id) === (child as HTMLElement).dataset.toastId)) child.remove();
+      stack.appendChild(toastNode(id, msg));
+    }
+    window.setTimeout(() => {
+      toasts = toasts.filter(t => t.id !== id);
+      el.querySelector(`[data-toast-id="${id}"]`)?.remove();
+    }, 4500);
+  }
+
+  function snapshotThumbs() {
+    prevById = new Map();
+    for (const [id, e] of thumbMap) if (e.status === "ready") prevById.set(id, { rgba: e.rgba, w: e.w, h: e.h });
+    prevByIndex = gen.candidates.map(c => {
+      const e = thumbMap.get(c.id);
+      return e && e.status === "ready" ? { rgba: e.rgba, w: e.w, h: e.h } : null;
+    });
+  }
+
+  function captionFor(c: Candidate): string {
+    if (motif) { const d = decodeMotif(c.genomeQ16, engineConfig); return d.title + " · " + MOTIF_TECHNIQUES[d.technique] + " · " + MOTIF_MATERIALS[d.material]; }
+    if (craft) { const d = engine.decode(c.genomeQ16, engineConfig) as { family: number; palette: number; technique: number; material: number }; return CRAFT_FAMILIES[d.family] + " · " + CRAFT_TECHNIQUES[d.technique] + " · " + CRAFT_MATERIALS[d.material]; }
+    if (emblem) { const d = decodeEmblem(c.genomeQ16, engineConfig); return d.title + " · " + EMBLEM_TECHNIQUES[d.technique] + " · " + EMBLEM_MATERIALS[d.material]; }
+    if (atelier) { const d = engine.decode(c.genomeQ16, engineConfig) as { family: number; paletteId: string }; return ATELIER_FAMILIES[d.family] + " · " + d.paletteId; }
+    // Legacy (V-07): captions like the other variants — generation +
+    // state; generation 0 is the random seed generation.
+    const state = c.status === "favorite" ? "Favorited" : c.status === "retired" ? "Retired" : "In play";
+    return (generationIndex === 0 ? "Generation 0 · random seed generation" : "Generation " + generationIndex) + " · " + state;
   }
 
   function downloadBlob(filename: string, blob: Blob) {
@@ -320,7 +597,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   }
 
   function currentGate(): AdvanceGate {
-    if (focusCandidateId !== null || libraryOpen) return "focus_open";
+    if (journal.reviewing || focusCandidateId !== null || libraryOpen || interactionHeld || document.hidden) return "focus_open";
     if (playback === "paused") return "paused";
     if (refineHold) return "hold_refine";
     return "open";
@@ -332,16 +609,41 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     // Rendering/status refreshes must not indefinitely postpone a valid deadline.
     if (readyTimer !== null) return;
     const expectedGeneration = gen.generationId, expectedIntent = gen.renderIntentId;
+    readyDeadline = Date.now() + reviewSeconds * 1000;
     readyTimer = window.setTimeout(() => {
-      readyTimer = null;
+      readyTimer = null; readyDeadline = null;
       if (gen.generationId !== expectedGeneration || gen.renderIntentId !== expectedIntent) return;
       if (!canAutoAdvance({ playback, pace, gate: currentGate(), readyToAdvance: readyToAdvance() })) return;
       advanceOneGeneration();
-    }, prof.autoAdvanceDelayMs ?? 0);
+    }, reviewSeconds*1000);
+  }
+
+  function updateProgress() {
+    const wrap = el.querySelector<HTMLElement>(".advance-progress");
+    const fill = el.querySelector<HTMLElement>(".advance-progress-fill");
+    if (!wrap || !fill) return;
+    let frac: number | null = null;
+    if (readyDeadline !== null) {
+      frac = Math.min(1, Math.max(0, 1 - (readyDeadline - Date.now()) / (reviewSeconds * 1000)));
+      const status = el.querySelector<HTMLElement>(".advance-status");
+      if (status && status.dataset.countdown === "true") status.textContent = "Ready · continuing in " + Math.max(0, Math.ceil((readyDeadline - Date.now()) / 1000)) + "s";
+    } else if (gen.candidates.length) {
+      const ready = gen.candidates.filter(c => thumbMap.get(c.id)?.status === "ready").length;
+      frac = ready / gen.candidates.length;
+    }
+    if (frac !== null) { fill.style.width = (frac * 100).toFixed(1) + "%"; wrap.setAttribute("aria-valuenow", String(Math.round(frac * 100))); }
+  }
+
+  function syncProgressTimer() {
+    const want = playback === "playing" && !journal.reviewing && focusCandidateId === null;
+    if (want && progressTimer === null) { progressTimer = window.setInterval(updateProgress, 200); updateProgress(); }
+    else if (!want && progressTimer !== null) { clearInterval(progressTimer); progressTimer = null; }
   }
 
   function advanceOneGeneration() {
+    if(journal.reviewing)return;
     cancelReadyTimer();
+    snapshotThumbs();
     focusCandidateId = null;
     focusRender = null;
 
@@ -363,11 +665,13 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     cancelReadyTimer(); refineHold=false; focusCandidateId=null; focusRender=null;
     activeFocusJob=null;
     replaceGalleryPool();
+    snapshotThumbs();
     renderIntentId++;gen={...gen,renderIntentId};
     thumbMap.clear();scheduleThumbs();render();
   }
 
   function setPlayback(p: Playback) {
+    if(p==="playing"){journal.live();historyDirection=0;stopHistoryTimer();presentationLast=null;}
     playback = p;
     cancelReadyTimer();
     if (p === "playing" && pace === "manual") { setPace("medium"); return; }
@@ -381,6 +685,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
     activeFocusJob=null;
     replaceGalleryPool();
+    snapshotThumbs();
 
     renderIntentId++;
     gen = { ...gen, renderIntentId };
@@ -396,7 +701,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     render();
   }
 
-  async function favoriteCandidate(c: Candidate) {
+  async function saveToLibrary(c: Candidate) {
     const prof = paceProfile(pace);
     const recipe = makeRecipe({
       engineId: engineRef.engineId,
@@ -409,17 +714,93 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
     const rec: FavoriteRecord = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), label: `${engine.spec().displayName} g${generationIndex}`, tags: motif?[String(engineConfig.motifId)]:craft?[CRAFT_PALETTES[(engine.decode(c.genomeQ16,engineConfig) as {palette:number}).palette]]:emblem?[String(engineConfig.symbolId)]:atelier?[String((engine.decode(c.genomeQ16,engineConfig) as {paletteId:string}).paletteId)]:[], recipeJson: recipe };
     await putFavorite(rec);
+    favGenomeKeys.add(genomeKey(c.genomeQ16));
+    libraryItems = [...libraryItems, rec];
     if (libraryOpen) await refreshLibrary();
-    setLastAction("Saved to Library");
   }
 
-  function toggleCandidateStatus(id: string, next: CandidateStatus) {
-    gen = { ...gen, candidates: gen.candidates.map(c => c.id === id ? { ...c, status: next } : c) };
+  // R271 (EvoForge-private #34): the single selection verb, shared by
+  // the card overlay star and the focus modal. Favoriting a candidate
+  // makes it a parent for the next generation (the GA pool) AND saves
+  // it to the Library — one state, both outcomes. Un-favoriting
+  // returns the candidate to the default state; the Library record is
+  // the durable copy and stays (removing it is the Library's own
+  // Delete action). There is no skip.
+  async function toggleFavorite(c: Candidate) {
+    if (journal.reviewing || c.status === "retired") return;
+    const next: CandidateStatus = c.status === "favorite" ? "normal" : "favorite";
+    gen = { ...gen, candidates: gen.candidates.map(x => x.id === c.id ? { ...x, status: next } : x) };
     cancelReadyTimer();
+    render();
+    if (next === "favorite") {
+      if (!favGenomeKeys.has(genomeKey(c.genomeQ16))) await saveToLibrary(c);
+      setLastAction("Saved to Library");
+      showToast("Saved to Library");
+    } else {
+      setLastAction("Favorite removed");
+      showToast("Favorite removed");
+    }
     render();
   }
 
+  const focusableSelector = "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])";
+  function focusModalItems(modal: HTMLElement): HTMLElement[] {
+    return [...modal.querySelectorAll<HTMLElement>(focusableSelector)].filter(n => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== "hidden");
+  }
+  function applyFocusKey(key: { lensFocus: string | null; candidateId: string; label: string }): boolean {
+    if (key.lensFocus) {
+      const lens = el.querySelector<HTMLElement>(`[data-lens-focus="${key.lensFocus}"]`);
+      if (lens) { lens.focus({ preventScroll: true }); return true; }
+    }
+    const scope = key.candidateId ? el.querySelector<HTMLElement>(`.card[data-candidate-id="${key.candidateId}"]`) : null;
+    const match = [...(scope ?? el).querySelectorAll<HTMLElement>("button, [role=\"button\"], canvas")].find(n => (n.getAttribute("aria-label") ?? n.textContent ?? "") === key.label);
+    if (match) { match.focus({ preventScroll: true }); return true; }
+    // R266 (V-08) last resort: restore to the candidate's marker by
+    // candidate id. Lens markers normally restore through the
+    // data-lens-focus branch above (they carry ring-/radar- keys); this
+    // covers a marker opener whose lens key did not survive the render.
+    // It runs AFTER the label match so a card control that opened the
+    // modal (e.g. Favorite, the WP-B flow) gets its own focus back.
+    if (key.candidateId) {
+      const marker = el.querySelector<HTMLElement>(`svg [data-candidate-id="${key.candidateId}"][role="button"]`);
+      if (marker) { marker.focus({ preventScroll: true }); return true; }
+    }
+    return false;
+  }
+  function restoreFocusReturn() {
+    const target = focusReturnEl;
+    const key = focusReturnKey;
+    focusReturnEl = null;
+    focusReturnKey = null;
+    focusModalKey = null;
+    if (target && document.contains(target)) { target.focus({ preventScroll: true }); return; }
+    // render() rebuilds the whole surface, so the opener element is normally
+    // destroyed; re-find its replacement by identity, like data-lens-focus.
+    // The interaction-release timer renders once more ~180ms after a close
+    // begun from a control, which would destroy the restored element again,
+    // so the restore is also left pending for that rebuild to re-apply.
+    if (!key) return;
+    applyFocusKey(key);
+    pendingFocusRestore = key;
+  }
+
   function openFocus(id: string) {
+    if (focusCandidateId === null) {
+      // Fresh open: remember the invoking element so close can restore focus
+      // to it, and start with no remembered in-modal control.
+      // R266 (V-08): the candidate markers are SVG elements, not
+      // HTMLElements — the old instanceof check silently discarded them,
+      // so no return key was ever stored for the keyboard path.
+      const ae = document.activeElement;
+      focusReturnEl = ae instanceof Element && el.contains(ae) ? ae as unknown as HTMLElement : null;
+      focusReturnKey = focusReturnEl ? {
+        lensFocus: focusReturnEl.getAttribute("data-lens-focus"),
+        candidateId: focusReturnEl.closest<HTMLElement>("[data-candidate-id]")?.dataset.candidateId ?? "",
+        label: focusReturnEl.getAttribute("aria-label") ?? focusReturnEl.textContent ?? ""
+      } : null;
+      pendingFocusRestore = null;
+      focusModalKey = null;
+    }
     focusCandidateId = id;
     cancelReadyTimer();
     scheduleFocusRender(id);
@@ -432,6 +813,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     focusRender = null;
     cancelReadyTimer();
     render();
+    restoreFocusReturn();
   }
 
   async function refreshLibrary() {
@@ -615,10 +997,25 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   }
 
   function render() {
+    if(interactionHeld)return;
+    syncPresentation();
+    if(currentGate()!=="open")stopPresentationTimer();
+    if(!journal.reviewing||interactionHeld||focusCandidateId!==null||libraryOpen||document.hidden)stopHistoryTimer();
+    const lensFocus=el.contains(document.activeElement)?document.activeElement?.getAttribute("data-lens-focus"):null;
+    if (focusCandidateId !== null) {
+      // The rebuild below destroys the open Focus modal; remember which of its
+      // controls holds focus so it can be restored into the rebuilt modal.
+      const openModal = el.querySelector<HTMLElement>(".modal");
+      const ae = document.activeElement;
+      if (openModal && ae instanceof HTMLElement && openModal.contains(ae)) focusModalKey = ae === openModal ? "dialog" : ae.getAttribute("data-focus-key") ?? focusModalKey;
+    }
+    for(const p of el.querySelectorAll<HTMLElement>(".lens-pane"))lensScroll.set(p.id,p.scrollTop);
+    const priorScroll=el.querySelector<HTMLElement>(".modalBody")?.scrollTop??0;
     el.innerHTML = "";
 
     const header = document.createElement("div");
     header.className = "header";
+    header.classList.toggle("session-more-open", sessionMoreOpen);
 
     const title = document.createElement("div");
     title.className="gallery-title";
@@ -627,50 +1024,53 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
     const controls = document.createElement("div");
     controls.className = "controls";
+    let designControlsEl: HTMLElement | null = null;
     if(atelier){
+      const designControls=document.createElement('div');designControls.className='design-controls session-secondary';designControls.id='mosaic-design-controls';designControls.hidden=!designExpanded;designControlsEl=designControls;
+      const configToggle=document.createElement('button');configToggle.type='button';configToggle.className='design-toggle session-secondary';configToggle.textContent=designExpanded?'Hide design options':'Design options';configToggle.setAttribute('aria-expanded',String(designExpanded));configToggle.setAttribute('aria-controls',designControls.id);configToggle.onclick=()=>{designExpanded=!designExpanded;designControls.hidden=!designExpanded;configToggle.textContent=designExpanded?'Hide design options':'Design options';configToggle.setAttribute('aria-expanded',String(designExpanded));};controls.appendChild(configToggle);controls.appendChild(designControls);
       const seed=document.createElement("input"); seed.type="number";seed.min="0";seed.max="4294967295";seed.step="1";seed.value=String(sessionSeed);seed.setAttribute("aria-label","Session seed");seed.title="Explicit replay seed";seed.style.width="110px";
       seed.onchange=()=>{const n=Number(seed.value);if(!Number.isInteger(n)||n<0||n>0xffffffff){seed.value=String(sessionSeed);return;}sessionSeed=n;void startNewSession();};
-      controls.appendChild(seed);
+      designControls.appendChild(seed);
       function indexedControl(key:string,caption:string,names:readonly string[]){
         const select=document.createElement("select");select.setAttribute("aria-label",caption);const opt=document.createElement("option");opt.value="evolved";opt.textContent="Evolve "+caption.toLowerCase();select.appendChild(opt);
         names.forEach((name,i)=>{const o=document.createElement("option");o.value=String(i);o.textContent=name;select.appendChild(o);});
-        select.value=String(engineConfig[key]);select.onchange=()=>{engineConfig={...engineConfig,[key]:select.value==="evolved"?"evolved":Number(select.value)};refreshDesign();};controls.appendChild(select);
+        select.value=String(engineConfig[key]);select.onchange=()=>{engineConfig={...engineConfig,[key]:select.value==="evolved"?"evolved":Number(select.value)};refreshDesign();};designControls.appendChild(select);
       }
       if(motif){
         const subject=document.createElement("select");subject.setAttribute("aria-label","Fixed motif identity");
         const groups=new Map<string,HTMLOptGroupElement>();
         for(const [id,name,domain] of CATALOG){let group=groups.get(domain);if(!group){group=document.createElement("optgroup");group.label=domain;subject.appendChild(group);groups.set(domain,group);}const opt=document.createElement("option");opt.value=id;opt.textContent=name;group.appendChild(opt);}
-        subject.value=String(engineConfig.motifId);subject.onchange=()=>{engineConfig={...engineConfig,motifId:subject.value};void startNewSession();render();};controls.appendChild(subject);
+        subject.value=String(engineConfig.motifId);subject.onchange=()=>{engineConfig={...engineConfig,motifId:subject.value};void startNewSession();render();};designControls.appendChild(subject);
         indexedControl("techniqueId","Construction technique",MOTIF_TECHNIQUES);
         indexedControl("materialId","Material",MOTIF_MATERIALS);
         if(engineConfig.motifId!=="heraldry"){
           const pal=document.createElement("select");pal.setAttribute("aria-label","Motif palette");
           for(const v of ["evolved",...MOTIF_PALETTES]){const o=document.createElement("option");o.value=v;o.textContent=v==="evolved"?"Evolving palettes":v;pal.appendChild(o);}
-          pal.value=String(engineConfig.paletteId);pal.onchange=()=>{engineConfig={...engineConfig,paletteId:pal.value};refreshDesign();};controls.appendChild(pal);
+          pal.value=String(engineConfig.paletteId);pal.onchange=()=>{engineConfig={...engineConfig,paletteId:pal.value};refreshDesign();};designControls.appendChild(pal);
         }else{
           const h=validateHeraldry(engineConfig.heraldry as Record<string,unknown>|undefined);
           for(const [key,values] of Object.entries(HERALDRY_OPTIONS)){
             const select=document.createElement("select");select.setAttribute("aria-label","Heraldry "+key);
             for(const value of values){const o=document.createElement("option");o.value=value;o.textContent=key+": "+value;select.appendChild(o);}
-            select.value=h[key];select.onchange=()=>{engineConfig={...engineConfig,heraldry:validateHeraldry({...h,[key]:select.value})};void startNewSession();render();};controls.appendChild(select);
+            select.value=h[key];select.onchange=()=>{engineConfig={...engineConfig,heraldry:validateHeraldry({...h,[key]:select.value})};void startNewSession();render();};designControls.appendChild(select);
           }
           const motto=document.createElement("input");motto.type="text";motto.maxLength=14;motto.pattern="[A-Z ]{0,14}";motto.value=h.motto;motto.placeholder="Motto (A-Z, 14 chars)";motto.setAttribute("aria-label","Heraldry motto");
-          motto.onchange=()=>{const value=motto.value.toUpperCase();if(!/^[A-Z ]{0,14}$/.test(value)){motto.value=h.motto;return;}engineConfig={...engineConfig,heraldry:validateHeraldry({...h,motto:value})};void startNewSession();render();};controls.appendChild(motto);
+          motto.onchange=()=>{const value=motto.value.toUpperCase();if(!/^[A-Z ]{0,14}$/.test(value)){motto.value=h.motto;return;}engineConfig={...engineConfig,heraldry:validateHeraldry({...h,motto:value})};void startNewSession();render();};designControls.appendChild(motto);
         }
-        const hint=document.createElement("span");hint.className="small";hint.textContent="Subject and heraldic identity locked · artistic interpretation";controls.appendChild(hint);
+        const hint=document.createElement("span");hint.className="small";hint.textContent="Subject and heraldic identity locked · artistic interpretation";designControls.appendChild(hint);
       }else if(emblem){
         const symbol=document.createElement("select");symbol.setAttribute("aria-label","Fixed emblem identity");
         const groups=new Map<string,HTMLOptGroupElement>();
         for(const [id,name,kind] of SYMBOLS){let group=groups.get(kind);if(!group){group=document.createElement("optgroup");group.label=kind==="national"?"National flags":kind;symbol.appendChild(group);groups.set(kind,group);}const opt=document.createElement("option");opt.value=id;opt.textContent=name;group.appendChild(opt);}
         symbol.value=String(engineConfig.symbolId);
         symbol.onchange=()=>{engineConfig={...engineConfig,symbolId:symbol.value};void startNewSession();render();};
-        controls.appendChild(symbol);
+        designControls.appendChild(symbol);
         for(const [key,caption,names] of [["techniqueId","Construction technique",EMBLEM_TECHNIQUES],["materialId","Material",EMBLEM_MATERIALS]] as const){
           const select=document.createElement("select");select.setAttribute("aria-label",caption);const evolve=document.createElement("option");evolve.value="evolved";evolve.textContent="Evolve "+caption.toLowerCase();select.appendChild(evolve);
           names.forEach((name,i)=>{const opt=document.createElement("option");opt.value=String(i);opt.textContent=name;select.appendChild(opt);});
-          select.value=String(engineConfig[key]);select.onchange=()=>{engineConfig={...engineConfig,[key]:select.value==="evolved"?"evolved":Number(select.value)};refreshDesign();};controls.appendChild(select);
+          select.value=String(engineConfig[key]);select.onchange=()=>{engineConfig={...engineConfig,[key]:select.value==="evolved"?"evolved":Number(select.value)};refreshDesign();};designControls.appendChild(select);
         }
-        const hint=document.createElement("span");hint.className="small";hint.textContent="Identity locked · artistic interpretations, not official insignia";controls.appendChild(hint);
+        const hint=document.createElement("span");hint.className="small";hint.textContent="Identity locked · artistic interpretations, not official insignia";designControls.appendChild(hint);
       }else{
       const family=document.createElement("select");family.setAttribute("aria-label","Mosaic design family");
       for(const [i,name] of [["evolved","All design families"],...familyNames.map((name,i)=>[String(i),name])]){
@@ -678,75 +1078,125 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       }
       family.value=String(engineConfig.familyId);
       family.onchange=()=>{engineConfig={...engineConfig,familyId:family.value==="evolved"?"evolved":Number(family.value)};refreshDesign();};
-      controls.appendChild(family);
+      designControls.appendChild(family);
       const palette=document.createElement("select");palette.setAttribute("aria-label","Mosaic material palette");
       for(const key of ["evolved",...paletteNames]){
         const opt=document.createElement("option");opt.value=key;opt.textContent=key==="evolved"?"Evolving palettes":key.charAt(0).toUpperCase()+key.slice(1);palette.appendChild(opt);
       }
       palette.value=String(engineConfig.paletteId);
       palette.onchange=()=>{engineConfig={...engineConfig,paletteId:palette.value};refreshDesign();};
-      controls.appendChild(palette);
+      designControls.appendChild(palette);
       if(craft){indexedControl("techniqueId","Construction technique",CRAFT_TECHNIQUES);indexedControl("materialId","Material",CRAFT_MATERIALS);}
       }
     }
 
     const playBtn = document.createElement("button");
+    playBtn.className="playback-toggle";
     playBtn.textContent = (playback === "playing") ? "Pause" : "Play";
+    playBtn.title = (playback === "playing") ? "Pause — stop auto-advance (Hold does the same)" : "Play — auto-advance one generation at the review speed";
     playBtn.onclick = () => setPlayback(playback === "playing" ? "paused" : "playing");
     controls.appendChild(playBtn);
 
     const paceSel = document.createElement("select");
-    paceSel.setAttribute("aria-label","Evolution pace");
-    for (const p of ["manual","slow","medium","fast","ultra"] as Pace[]) {
+    paceSel.className="session-secondary";
+    paceSel.setAttribute("aria-label","Preview quality");
+    paceSel.title="Preview quality — rendering detail only; it does not change the review speed";
+    for (const p of ["slow","medium","fast","ultra"] as Pace[]) {
       const opt = document.createElement("option");
-      opt.value = p; opt.textContent = p; if (p === pace) opt.selected = true;
+      opt.value = p; opt.textContent = ({slow:"High detail",medium:"Balanced",fast:"Quick preview",ultra:"Lowest detail",manual:"Manual"})[p]; if (p === pace) opt.selected = true;
       paceSel.appendChild(opt);
     }
     paceSel.onchange = () => setPace(paceSel.value as Pace);
     controls.appendChild(paceSel);
+    const speed=document.createElement("div");speed.className="review-speed";speed.title="Review speed — how long each generation stays on screen while playing, before the next one advances";
+    const slow=document.createElement("span");slow.textContent="Slow";const fast=document.createElement("span");fast.textContent="Fast";
+    const slider=document.createElement("input");slider.type="range";slider.min="0";slider.max="59";slider.step="1";slider.value=String(60-reviewSeconds);slider.setAttribute("aria-label","Review speed");slider.setAttribute("aria-valuetext",reviewSeconds+" seconds per generation");
+    const reading=document.createElement("output");reading.textContent=reviewSeconds+"s / generation";
+    slider.oninput=()=>{reviewSeconds=60-Number(slider.value);reading.textContent=reviewSeconds+"s / generation";slider.setAttribute("aria-valuetext",reviewSeconds+" seconds per generation");cancelReadyTimer();};slider.onchange=()=>{cancelReadyTimer();if(!interactionHeld)render();};
+    speed.append(slow,slider,fast,reading);controls.append(speed);
 
     const nextBtn = document.createElement("button");
+    nextBtn.className="transport-next";
     nextBtn.textContent = "Next";
     nextBtn.disabled = gen.candidates.length===0 || !canManualNext({ playback, pace, gate: currentGate() });
+    nextBtn.title = nextBtn.disabled && playback === "playing" ? "Next — step one generation; available while paused (use Advance now while playing)" : "Next — step one generation (available while paused)";
     nextBtn.onclick = () => advanceOneGeneration();
     controls.appendChild(nextBtn);
 
-    const picked = document.createElement("div");
-    picked.className = "small";
-    picked.textContent = `Picked ${pickedCount()} · optional parents`;
-    controls.appendChild(picked);
+    // R266 (V-02): on phone the secondary controls collapse behind one
+    // disclosure so the candidate grid starts materially higher; nothing
+    // is removed — one tap reveals the full set. Desktop never collapses.
+    const moreBtn = document.createElement("button");
+    moreBtn.className="session-more-toggle";
+    moreBtn.textContent = sessionMoreOpen ? "Fewer controls" : "More controls";
+    moreBtn.setAttribute("aria-expanded", String(sessionMoreOpen));
+    moreBtn.onclick = () => { sessionMoreOpen = !sessionMoreOpen; render(); };
+    controls.appendChild(moreBtn);
 
-    const spacer = document.createElement("div"); spacer.className = "spacer"; controls.appendChild(spacer);
+    const favCount = document.createElement("div");
+    favCount.className = "small favorite-count session-secondary";
+    favCount.textContent = `Favorited ${favoriteCount()}`;
+    controls.appendChild(favCount);
+
+    const spacer = document.createElement("div"); spacer.className = "spacer session-secondary"; controls.appendChild(spacer);
 
     const libBtn = document.createElement("button");
     libBtn.textContent = "Library";
+    libBtn.setAttribute("aria-label","Library");
+    if (libraryItems.length) { const badge = document.createElement("span"); badge.className = "lib-count"; badge.textContent = String(libraryItems.length); libBtn.appendChild(badge); }
     libBtn.onclick = () => openLibrary();
     controls.appendChild(libBtn);
 
     const newBtn = document.createElement("button");
     newBtn.textContent = atelier?"New Seed":"New Session";
     newBtn.onclick = () => { if(atelier)sessionSeed=(sessionSeed+1)>>>0; void startNewSession(); };
-    controls.appendChild(newBtn);
+    // R271 (Part 2): New Seed is a design/session-setup control and
+    // lives inside the design-options disclosure with the selects;
+    // the disclosure governs its visibility. Legacy has no disclosure
+    // and keeps it in the header row as before.
+    if (designControlsEl) designControlsEl.appendChild(newBtn);
+    else { newBtn.className="session-secondary"; controls.appendChild(newBtn); }
 
     header.appendChild(controls);
     el.appendChild(header);
 
     const prof = paceProfile(pace);
     const readyLatch=shouldShowReadyLatch({ playback, pace, gate: currentGate(), readyToAdvance: readyToAdvance() });
-    const latch=document.createElement("div");latch.className="advance-strip";
-    const status=document.createElement("span");status.className="advance-status";status.textContent=readyLatch?"Ready · continuing in "+((prof.autoAdvanceDelayMs??0)/1000)+"s":currentGate()==="hold_refine"?"Refining generation…":playback==="playing"?"Rendering / exploring":"Paused";
-    const hold=document.createElement("button");hold.textContent="Hold";hold.disabled=!readyLatch;hold.onclick=()=>setPlayback("paused");
-    const adv=document.createElement("button");adv.textContent="Advance now";adv.disabled=!readyLatch;adv.onclick=()=>advanceOneGeneration();
-    latch.append(status,hold,adv);el.append(latch);
+    // R271 (EvoForge-private #34, Part 2): the Paused/status bar and
+    // the Stage timeline bar are ONE slim transport strip. The single
+    // section carries both class hooks (.advance-strip and
+    // .stage-transport) and the timeline dataset, so every existing
+    // CSS/probe hook keeps its meaning while the stack loses a full
+    // bar of height above the grid.
+    const latch=document.createElement("section");latch.className="transport-strip advance-strip stage-transport";latch.setAttribute("aria-label","Playback and stage timeline transport");
+    const status=document.createElement("span");status.className="advance-status";status.textContent=journal.reviewing?"Recorded stages · live gallery":readyLatch?"Ready · continuing in "+reviewSeconds+"s":currentGate()==="hold_refine"?"Refining generation…":playback==="playing"&&actualReady()?"Showing candidate stages…":playback==="playing"?"Rendering / exploring":"Paused";
+    if(readyLatch)status.dataset.countdown="true";
+    status.title="Hold and Pause do the same thing — both stop auto-advance on this generation. Next steps one generation while paused; Advance now jumps immediately while playing.";
+    const hold=document.createElement("button");hold.textContent="Hold";hold.disabled=!readyLatch;hold.title="Hold — pause auto-advance on this generation (the same as Pause)";hold.onclick=()=>setPlayback("paused");
+    const adv=document.createElement("button");adv.textContent="Advance now";adv.disabled=!readyLatch;adv.title="Advance now — jump to the next generation immediately (while playing)";adv.onclick=()=>advanceOneGeneration();
+    latch.append(status,hold,adv);
+    // R266 (S-A): visible progress toward the next generation — candidate
+    // render fraction while rendering, countdown fraction once the
+    // auto-advance timer is armed. Driven by a DOM-only interval, so the
+    // strip's geometry never moves (tabular status, fixed track).
+    if(playback==="playing"&&!journal.reviewing){
+      const progress=document.createElement("div");progress.className="advance-progress";progress.setAttribute("role","progressbar");progress.setAttribute("aria-label","Progress to next generation");progress.setAttribute("aria-valuemin","0");progress.setAttribute("aria-valuemax","100");progress.setAttribute("aria-valuenow","0");
+      const fill=document.createElement("div");fill.className="advance-progress-fill";progress.appendChild(fill);latch.append(progress);
+    }
+    const timeline=renderTimeline();
+    for(const k of Object.keys(timeline.dataset))latch.dataset[k]=timeline.dataset[k]!;
+    while(timeline.firstChild)latch.append(timeline.firstChild);
+    el.append(latch);
     const notification=document.createElement("div");notification.className="gallery-notice";notification.setAttribute("role","status");notification.textContent=lastActionMsg??"";el.append(notification);
+    const toastStack=document.createElement("div");toastStack.className="toast-stack";toastStack.setAttribute("aria-live","polite");for(const t of toasts)toastStack.appendChild(toastNode(t.id,t.msg));el.append(toastStack);
     armReadyTimerIfNeeded();
+    syncProgressTimer();
 
-    el.append(renderEvolutionLenses(gen.candidates,thumbMap,lensState,()=>{cancelReadyTimer();render();},openFocus));
     const grid = document.createElement("div"); grid.className = "grid";
     grid.dataset.playback = playback; grid.dataset.pace = pace; grid.dataset.advanceGate = currentGate();
     grid.dataset.engineId=engineRef.engineId;grid.dataset.engineVersion=engineRef.engineVersion;grid.dataset.generation=String(gen.generationId);
 
-    for (const c of gen.candidates) {
+    for (const [index, c] of gen.candidates.entries()) {
       const card = document.createElement("div"); card.className = "card";
       const wrap = document.createElement("div"); wrap.className = "canvasWrap";
 
@@ -772,14 +1222,31 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
           ctx.drawImage(tmp, 0, 0, canvas.width, canvas.height);
         }
       } else if (ctx) {
-        ctx.fillStyle = "rgba(127,127,127,0.18)"; ctx.fillRect(0,0,canvas.width,canvas.height);
-        ctx.fillStyle = "rgba(255,255,255,0.75)"; ctx.fillText(entry?.status === "err" ? "render error" : "…", 10, 20);
+        // R266 (V-03) render-then-swap: while the next render is in
+        // flight, keep showing the previous ready image for this slot
+        // under a "rendering" label — never a bare grey box.
+        const prev = prevById.get(c.id) ?? prevByIndex[index] ?? null;
+        if (prev) {
+          card.dataset.prevShown = "true";
+          const tmp = document.createElement("canvas");
+          tmp.width = prev.w; tmp.height = prev.h;
+          const tctx = tmp.getContext("2d"); if (tctx) tctx.putImageData(new ImageData(new Uint8ClampedArray(prev.rgba), prev.w, prev.h), 0, 0);
+          ctx.drawImage(tmp, 0, 0, canvas.width, canvas.height);
+        } else {
+          ctx.fillStyle = "rgba(127,127,127,0.18)"; ctx.fillRect(0,0,canvas.width,canvas.height);
+        }
+        const note = document.createElement("div");
+        note.className = "rendering-note";
+        note.textContent = entry?.status === "err" ? "Render error" : prev ? "Next generation rendering…" : "Rendering…";
+        wrap.appendChild(note);
       }
 
       canvas.onclick = () => { if (c.status !== "retired") openFocus(c.id); };
       wrap.appendChild(canvas);
 
-      if (c.status !== "normal") {
+      // R271: the favorite state is shown by the overlay star itself;
+      // the text badge remains only for retired (out of turns).
+      if (c.status === "retired") {
         const badge = document.createElement("div");
         badge.className = "badge " + c.status;
         badge.textContent = c.status.toUpperCase();
@@ -793,39 +1260,36 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
         card.appendChild(ov);
       }
 
-      const footer = document.createElement("div");
-      footer.className = "header";
-      footer.style.borderTop = "1px solid rgba(127,127,127,0.35)";
-      footer.style.borderBottom = "none";
-
-      const pickBtn = document.createElement("button");
-      pickBtn.textContent = (c.status === "picked") ? "Unpick" : "Pick";
-      pickBtn.disabled = c.status === "retired";
-      pickBtn.onclick = () => toggleCandidateStatus(c.id, c.status === "picked" ? "normal" : "picked");
-      footer.appendChild(pickBtn);
-
-      const skipBtn = document.createElement("button");
-      skipBtn.textContent = (c.status === "skipped") ? "Unskip" : "Skip";
-      skipBtn.disabled = c.status === "retired";
-      skipBtn.onclick = () => toggleCandidateStatus(c.id, c.status === "skipped" ? "normal" : "skipped");
-      footer.appendChild(skipBtn);
-
+      // R271 (EvoForge-private #34): ONE overlay favorite toggle on
+      // the artwork itself (top corner) — the Pick/Skip/Favorite
+      // button row under the caption is deleted. The star is the
+      // candidate's favorite state, visible on the artwork: filled =
+      // favorited (a parent for the next generation, saved to the
+      // Library). Keyboard reachable, aria-pressed carries the state.
       const favBtn = document.createElement("button");
-      favBtn.textContent = "Favorite";
-      favBtn.disabled = c.status === "retired";
-      favBtn.onclick = () => favoriteCandidate(c);
-      footer.appendChild(favBtn);
+      favBtn.type = "button";
+      favBtn.className = "fav-overlay";
+      const isFav = c.status === "favorite";
+      favBtn.textContent = isFav ? "★" : "☆";
+      favBtn.setAttribute("aria-label", "Favorite");
+      favBtn.setAttribute("aria-pressed", String(isFav));
+      favBtn.classList.toggle("favorite-active", isFav);
+      favBtn.title = isFav ? "Favorited — a parent for the next generation, saved to the Library" : "Favorite — make a parent for the next generation and save to the Library";
+      favBtn.disabled = journal.reviewing || c.status === "retired";
+      favBtn.onclick = () => { void toggleFavorite(c); };
+      wrap.appendChild(favBtn);
 
       card.appendChild(wrap);
-      if(motif){const d=decodeMotif(c.genomeQ16,engineConfig);const name=document.createElement("div");name.className="atelier-caption";name.textContent=d.title+" · "+MOTIF_TECHNIQUES[d.technique]+" · "+MOTIF_MATERIALS[d.material];card.appendChild(name);}
-      else if(craft){const d=engine.decode(c.genomeQ16,engineConfig) as {family:number;palette:number;technique:number;material:number};const name=document.createElement("div");name.className="atelier-caption";name.textContent=CRAFT_FAMILIES[d.family]+" · "+CRAFT_TECHNIQUES[d.technique]+" · "+CRAFT_MATERIALS[d.material];card.appendChild(name);}
-      else if(emblem){const design=decodeEmblem(c.genomeQ16,engineConfig);const name=document.createElement("div");name.className="atelier-caption";name.textContent=design.title+" · "+EMBLEM_TECHNIQUES[design.technique]+" · "+EMBLEM_MATERIALS[design.material];card.appendChild(name);}
-      else if(atelier){const design=engine.decode(c.genomeQ16,engineConfig) as {family:number;paletteId:string};const name=document.createElement("div");name.className="atelier-caption";name.textContent=ATELIER_FAMILIES[design.family]+" · "+design.paletteId;card.appendChild(name);}
-      card.appendChild(footer);
+      const caption = captionFor(c);
+      if (caption) { const name = document.createElement("div"); name.className = "atelier-caption"; name.textContent = caption; card.appendChild(name); }
       grid.appendChild(card);
     }
 
-    el.appendChild(grid);
+    const recorded=journal.reviewing?journal.current:undefined;
+    el.append(renderEvolutionLenses(recorded?.candidates??gen.candidates,recorded?.previews??thumbMap,lensState,()=>{cancelReadyTimer();render();},openFocus,grid,recorded?.stages??(activePresentation()?presentationStages:undefined),recorded));
+    for(const p of el.querySelectorAll<HTMLElement>(".lens-pane"))p.scrollTop=lensScroll.get(p.id)??0;
+    if(lensFocus){const replacement=[...el.querySelectorAll<HTMLElement>("[data-lens-focus]")].find(e=>e.getAttribute("data-lens-focus")===lensFocus);replacement?.focus({preventScroll:true});}
+    armPresentationTimer();armHistoryTimer();
 
     if (focusCandidateId) {
       const c = gen.candidates.find(x => x.id === focusCandidateId);
@@ -835,17 +1299,33 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
         focusRender = null;
         cancelReadyTimer();
         render();
+        restoreFocusReturn();
         return;
       }
       const back = document.createElement("div");
       back.className = "modalBack";
       back.onclick = (e) => { if (e.target === back) closeFocus(); };
+      back.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { e.preventDefault(); closeFocus(); return; }
+        if (e.key !== "Tab") return;
+        const items = focusModalItems(modal);
+        if (!items.length) { e.preventDefault(); modal.focus({ preventScroll: true }); return; }
+        const first = items[0], last = items[items.length - 1];
+        const ae = document.activeElement;
+        if (e.shiftKey) { if (ae === first || ae === modal || !modal.contains(ae)) { e.preventDefault(); last.focus({ preventScroll: true }); } }
+        else if (ae === last || ae === modal || !modal.contains(ae)) { e.preventDefault(); first.focus({ preventScroll: true }); }
+      });
 
-      const modal = document.createElement("div"); modal.className = "modal";
+      const modal = document.createElement("div"); modal.className = "modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-label","Candidate focus");modal.setAttribute("aria-modal","true");modal.tabIndex = -1; modal.setAttribute("data-focus-key","dialog");
       const mh = document.createElement("div"); mh.className = "modalHead";
-      mh.innerHTML = `<b>Focus</b> <span class="small">${c.id}</span>`;
-      const close = document.createElement("button"); close.textContent = "Close"; close.onclick = () => closeFocus();
-      const radarToggle=document.createElement("button");radarToggle.textContent=radarCandidateId===c.id?"Image":"Radar";radarToggle.setAttribute("aria-expanded",String(radarCandidateId===c.id));radarToggle.onclick=()=>{radarCandidateId=radarCandidateId===c.id?null:c.id;render();};mh.append(radarToggle,close); modal.appendChild(mh);
+      // R266 (V-06): the title is the human caption (family · palette, as
+      // on the card); the raw candidate id stays as secondary text.
+      const mhTitle = document.createElement("b"); mhTitle.textContent = "Focus";
+      const mhCaption = document.createElement("span"); mhCaption.className = "focus-caption"; mhCaption.textContent = captionFor(c);
+      const mhId = document.createElement("span"); mhId.className = "small"; mhId.textContent = c.id;
+      mh.append(mhTitle, mhCaption, mhId);
+      const close = document.createElement("button"); close.textContent = "Close"; close.setAttribute("data-focus-key","close"); close.onclick = () => closeFocus();
+      const radarToggle=document.createElement("button");radarToggle.textContent=radarCandidateId===c.id?"Image":"Radar";radarToggle.setAttribute("aria-expanded",String(radarCandidateId===c.id));radarToggle.setAttribute("data-focus-key","radar");radarToggle.onclick=()=>{radarCandidateId=radarCandidateId===c.id?null:c.id;render();};mh.append(radarToggle,close); modal.appendChild(mh);
 
       const body = document.createElement("div"); body.className = "modalBody";
       const canvas2 = document.createElement("canvas"); canvas2.width = 960; canvas2.height = 540; canvas2.style.width = "100%";
@@ -869,15 +1349,24 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       const frame=document.createElement("div");frame.className="focus-frame";frame.append(canvas2);const panel=renderCandidateRadar(src??undefined);panel.classList.toggle("open",radarCandidateId===c.id);panel.setAttribute("aria-hidden",String(radarCandidateId!==c.id));frame.append(panel);body.append(frame);
       const actions=document.createElement("div");actions.className="focus-actions";
       const items=gen.candidates,at=items.findIndex(x=>x.id===c.id);
-      const action=(label:string,fn:()=>void,disabled=false)=>{const b=document.createElement("button");b.textContent=label;b.disabled=disabled;b.onclick=fn;actions.append(b);};
-      action("Previous",()=>openFocus(items[at-1].id),at===0);
-      action(c.status==="picked"?"Unpick":"Pick",()=>toggleCandidateStatus(c.id,c.status==="picked"?"normal":"picked"),c.status==="retired");
-      action(c.status==="skipped"?"Unskip":"Skip",()=>toggleCandidateStatus(c.id,c.status==="skipped"?"normal":"skipped"),c.status==="retired");
-      action("Next image",()=>openFocus(items[at+1].id),at===items.length-1);
+      const action=(label:string,fn:()=>void,disabled=false,key?:string)=>{const b=document.createElement("button");b.textContent=label;b.disabled=disabled;if(key)b.setAttribute("data-focus-key",key);b.onclick=fn;actions.append(b);return b;};
+      action("Previous",()=>openFocus(items[at-1].id),at===0,"prev");
+      // R271 (EvoForge-private #34): overlay parity — the modal shows
+      // the same single favorite toggle state as the card overlay;
+      // the Pick/Skip modal verbs are deleted with the model.
+      const favAction=action(c.status==="favorite"?"Favorited":"Favorite",()=>{ void toggleFavorite(c); },journal.reviewing||c.status==="retired","favorite");
+      favAction.setAttribute("aria-pressed",String(c.status==="favorite"));
+      favAction.classList.toggle("favorite-active",c.status==="favorite");
+      action("Next image",()=>openFocus(items[at+1].id),at===items.length-1,"next");
       body.append(actions);
       modal.appendChild(body);
       back.appendChild(modal);
-      el.appendChild(back);
+      el.appendChild(back);body.scrollTop=priorScroll;
+      // Move focus into the rebuilt modal: back to the remembered control, or
+      // to the dialog container itself on a fresh open.
+      const restoreKey = focusModalKey;
+      const restoreTarget = restoreKey && restoreKey !== "dialog" ? modal.querySelector<HTMLElement>(`[data-focus-key="${restoreKey}"]`) : null;
+      (restoreTarget ?? modal).focus({ preventScroll: true });
     }
 
     if (libraryOpen) {
@@ -886,7 +1375,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       back.onclick = (e) => { if (e.target === back) closeLibrary(); };
 
       const modal = document.createElement("div");
-      modal.className = "modal";
+      modal.className = "modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-label","Favorites library");modal.setAttribute("aria-modal","true");
 
       const mh = document.createElement("div");
       mh.className = "modalHead";
@@ -979,8 +1468,16 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       body.appendChild(list);
       modal.appendChild(body);
       back.appendChild(modal);
-      el.appendChild(back);
+      el.appendChild(back);body.scrollTop=priorScroll;
     }
+    if (pendingFocusRestore && focusCandidateId === null && !libraryOpen) {
+      // A rebuild (e.g. the interaction-release render) landed after a modal
+      // close restored focus; re-apply the restore to the rebuilt opener.
+      const key = pendingFocusRestore;
+      pendingFocusRestore = null;
+      applyFocusKey(key);
+    }
+    decorateMosaicChrome(el);
   }
 
   render();
