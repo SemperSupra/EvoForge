@@ -1,4 +1,4 @@
-// INTEGRATION RE-POINT (r267, 2026-12-25): probe hash assert re-pointed exact-hash to the r267 output db0b0709… (chain …coherent-journeys then polish: spawn-menu portal + viewport fit, pause-save toast lands with the pause, toast countdown from first paint, EvoForge-private #31 comment 8062212360); assertions otherwise unchanged.
+// INTEGRATION RE-POINT (r272, 2026-12-25): probe hash assert re-pointed exact-hash to the r272 output 9099ff40… (chain …polish-r267 then demo-nav-r272: slim inter-demo tab strip injected into both ALife shells, the toolbars' home/Exit anchors removed, EvoForge-private #35); assertions otherwise unchanged.
 // R264 rail-controls probe (EvoForge-private #33 comment 7945854305;
 // owner directions 2026-12-22): proves the two rail-controls changes
 // observably against the patched paired-dist ALife —
@@ -23,7 +23,7 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {serve} from '../human-ux-r58/server.mjs';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve} from 'node:path';
 const root=process.cwd(),out=resolve('rail-controls-r264-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'db0b0709f6793577a48e3d746e5e97414a7f170d931b86f670e110833210fb4c','patched ALife hash');
+assert.equal(H(html),'9099ff40404d5ac378391ea904812da18a22e2be11b5bad84d16129027a71018','patched ALife hash');
 // Source assertions for the carriers.
 for(const frag of ['id="spawn-split"','id="spawn-species-caret"','id="spawn-species-menu"','spawn-species-option','menuitemradio','function chooseSpawnSpecies(','data-testid="meteor-chip"','tap to cancel',"Meteor descending · too late to cancel';chip.disabled=true","strikeEl('meteor-chip').onclick=()=>cancelStrike();"])assert.ok(html.includes(frag),'missing fragment: '+frag);
 assert.ok(!html.includes('id="meteor-cancel"'),'retired meteor-cancel element present');
