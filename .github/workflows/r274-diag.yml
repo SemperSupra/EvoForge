@@ -24,7 +24,7 @@ jobs:
           sha256sum node_modules/idb/LICENSE || echo "no idb"
           grep '"version"' node_modules/idb/package.json || true
           echo "--- npm audit --audit-level=low --json:"
-          npm audit --audit-level=low --json > audit.json; echo "audit exit: $?"
+          npm audit --audit-level=low --json > audit.json || echo "AUDIT_EXIT_NONZERO"
           python3 - <<'PY'
           import json
           d=json.load(open('audit.json'))
