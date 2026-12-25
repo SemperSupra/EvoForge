@@ -1,0 +1,34 @@
+name: R274 audit diagnostic (scratch, EvoForge-private #31)
+on:
+  push:
+    branches: [rdte/alpine-pins-r274-diag]
+permissions:
+  contents: read
+jobs:
+  diag:
+    if: github.repository == 'SemperSupra/EvoForge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.24.0'
+      - name: npm ci + audit diagnostics
+        run: |
+          set -uo pipefail
+          npm ci --ignore-scripts --no-audit
+          echo "--- idb LICENSE sha256:"
+          sha256sum node_modules/idb/LICENSE || echo "no idb"
+          grep '"version"' node_modules/idb/package.json || true
+          echo "--- npm audit --audit-level=low --json:"
+          npm audit --audit-level=low --json > audit.json; echo "audit exit: $?"
+          python3 - <<'PY'
+          import json
+          d=json.load(open('audit.json'))
+          print('metadata:', json.dumps(d.get('metadata',{}).get('vulnerabilities',{})))
+          for name,v in sorted((d.get('vulnerabilities') or {}).items()):
+              print(name, v.get('severity'), 'fixAvailable:', bool(v.get('fixAvailable')), str(v.get('title',''))[:100])
+          PY
