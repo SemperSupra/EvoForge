@@ -5,9 +5,9 @@ Start at the launcher. Select a Mosaic experience or the experimental ALife aren
 ## Evolve artwork
 
 1. Choose an experience, subject and settings available in that experience.
-2. Inspect generated candidates. Pick promising candidates and skip unwanted ones. Retired candidates are not active breeding candidates.
+2. Inspect generated candidates. Mark the ones you want to keep with the favorite star overlaid on the candidate's artwork: favorited candidates form the parent pool for the next generation and are saved to the Library. There is no separate pick or skip — candidates you do not favorite simply stay in the pool unmarked, and if nothing is favorited the next generation proceeds unpicked. Retired candidates are not active breeding candidates.
 3. Use manual advancement or choose a pace. Pause and focus suspend advancement; pace does not change the evolution math.
-4. Save favorites and export recipes/images using the available controls. Keep the exact recipe and engine version to reproduce canonical output. Local browser storage is not a backup; export important recipes.
+4. Export recipes/images using the available controls. Keep the exact recipe and engine version to reproduce canonical output. Local browser storage is not a backup; export important recipes.
 
 ## Artificial life
 
