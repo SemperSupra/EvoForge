@@ -102,10 +102,10 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   // aria-live polite. The gallery notice keeps the persistent record.
   let toasts: { id: number; msg: string }[] = [];
   let toastSeq = 0;
-  // Favorite point-of-use state (V-05): candidate ids favorited this
-  // session plus the genome keys of stored favorites, so the star can
-  // show its pressed state at the moment of the click.
-  const favoritedIds = new Set<string>();
+  // Genome keys of stored Library favorites (V-05 point-of-use state;
+  // R271: the card star itself reads the candidate's favorite status —
+  // this set only prevents duplicate Library records and feeds the
+  // session-seed derivation).
   const favGenomeKeys = new Set<string>();
   const genomeKey = (g: Uint16Array) => Array.from(g, n => n.toString(16).padStart(4, "0")).join("");
   // Render-then-swap (V-03): the previous generation's ready thumbnails,
@@ -143,7 +143,12 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   el.addEventListener("click",e=>{const target=actionable(e.target);if(target?.matches("button,summary,canvas,[role=button]"))commitInteraction();},true);
   el.addEventListener("change",()=>commitInteraction(),true);
   el.addEventListener("keydown",e=>{const target=actionable(e.target);if(target){if(target.matches("[role=button]")&&(e.key==="Enter"||e.key===" ")){commitInteraction();return;}holdInteraction();if(target.matches("select,input:not([type=range])"))editingControl=target;else releaseInteraction();}},true);
-  let designExpanded=!(window.matchMedia?.('(max-width: 640px), (max-height: 500px)')?.matches??false);
+  // R271 (EvoForge-private #34, Part 2): the design-options disclosure
+  // starts CLOSED at every viewport — the workspace leads with the
+  // candidates, and the header toggle opens the options. (Pre-r271 it
+  // started open on desktop, stacking a full selects row — plus the
+  // New Seed row — above the grid.)
+  let designExpanded=false;
   compactLens.addEventListener("change",()=>{if(el.isConnected)render();});
   document.addEventListener("visibilitychange",()=>{if(!el.isConnected)return;presentationLast=null;stopPresentationTimer();stopHistoryTimer();cancelReadyTimer();render();});
   // First session seed is derived from favorites (if any). App() can't be async, so bootstrap.
@@ -153,6 +158,58 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     const cores = navigator.hardwareConcurrency || 4;
     const cap = p === "ultra" ? 8 : p === "fast" ? 6 : p === "medium" ? 4 : 3;
     return Math.max(1, Math.min(cap, cores, matchMedia('(pointer: coarse) and (max-width: 900px)').matches ? 2 : 8));
+  }
+
+  // R271 (EvoForge-private #34) load-time migration. A legacy
+  // selection record — genome keys under the mosaic-selection-v1 key,
+  // the only cross-session candidate identity the product has — is
+  // consumed where persisted state loads: stored picks become Library
+  // favorites in this experience (the record the new model keeps);
+  // stored skips become nothing, deleted with the verb. The key is
+  // removed on first read, so the migration runs exactly once.
+  function legacySelectionKey(): string {
+    return /\/preview\//.test(location.pathname) ? "evoforge:preview:mosaic-selection-v1" : "evoforge:mosaic-selection-v1";
+  }
+  function genomeFromKey(key: string): Uint16Array | null {
+    if (!/^(?:[0-9a-f]{4})+$/i.test(key)) return null;
+    const out = new Uint16Array(key.length / 4);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(key.slice(i * 4, i * 4 + 4), 16);
+    return out;
+  }
+  async function migrateLegacySelection(existing: FavoriteRecord[]): Promise<boolean> {
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(legacySelectionKey()); } catch { return false; }
+    if (!raw) return false;
+    try { localStorage.removeItem(legacySelectionKey()); } catch { /* consumed regardless */ }
+    let parsed: any = null;
+    try { parsed = JSON.parse(raw); } catch { return false; }
+    // Scoped to the engine that stored it: a record naming a different
+    // engine is not this session's selection (genome lengths collide
+    // across engines, so the length check alone is not a scope check).
+    if (typeof parsed?.engine === "string" && parsed.engine !== engineRef.engineId) return false;
+    const picks: unknown[] = Array.isArray(parsed?.picked) ? parsed.picked : [];
+    if (!picks.length) return false;
+    const known = new Set<string>();
+    for (const f of existing) { try { known.add(genomeKey(recipeGenomeU16(parseRecipe(f.recipeJson)))); } catch { /* invalid recipe */ } }
+    let wrote = false;
+    for (const key of picks) {
+      if (typeof key !== "string" || known.has(key)) continue;
+      const genome = genomeFromKey(key);
+      if (!genome || genome.length !== engine.spec().genomeLength) continue;
+      const prof = paceProfile(pace);
+      const recipe = makeRecipe({
+        engineId: engineRef.engineId,
+        engineVersion: engineRef.engineVersion,
+        genomeQ16: genome,
+        engineConfig: { ...engineConfig },
+        renderIntent: { kind: "full", width: 1920, height: 1080, lod: Math.max(2, prof.lod), format: "png" },
+        provenance: { sessionSeed, generationIndex, gaSettings: settings, migratedFrom: "mosaic-selection-v1" }
+      });
+      await putFavorite({ id: crypto.randomUUID(), createdAt: new Date().toISOString(), label: `${engine.spec().displayName} · migrated favorite`, tags: [], recipeJson: recipe });
+      known.add(key);
+      wrote = true;
+    }
+    return wrote;
   }
 
   async function startNewSession() {
@@ -172,7 +229,8 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     replaceGalleryPool();
     render();
 
-    const favs = await listFavorites();
+    let favs = await listFavorites();
+    if (await migrateLegacySelection(favs)) favs = await listFavorites();
     const ids = await getSetting<any>(SEED_FAVORITE_IDS_KEY);
     if(request!==sessionRequest)return;
     seedFavoriteIds = Array.isArray(ids) ? ids.slice() : null;
@@ -317,7 +375,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     const panel=renderCandidateRadar(src??undefined),old=frame.querySelector(".focus-radar");panel.classList.toggle("open",radarCandidateId===focusCandidateId);panel.setAttribute("aria-hidden",String(radarCandidateId!==focusCandidateId));old?.replaceWith(panel);return true;
   }
 
-  function pickedCount(): number { return gen.candidates.filter(c => c.status === "picked").length; }
+  function favoriteCount(): number { return gen.candidates.filter(c => c.status === "favorite").length; }
   function actualReady():boolean {return gen.candidates.length>0&&gen.candidates.every(c=>thumbMap.get(c.id)?.status==="ready");}
   function activePresentation():boolean{return lensState.pipelineMode!=="live"&&presentationStarted;}
   function stopPresentationTimer(){if(presentationTimer!==null){clearTimeout(presentationTimer);presentationTimer=null;}}
@@ -474,7 +532,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     if (atelier) { const d = engine.decode(c.genomeQ16, engineConfig) as { family: number; paletteId: string }; return ATELIER_FAMILIES[d.family] + " · " + d.paletteId; }
     // Legacy (V-07): captions like the other variants — generation +
     // state; generation 0 is the random seed generation.
-    const state = c.status === "picked" ? "Picked" : c.status === "skipped" ? "Skipped" : c.status === "retired" ? "Retired" : "In play";
+    const state = c.status === "favorite" ? "Favorited" : c.status === "retired" ? "Retired" : "In play";
     return (generationIndex === 0 ? "Generation 0 · random seed generation" : "Generation " + generationIndex) + " · " + state;
   }
 
@@ -643,8 +701,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     render();
   }
 
-  async function favoriteCandidate(c: Candidate) {
-    if(journal.reviewing)return;
+  async function saveToLibrary(c: Candidate) {
     const prof = paceProfile(pace);
     const recipe = makeRecipe({
       engineId: engineRef.engineId,
@@ -657,21 +714,33 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
     const rec: FavoriteRecord = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), label: `${engine.spec().displayName} g${generationIndex}`, tags: motif?[String(engineConfig.motifId)]:craft?[CRAFT_PALETTES[(engine.decode(c.genomeQ16,engineConfig) as {palette:number}).palette]]:emblem?[String(engineConfig.symbolId)]:atelier?[String((engine.decode(c.genomeQ16,engineConfig) as {paletteId:string}).paletteId)]:[], recipeJson: recipe };
     await putFavorite(rec);
-    favoritedIds.add(c.id);
     favGenomeKeys.add(genomeKey(c.genomeQ16));
     libraryItems = [...libraryItems, rec];
     if (libraryOpen) await refreshLibrary();
-    setLastAction("Saved to Library");
-    showToast("Saved to Library");
-    render();
   }
 
-  function toggleCandidateStatus(id: string, next: CandidateStatus) {
-    if(journal.reviewing)return;
-    gen = { ...gen, candidates: gen.candidates.map(c => c.id === id ? { ...c, status: next } : c) };
+  // R271 (EvoForge-private #34): the single selection verb, shared by
+  // the card overlay star and the focus modal. Favoriting a candidate
+  // makes it a parent for the next generation (the GA pool) AND saves
+  // it to the Library — one state, both outcomes. Un-favoriting
+  // returns the candidate to the default state; the Library record is
+  // the durable copy and stays (removing it is the Library's own
+  // Delete action). There is no skip.
+  async function toggleFavorite(c: Candidate) {
+    if (journal.reviewing || c.status === "retired") return;
+    const next: CandidateStatus = c.status === "favorite" ? "normal" : "favorite";
+    gen = { ...gen, candidates: gen.candidates.map(x => x.id === c.id ? { ...x, status: next } : x) };
     cancelReadyTimer();
     render();
-    showToast(next === "picked" ? "Picked · optional parent for the next generation" : next === "skipped" ? "Skipped" : "Mark removed");
+    if (next === "favorite") {
+      if (!favGenomeKeys.has(genomeKey(c.genomeQ16))) await saveToLibrary(c);
+      setLastAction("Saved to Library");
+      showToast("Saved to Library");
+    } else {
+      setLastAction("Favorite removed");
+      showToast("Favorite removed");
+    }
+    render();
   }
 
   const focusableSelector = "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])";
@@ -955,8 +1024,9 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
     const controls = document.createElement("div");
     controls.className = "controls";
+    let designControlsEl: HTMLElement | null = null;
     if(atelier){
-      const designControls=document.createElement('div');designControls.className='design-controls session-secondary';designControls.id='mosaic-design-controls';designControls.hidden=!designExpanded;
+      const designControls=document.createElement('div');designControls.className='design-controls session-secondary';designControls.id='mosaic-design-controls';designControls.hidden=!designExpanded;designControlsEl=designControls;
       const configToggle=document.createElement('button');configToggle.type='button';configToggle.className='design-toggle session-secondary';configToggle.textContent=designExpanded?'Hide design options':'Design options';configToggle.setAttribute('aria-expanded',String(designExpanded));configToggle.setAttribute('aria-controls',designControls.id);configToggle.onclick=()=>{designExpanded=!designExpanded;designControls.hidden=!designExpanded;configToggle.textContent=designExpanded?'Hide design options':'Design options';configToggle.setAttribute('aria-expanded',String(designExpanded));};controls.appendChild(configToggle);controls.appendChild(designControls);
       const seed=document.createElement("input"); seed.type="number";seed.min="0";seed.max="4294967295";seed.step="1";seed.value=String(sessionSeed);seed.setAttribute("aria-label","Session seed");seed.title="Explicit replay seed";seed.style.width="110px";
       seed.onchange=()=>{const n=Number(seed.value);if(!Number.isInteger(n)||n<0||n>0xffffffff){seed.value=String(sessionSeed);return;}sessionSeed=n;void startNewSession();};
@@ -1063,10 +1133,10 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     moreBtn.onclick = () => { sessionMoreOpen = !sessionMoreOpen; render(); };
     controls.appendChild(moreBtn);
 
-    const picked = document.createElement("div");
-    picked.className = "small picked-count session-secondary";
-    picked.textContent = `Picked ${pickedCount()} · optional parents`;
-    controls.appendChild(picked);
+    const favCount = document.createElement("div");
+    favCount.className = "small favorite-count session-secondary";
+    favCount.textContent = `Favorited ${favoriteCount()}`;
+    controls.appendChild(favCount);
 
     const spacer = document.createElement("div"); spacer.className = "spacer session-secondary"; controls.appendChild(spacer);
 
@@ -1078,17 +1148,27 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     controls.appendChild(libBtn);
 
     const newBtn = document.createElement("button");
-    newBtn.className="session-secondary";
     newBtn.textContent = atelier?"New Seed":"New Session";
     newBtn.onclick = () => { if(atelier)sessionSeed=(sessionSeed+1)>>>0; void startNewSession(); };
-    controls.appendChild(newBtn);
+    // R271 (Part 2): New Seed is a design/session-setup control and
+    // lives inside the design-options disclosure with the selects;
+    // the disclosure governs its visibility. Legacy has no disclosure
+    // and keeps it in the header row as before.
+    if (designControlsEl) designControlsEl.appendChild(newBtn);
+    else { newBtn.className="session-secondary"; controls.appendChild(newBtn); }
 
     header.appendChild(controls);
     el.appendChild(header);
 
     const prof = paceProfile(pace);
     const readyLatch=shouldShowReadyLatch({ playback, pace, gate: currentGate(), readyToAdvance: readyToAdvance() });
-    const latch=document.createElement("div");latch.className="advance-strip";
+    // R271 (EvoForge-private #34, Part 2): the Paused/status bar and
+    // the Stage timeline bar are ONE slim transport strip. The single
+    // section carries both class hooks (.advance-strip and
+    // .stage-transport) and the timeline dataset, so every existing
+    // CSS/probe hook keeps its meaning while the stack loses a full
+    // bar of height above the grid.
+    const latch=document.createElement("section");latch.className="transport-strip advance-strip stage-transport";latch.setAttribute("aria-label","Playback and stage timeline transport");
     const status=document.createElement("span");status.className="advance-status";status.textContent=journal.reviewing?"Recorded stages · live gallery":readyLatch?"Ready · continuing in "+reviewSeconds+"s":currentGate()==="hold_refine"?"Refining generation…":playback==="playing"&&actualReady()?"Showing candidate stages…":playback==="playing"?"Rendering / exploring":"Paused";
     if(readyLatch)status.dataset.countdown="true";
     status.title="Hold and Pause do the same thing — both stop auto-advance on this generation. Next steps one generation while paused; Advance now jumps immediately while playing.";
@@ -1103,7 +1183,10 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       const progress=document.createElement("div");progress.className="advance-progress";progress.setAttribute("role","progressbar");progress.setAttribute("aria-label","Progress to next generation");progress.setAttribute("aria-valuemin","0");progress.setAttribute("aria-valuemax","100");progress.setAttribute("aria-valuenow","0");
       const fill=document.createElement("div");fill.className="advance-progress-fill";progress.appendChild(fill);latch.append(progress);
     }
-    el.append(latch,renderTimeline());
+    const timeline=renderTimeline();
+    for(const k of Object.keys(timeline.dataset))latch.dataset[k]=timeline.dataset[k]!;
+    while(timeline.firstChild)latch.append(timeline.firstChild);
+    el.append(latch);
     const notification=document.createElement("div");notification.className="gallery-notice";notification.setAttribute("role","status");notification.textContent=lastActionMsg??"";el.append(notification);
     const toastStack=document.createElement("div");toastStack.className="toast-stack";toastStack.setAttribute("aria-live","polite");for(const t of toasts)toastStack.appendChild(toastNode(t.id,t.msg));el.append(toastStack);
     armReadyTimerIfNeeded();
@@ -1161,7 +1244,9 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       canvas.onclick = () => { if (c.status !== "retired") openFocus(c.id); };
       wrap.appendChild(canvas);
 
-      if (c.status !== "normal") {
+      // R271: the favorite state is shown by the overlay star itself;
+      // the text badge remains only for retired (out of turns).
+      if (c.status === "retired") {
         const badge = document.createElement("div");
         badge.className = "badge " + c.status;
         badge.textContent = c.status.toUpperCase();
@@ -1175,34 +1260,28 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
         card.appendChild(ov);
       }
 
-      const footer = document.createElement("div");
-      footer.className = "candidate-actions";
-      footer.style.borderTop = "1px solid rgba(127,127,127,0.35)";
-      footer.style.borderBottom = "none";
-
-      const pickBtn = document.createElement("button");
-      pickBtn.textContent = "✓";pickBtn.setAttribute("aria-label",c.status==="picked"?"Unpick":"Pick");pickBtn.title=c.status==="picked"?"Unpick":"Pick";pickBtn.setAttribute("aria-pressed",String(c.status==="picked"));
-      pickBtn.disabled = journal.reviewing || c.status === "retired";
-      pickBtn.onclick = () => toggleCandidateStatus(c.id, c.status === "picked" ? "normal" : "picked");
-      footer.appendChild(pickBtn);
-
-      const skipBtn = document.createElement("button");
-      skipBtn.textContent = "×";skipBtn.setAttribute("aria-label",c.status==="skipped"?"Unskip":"Skip");skipBtn.title=c.status==="skipped"?"Unskip":"Skip";skipBtn.setAttribute("aria-pressed",String(c.status==="skipped"));
-      skipBtn.disabled = journal.reviewing || c.status === "retired";
-      skipBtn.onclick = () => toggleCandidateStatus(c.id, c.status === "skipped" ? "normal" : "skipped");
-      footer.appendChild(skipBtn);
-
+      // R271 (EvoForge-private #34): ONE overlay favorite toggle on
+      // the artwork itself (top corner) — the Pick/Skip/Favorite
+      // button row under the caption is deleted. The star is the
+      // candidate's favorite state, visible on the artwork: filled =
+      // favorited (a parent for the next generation, saved to the
+      // Library). Keyboard reachable, aria-pressed carries the state.
       const favBtn = document.createElement("button");
-      const isFav = favoritedIds.has(c.id) || favGenomeKeys.has(genomeKey(c.genomeQ16));
-      favBtn.textContent = isFav ? "★" : "☆";favBtn.setAttribute("aria-label","Favorite");favBtn.setAttribute("aria-pressed",String(isFav));favBtn.classList.toggle("favorite-active",isFav);favBtn.title=isFav?"Saved to library":"Save to library";
+      favBtn.type = "button";
+      favBtn.className = "fav-overlay";
+      const isFav = c.status === "favorite";
+      favBtn.textContent = isFav ? "★" : "☆";
+      favBtn.setAttribute("aria-label", "Favorite");
+      favBtn.setAttribute("aria-pressed", String(isFav));
+      favBtn.classList.toggle("favorite-active", isFav);
+      favBtn.title = isFav ? "Favorited — a parent for the next generation, saved to the Library" : "Favorite — make a parent for the next generation and save to the Library";
       favBtn.disabled = journal.reviewing || c.status === "retired";
-      favBtn.onclick = () => favoriteCandidate(c);
-      footer.appendChild(favBtn);
+      favBtn.onclick = () => { void toggleFavorite(c); };
+      wrap.appendChild(favBtn);
 
       card.appendChild(wrap);
       const caption = captionFor(c);
       if (caption) { const name = document.createElement("div"); name.className = "atelier-caption"; name.textContent = caption; card.appendChild(name); }
-      card.appendChild(footer);
       grid.appendChild(card);
     }
 
@@ -1270,10 +1349,14 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       const frame=document.createElement("div");frame.className="focus-frame";frame.append(canvas2);const panel=renderCandidateRadar(src??undefined);panel.classList.toggle("open",radarCandidateId===c.id);panel.setAttribute("aria-hidden",String(radarCandidateId!==c.id));frame.append(panel);body.append(frame);
       const actions=document.createElement("div");actions.className="focus-actions";
       const items=gen.candidates,at=items.findIndex(x=>x.id===c.id);
-      const action=(label:string,fn:()=>void,disabled=false,key?:string)=>{const b=document.createElement("button");b.textContent=label;b.disabled=disabled;if(key)b.setAttribute("data-focus-key",key);b.onclick=fn;actions.append(b);};
+      const action=(label:string,fn:()=>void,disabled=false,key?:string)=>{const b=document.createElement("button");b.textContent=label;b.disabled=disabled;if(key)b.setAttribute("data-focus-key",key);b.onclick=fn;actions.append(b);return b;};
       action("Previous",()=>openFocus(items[at-1].id),at===0,"prev");
-      action(c.status==="picked"?"Unpick":"Pick",()=>toggleCandidateStatus(c.id,c.status==="picked"?"normal":"picked"),journal.reviewing||c.status==="retired","pick");
-      action(c.status==="skipped"?"Unskip":"Skip",()=>toggleCandidateStatus(c.id,c.status==="skipped"?"normal":"skipped"),journal.reviewing||c.status==="retired","skip");
+      // R271 (EvoForge-private #34): overlay parity — the modal shows
+      // the same single favorite toggle state as the card overlay;
+      // the Pick/Skip modal verbs are deleted with the model.
+      const favAction=action(c.status==="favorite"?"Favorited":"Favorite",()=>{ void toggleFavorite(c); },journal.reviewing||c.status==="retired","favorite");
+      favAction.setAttribute("aria-pressed",String(c.status==="favorite"));
+      favAction.classList.toggle("favorite-active",c.status==="favorite");
       action("Next image",()=>openFocus(items[at+1].id),at===items.length-1,"next");
       body.append(actions);
       modal.appendChild(body);
