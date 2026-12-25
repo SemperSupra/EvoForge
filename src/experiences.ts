@@ -1,9 +1,11 @@
+export const DUAL_BACKEND_BUILD = import.meta.env.VITE_ARENA_DUAL_BACKEND === "1";
 export const EXPERIENCES = [
   {
     "id": "mosaic",
     "title": "Mosaic Atelier",
     "description": "Evolve mosaics through artistic motifs, construction techniques, materials, heraldic composition and favorite ancestry.",
-    "status": "CPU replay candidates · legacy recipes retained · R1 not yet release-qualified",
+    "status": "Works in your browser · nothing to install",
+    "backends": ["cpu-canvas2d"],
     "actions": [
       {
         "label": "Craft Lab 3.0",
@@ -31,7 +33,9 @@ export const EXPERIENCES = [
     "id": "alife",
     "title": "ALife Creature Arena",
     "description": "Watch and influence evolving artificial creatures across seven configurable environments.",
-    "status": "Experimental · WebGPU required · not bit-exact replay",
+    "status": DUAL_BACKEND_BUILD ? "Works in your browser · WebGPU or CPU/WebGL2 fallback" : "Needs a WebGPU browser",
+    "backends": DUAL_BACKEND_BUILD ? (["webgpu","cpu-wasm-webgl2"] as const) : (["webgpu"] as const),
+    ...(!DUAL_BACKEND_BUILD ? {"plannedBackends": ["cpu-wasm-webgl2"] as const} : {}),
     "actions": [
       {
         "label": "Observe",
