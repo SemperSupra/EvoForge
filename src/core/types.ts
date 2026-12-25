@@ -1,6 +1,11 @@
 export type Pace = "manual" | "slow" | "medium" | "fast" | "ultra";
 export type Playback = "playing" | "paused";
-export type CandidateStatus = "normal" | "picked" | "skipped" | "retired";
+// R271 (EvoForge-private #34): the three-verb selection state machine
+// (picked / skipped) is replaced by the single favorite state. A
+// favorited candidate is the parent pool for the next generation and
+// is saved to the Library; not-favorited is the default. There is no
+// negative pick.
+export type CandidateStatus = "normal" | "favorite" | "retired";
 
 export type RenderIntent =
   | { kind: "thumb"; width: number; height: number; lod: number }
