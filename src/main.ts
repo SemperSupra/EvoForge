@@ -2,6 +2,7 @@ import "./ui/styles.css";
 import { EXPERIENCES, resolveExperience } from "./experiences";
 import { admission, observeBaseRuntime, selectBackend } from "./runtime/admission";
 import { mountLauncher } from "./ui/launcher";
+import { buildDemoNav, type DemoNavId } from "./ui/demo-nav";
 import { installChrome } from "./ui/chrome.mjs";
 
 async function main() {
@@ -19,11 +20,16 @@ async function main() {
   }
   if (route !== "launcher") {
     {
-      const nav = document.createElement("nav");
-      nav.className = "experience-nav";
-      const back = document.createElement("a");
-      back.href = "./"; back.textContent = "All EvoForge experiences";
-      nav.append(back); root.append(nav); installChrome(nav);
+      // R272 (EvoForge-private #35): the slim inter-demo tab strip
+      // replaces the "All EvoForge experiences" text link — the same
+      // strip the launcher and the ALife shells carry, with this
+      // variant as the current (inert) tab. The Mosaic app has no
+      // i18n layer (English throughout, r271 finding), so its strip
+      // is built in English. installChrome keeps its home in the top
+      // bar, as it had in the replaced nav.
+      const navCurrent: DemoNavId = route === "mosaic-craft" ? "craft" : route === "mosaic-motifs" ? "motif" : route === "mosaic-emblems" ? "emblem" : route === "mosaic" ? "mosaic" : "legacy";
+      const nav = buildDemoNav(navCurrent, "en");
+      root.append(nav); installChrome(nav);
     }
     const runtime=observeBaseRuntime(),backend=selectBackend(EXPERIENCES[0].backends,runtime);
     const candidate=admission(EXPERIENCES[0].backends[0],runtime);
