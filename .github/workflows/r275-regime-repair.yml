@@ -223,7 +223,8 @@ jobs:
           name: r275-evidence
           path: |
             r275-evidence/
-            alpine-pins-r275-evidence/
+            alpine-pins-r274-evidence/
+            regime-repair-r275-evidence/
             r256-evidence/
             rpc-contract-r260-evidence/
             follow-centroid-r262-evidence/
