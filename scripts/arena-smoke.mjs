@@ -62,18 +62,20 @@ try{
   assert.equal(await page.getByRole('link',{name:'Play',exact:true}).count(),1);
   for(const [label,href] of mosaicRoutes){
     assert.equal(await page.evaluate(()=>typeof window.__ARENA_RPC__),'undefined');
-    const link=page.getByRole('link',{name:label,exact:true});
+    // R272 (EvoForge-private #35): the variant's canonical launcher link is its demo-nav tab (the catalog's More-versions link carries the same label and href).
+    const link=page.locator('.demo-nav').getByRole('link',{name:label,exact:true});
     assert.equal(await link.count(),1,label);
     assert.equal(await link.getAttribute('href'),href,label);
     await link.click();
-    await page.getByRole('link',{name:'All EvoForge experiences'}).waitFor();
+    await page.locator('.demo-nav').getByRole('link',{name:'Home',exact:true}).waitFor();
     // A placeholder canvas is not a rendered candidate. All 16 must be ready,
     // and any explicit render error is a failing gate rather than a timeout.
     await page.waitForFunction(()=>{const cards=[...document.querySelectorAll('.grid .card')];return cards.some(c=>c.getAttribute('data-render-state')==='err')||cards.length===16&&cards.every(c=>c.getAttribute('data-render-state')==='ready');},null,{timeout:60000});
     assert.equal(await page.locator('.grid .card[data-render-state="err"]').count(),0,label+' render errors');
     assert.equal(await page.locator('.grid .card[data-render-state="ready"]').count(),16,label+' ready cards');
     assert.equal(await page.evaluate(()=>typeof window.__ARENA_RPC__),'undefined');
-    await page.getByRole('link',{name:'All EvoForge experiences'}).click();
+    // R272: return via the strip's Home tab (the 'All EvoForge experiences' link was replaced by the demo-nav strip).
+    await page.locator('.demo-nav').getByRole('link',{name:'Home',exact:true}).click();
     await page.getByRole('heading',{name:'EvoForge',exact:true}).waitFor();
   }
   await page.goto(base+'experiences/alife/index.html?mode=observe&profile=smoke&seed=42');
