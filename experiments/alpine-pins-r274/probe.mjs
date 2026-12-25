@@ -55,6 +55,12 @@ check('node-assertion-follows-pin',
 check('manifest-pin-well-formed', /^[0-9a-f]{64}$/.test(pinOf('manifest_sha') || ''),
   `manifest_sha=${pinOf('manifest_sha')} (value proven by the PQ-mirror qualify run, #31)`);
 
+const gate = await readFile('scripts/verify-dist.mjs', 'utf8');
+const release = JSON.parse(await readFile('public/release.json', 'utf8'));
+check('dist-gate-names-this-candidate',
+  gate.includes(`release.qualification!=='${release.qualification}'`) && release.qualification === 'r274-integrated-alpine-pins-research-not-release',
+  `verify-dist expects qualification=${release.qualification}`);
+
 const verdict = rows.every(r => r.pass) ? 'PASS' : 'FAIL';
 await writeFile(out + '/receipt.json', JSON.stringify({ probe: 'alpine-pins-r274', source: process.env.GITHUB_SHA || null, rows, verdict }, null, 2));
 console.log('alpine-pins-r274 probe:', verdict, `(${rows.filter(r => r.pass).length}/${rows.length} rows)`);
