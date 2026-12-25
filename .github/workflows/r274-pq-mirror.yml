@@ -3,12 +3,11 @@ on:
   push:
     branches: [rdte/alpine-pins-r274-scratch]
   workflow_dispatch:
-env:
-  MIRROR_MODE: observe
 permissions:
   contents: read
   actions: read
 env:
+  MIRROR_MODE: observe
   COMPILER: evoforge-alpine-compiler:node24-npm12
 jobs:
   build:
