@@ -163,7 +163,13 @@ try{
  row2.checks.desktop={rings:g.circles,radiusLabels:radius.map(t=>t.text),caption:cap.text};
  if(!await page.evaluate(()=>document.querySelector('#mosaic-lens-right').open))await page.locator('#mosaic-lens-right summary').click();
  await page.waitForFunction(()=>document.querySelector('#mosaic-lens-right').open,null,{timeout:30000});
- await page.locator('#mosaic-lens-right').screenshot({path:out+'/population-radar-desktop.png'});
+ // R270 hardening (probe-only; assertions unchanged): the r270 CI
+ // run 51790401896 lost this element screenshot to the same
+ // re-render detach race row 1 already documents — the pane
+ // re-renders in place, so capture a clipped page screenshot of
+ // the pane's box instead, the pattern rows 1 and 2-phone use.
+ const popBox=await page.evaluate(()=>{const r=document.querySelector('#mosaic-lens-right').getBoundingClientRect();return {x:Math.max(0,r.x),y:Math.max(0,r.y),width:Math.min(innerWidth,r.width),height:Math.min(innerHeight,r.height)};});
+ await page.screenshot({path:out+'/population-radar-desktop.png',clip:popBox});
  await ctx.close();
  // Phone: open the radar pane from the dock and confirm the labels render.
  const pctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
