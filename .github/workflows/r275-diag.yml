@@ -1,0 +1,66 @@
+name: R275 audit remediation diagnostic (scratch, EvoForge-private #31)
+on:
+  push:
+    branches: [rdte/regime-repair-r275-diag]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diag:
+    if: github.repository == 'SemperSupra/EvoForge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.24.0'
+      - name: Full audit detail, scoped fix, diff, re-audit
+        run: |
+          set -uo pipefail
+          mkdir -p diag-out
+          node --version; npm --version
+          npm audit --audit-level=low --json > diag-out/audit-before.json || echo "AUDIT_BEFORE_NONZERO"
+          python3 - <<'PY'
+          import json
+          d=json.load(open('diag-out/audit-before.json'))
+          print('metadata:', json.dumps(d.get('metadata',{}).get('vulnerabilities',{})))
+          for name,v in sorted((d.get('vulnerabilities') or {}).items()):
+              print('===', name, v.get('severity'), 'direct:', v.get('isDirect'), 'fixAvailable:', json.dumps(v.get('fixAvailable')))
+              for via in v.get('via') or []:
+                  if isinstance(via, dict):
+                      print('   advisory:', via.get('source'), via.get('name'), via.get('severity'), via.get('title'), 'range:', via.get('range'), via.get('url'))
+                  else:
+                      print('   via pkg:', via)
+              print('   nodes:', v.get('nodes'))
+          PY
+          cp package-lock.json diag-out/lock-before.json
+          cp package.json diag-out/pkg-before.json
+          npm audit fix --ignore-scripts --no-audit > diag-out/audit-fix.log 2>&1 || echo "AUDIT_FIX_NONZERO"
+          cat diag-out/audit-fix.log
+          cp package-lock.json diag-out/lock-after.json
+          cp package.json diag-out/pkg-after.json
+          python3 - <<'PY'
+          import json
+          b=json.load(open('diag-out/lock-before.json'))['packages']
+          a=json.load(open('diag-out/lock-after.json'))['packages']
+          keys=sorted(set(b)|set(a))
+          moved=[]
+          for k in keys:
+              bv=(b.get(k) or {}).get('version'); av=(a.get(k) or {}).get('version')
+              if bv!=av: moved.append((k,bv,av))
+          print('CHANGED PACKAGE ENTRIES:', len(moved))
+          for k,bv,av in moved: print('  ', k, bv, '->', av)
+          pb=json.load(open('diag-out/pkg-before.json')); pa=json.load(open('diag-out/pkg-after.json'))
+          print('package.json changed:', pb!=pa)
+          PY
+          npm audit --audit-level=low > diag-out/audit-after.txt 2>&1; echo "AUDIT_AFTER_EXIT=$?"
+          cat diag-out/audit-after.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: r275-diag-out
+          path: diag-out/
+          retention-days: 30
