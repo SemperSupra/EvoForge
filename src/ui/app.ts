@@ -683,18 +683,19 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       const lens = el.querySelector<HTMLElement>(`[data-lens-focus="${key.lensFocus}"]`);
       if (lens) { lens.focus({ preventScroll: true }); return true; }
     }
-    // R266 (V-08): restore to the candidate's marker BY CANDIDATE ID.
-    // The markers are SVG <g role="button"> elements re-created by every
-    // render; the pre-R266 path searched inside the card for a control
-    // whose label matched the marker's, which never matches, so focus
-    // fell back to <body>.
+    const scope = key.candidateId ? el.querySelector<HTMLElement>(`.card[data-candidate-id="${key.candidateId}"]`) : null;
+    const match = [...(scope ?? el).querySelectorAll<HTMLElement>("button, [role=\"button\"], canvas")].find(n => (n.getAttribute("aria-label") ?? n.textContent ?? "") === key.label);
+    if (match) { match.focus({ preventScroll: true }); return true; }
+    // R266 (V-08) last resort: restore to the candidate's marker by
+    // candidate id. Lens markers normally restore through the
+    // data-lens-focus branch above (they carry ring-/radar- keys); this
+    // covers a marker opener whose lens key did not survive the render.
+    // It runs AFTER the label match so a card control that opened the
+    // modal (e.g. Favorite, the WP-B flow) gets its own focus back.
     if (key.candidateId) {
       const marker = el.querySelector<HTMLElement>(`svg [data-candidate-id="${key.candidateId}"][role="button"]`);
       if (marker) { marker.focus({ preventScroll: true }); return true; }
     }
-    const scope = key.candidateId ? el.querySelector<HTMLElement>(`.card[data-candidate-id="${key.candidateId}"]`) : null;
-    const match = [...(scope ?? el).querySelectorAll<HTMLElement>("button, [role=\"button\"], canvas")].find(n => (n.getAttribute("aria-label") ?? n.textContent ?? "") === key.label);
-    if (match) { match.focus({ preventScroll: true }); return true; }
     return false;
   }
   function restoreFocusReturn() {
@@ -1037,7 +1038,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     }
     paceSel.onchange = () => setPace(paceSel.value as Pace);
     controls.appendChild(paceSel);
-    const speed=document.createElement("div");speed.className="review-speed session-secondary";speed.title="Review speed — how long each generation stays on screen while playing, before the next one advances";
+    const speed=document.createElement("div");speed.className="review-speed";speed.title="Review speed — how long each generation stays on screen while playing, before the next one advances";
     const slow=document.createElement("span");slow.textContent="Slow";const fast=document.createElement("span");fast.textContent="Fast";
     const slider=document.createElement("input");slider.type="range";slider.min="0";slider.max="59";slider.step="1";slider.value=String(60-reviewSeconds);slider.setAttribute("aria-label","Review speed");slider.setAttribute("aria-valuetext",reviewSeconds+" seconds per generation");
     const reading=document.createElement("output");reading.textContent=reviewSeconds+"s / generation";
@@ -1070,7 +1071,6 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     const spacer = document.createElement("div"); spacer.className = "spacer session-secondary"; controls.appendChild(spacer);
 
     const libBtn = document.createElement("button");
-    libBtn.className="session-secondary";
     libBtn.textContent = "Library";
     libBtn.setAttribute("aria-label","Library");
     if (libraryItems.length) { const badge = document.createElement("span"); badge.className = "lib-count"; badge.textContent = String(libraryItems.length); libBtn.appendChild(badge); }
