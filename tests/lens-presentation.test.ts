@@ -15,8 +15,8 @@ describe("truthful Mosaic presentation",()=>{
   expect(presentedStage(true,{readyAt:0},d,15,d)).toBe(0);
   expect(stageDwell(1)).toBeGreaterThanOrEqual(600);
  });
- it("keeps one marker per candidate and does not grant eligibility to skipped or failed candidates",()=>{
-  const candidates:Candidate[]=[{id:"a",genomeQ16:new Uint16Array(),status:"normal",age:0,maxAge:5},{id:"b",genomeQ16:new Uint16Array(),status:"skipped",age:0,maxAge:5},{id:"c",genomeQ16:new Uint16Array(),status:"normal",age:0,maxAge:5}];
+ it("keeps one marker per candidate and does not grant eligibility to retired or failed candidates",()=>{
+  const candidates:Candidate[]=[{id:"a",genomeQ16:new Uint16Array(),status:"normal",age:0,maxAge:5},{id:"b",genomeQ16:new Uint16Array(),status:"retired",age:0,maxAge:5},{id:"c",genomeQ16:new Uint16Array(),status:"normal",age:0,maxAge:5}];
   const previews=new Map([["a",{w:1,h:1,rgba:new Uint8ClampedArray([0,0,0,255]),status:"ready" as const}],["b",{w:1,h:1,rgba:new Uint8ClampedArray([0,0,0,255]),status:"ready" as const}],["c",{w:1,h:1,rgba:new Uint8ClampedArray(4),status:"err" as const}]]);
   const stages=new Map<string,0|1|2>([["a",1],["b",2],["c",2]]);
   expect(ringMembership(lensStages(candidates,previews,[],stages))).toEqual([{id:"c",ring:0},{id:"a",ring:1},{id:"b",ring:1}]);
