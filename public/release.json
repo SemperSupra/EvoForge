@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "0.2.0-rdte.256",
   "channel": "research-only",
-  "qualification": "r276-integrated-composite-disposition-research-not-release",
+  "qualification": "r277-integrated-adaptive-smoke-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,6 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "R276 integrated candidate: the composite Trivy disposition (owner decision, EvoForge-private #31) completes the regime repair. The 13 fixable OS-package HIGHs are cleared by exact-version pins in the Alpine compiler Dockerfile at the v3.24 index's current versions (busybox 1.37.0-r35, OpenSSL 3.5.10-r0, zlib 1.4-r0; the base image digest was verified already-current at Alpine 3.24.4, whose minirootfs predates the fixes). The 23 HIGHs bundled inside npm 12.2.3 (tar, promzard \u2014 no clearing npm release exists) are excepted per-CVE in policy/tooling-vuln-exceptions.json and enforced by scripts/scan-gate.py: zero CRITICAL unconditional, zero HIGH outside the list, stale entries fail the gate. Qualification machinery only: product bytes are unchanged from the r275 candidate; the composed site differs only in this manifest's qualification and notes. Research preview only; not a release.",
+  "notes": "R277 integrated candidate: the production smoke's Arena section now asserts the projection the environment offers (owner decision (a), EvoForge-private #31 comment 8080766329). The launcher projects the full Observe/Play entries only with an eligible WebGPU adapter; SwiftShader-class headless Chromium — the isolated qualification container — never offers one, so the pre-r277 smoke waited 30 s for links that cannot exist there. The smoke probes the adapter with the launcher's own eligibility rule (non-fallback adapter, maxStorageBuffersPerShaderStage >= 8, default/low-power/high-performance attempts), asserts the full entries when an adapter is present and exactly the observe-lite door (r265/r272 label and href) when it is not, and cross-checks the launcher's settled runtime receipt against the probe; negative controls in the batch evidence show a corrupted lite-door href fails and a forced-present probe against a lite-only projection fails. Harness only: product bytes are unchanged from the r276 candidate; the composed site differs only in this manifest's qualification and notes. Research preview only; not a release.",
   "arenaVersion": "0.1.0-rdte.56"
 }
