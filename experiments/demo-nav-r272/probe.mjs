@@ -59,7 +59,7 @@ try{
  // Re-pointed at r276 (exact-string pin, reason: the integrated candidate's
  // qualification advances one batch; the r272 demo-nav content this probe
  // guards is unchanged).
- check("pins/qualification",release.qualification==="r276-integrated-composite-disposition-research-not-release",release.qualification);
+ check("pins/qualification",release.qualification==="r277-integrated-adaptive-smoke-research-not-release",release.qualification);
  const demoNav=await readFile("src/ui/demo-nav.ts","utf8");
  check("pins/shared-builder",demoNav.includes("buildDemoNav")&&demoNav.includes('aria-current'),"src/ui/demo-nav.ts");
  const main=await readFile("src/main.ts","utf8"),styles=await readFile("src/ui/styles.css","utf8"),launcher=await readFile("src/ui/launcher.ts","utf8");
