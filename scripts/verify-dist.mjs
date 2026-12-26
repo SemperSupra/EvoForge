@@ -56,5 +56,8 @@ const release=JSON.parse(await readFile(join(root,'release.json'),'utf8'));
 // (owner decision, EvoForge-private #31 comment 8073249787), so the gate
 // asserts that manifest — exactly, as before. The dual build still
 // re-stamps the version to 0.2.0-rc.9 in assemble-arena-dual.mjs.
-if(release.version!==(dual?'0.2.0-rc.9':'0.2.0-rdte.256')||release.arenaVersion!==expectedReleaseArena||release.channel!=='research-only'||release.qualification!=='r276-integrated-composite-disposition-research-not-release')throw Error('Arena candidate provenance mismatch');
+// R277: the qualification literal below is re-pointed to the
+// adaptive-smoke candidate (the same one-batch re-point pattern as
+// r274–r276); no expectation is weakened.
+if(release.version!==(dual?'0.2.0-rc.9':'0.2.0-rdte.256')||release.arenaVersion!==expectedReleaseArena||release.channel!=='research-only'||release.qualification!=='r277-integrated-adaptive-smoke-research-not-release')throw Error('Arena candidate provenance mismatch');
 console.log('PASS: '+seen.size+' allowlisted static artifacts; no upstream, tests, DLE or source maps');
