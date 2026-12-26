@@ -55,7 +55,7 @@ try{
  // Re-pointed at r276 (exact-string pin, reason: the integrated
  // candidate's qualification advances one batch; the r270 card
  // activation content this probe guards is unchanged).
- assert.equal(release.qualification,'r276-integrated-composite-disposition-research-not-release','release.json qualification must be the r276 string');
+ assert.equal(release.qualification,'r277-integrated-adaptive-smoke-research-not-release','release.json qualification must be the r277 string');
  for(const frag of ['launcher-card-link','launcher-card-title','const cardHref=','function syncCardLinks()','void checkGraphics()'])assert.ok(launcher.includes(frag),'launcher missing r270 fragment: '+frag);
  assert.ok(!launcher.includes('launcher-select'),'the dead title button must be gone from the launcher source');
  assert.ok(!styles.includes('.launcher-select'),'the dead title button styles must be gone');
