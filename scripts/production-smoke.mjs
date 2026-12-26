@@ -39,17 +39,95 @@ try {
     await page.locator('.demo-nav').getByRole('link',{name:'Home',exact:true}).click();
     await page.getByRole('heading',{name:'EvoForge',exact:true}).waitFor();
   }
-  for(const label of ['Observe','Play']){
-    const link=page.getByRole('link',{name:label,exact:true});
+  // R277 (EvoForge-private #31, owner decision (a), comment 8080766329):
+  // the Arena section asserts the projection THIS environment offers.
+  // The launcher projects the full Observe/Play entries only when its
+  // graphics check finds an eligible WebGPU adapter
+  // (src/runtime/admission.ts observeGraphics: a non-fallback adapter
+  // with maxStorageBuffersPerShaderStage >= 8 on the default, low-power
+  // or high-performance attempt); with no eligible adapter but WebGL2
+  // eligible it projects exactly one entry, the observe-lite door
+  // (r265/r272). SwiftShader-class headless Chromium — the isolated
+  // qualification container — never offers an adapter, so the full links
+  // cannot exist there at any timeout; the pre-r277 smoke waited 30 s
+  // for them and could only fail. The adaptation changes WHICH
+  // projection is asserted, never WHETHER one is: probe the adapter
+  // with the launcher's own eligibility rule, assert the matching
+  // projection exactly (the launcher's projected action set AND the
+  // rendered links AND their static routes), then cross-check the
+  // launcher's settled receipt against the probe — a divergence fails.
+  const probeWebGpu=()=>page.evaluate(async()=>{
+    const gpu=navigator.gpu;
+    if(!gpu||typeof gpu.requestAdapter!=='function')return false;
+    const bounded=p=>Promise.race([p,new Promise((_,reject)=>setTimeout(()=>reject(new Error('capability check timed out')),2500))]);
+    for(const options of [undefined,{powerPreference:'low-power'},{powerPreference:'high-performance'}]){
+      try{
+        const adapter=await bounded(options===undefined?gpu.requestAdapter():gpu.requestAdapter(options));
+        const storageBuffers=adapter?.limits?.maxStorageBuffersPerShaderStage??null;
+        const fallback=adapter?.info?.isFallbackAdapter??adapter?.isFallbackAdapter??null;
+        if(adapter&&storageBuffers!==null&&storageBuffers>=8&&fallback!==true)return true;
+      }catch{/* attempt unavailable */}
+    }
+    return false;
+  });
+  // The launcher auto-runs its graphics check on non-touch devices;
+  // wait for its receipt to settle before reading the projection.
+  await page.waitForFunction(()=>{
+    const rt=window.__EVOFORGE_RUNTIME__?.getCapabilities();
+    return !!rt&&rt.webgpu.state!=='checking'&&rt.webgpu.state!=='not-checked'&&rt.webgl2.state!=='checking'&&rt.webgl2.state!=='not-checked';
+  },null,{timeout:30000});
+  const gpuPresent=await probeWebGpu();
+  const arenaActions=await page.evaluate(()=>window.__EVOFORGE_RUNTIME__.getDemos().find(d=>d.id==='arena').actions);
+  let arenaBranch,arenaStaticRoutes=0;
+  if(gpuPresent){
+    arenaBranch='full';
+    assert.deepEqual(arenaActions.map(a=>({label:a.label,href:a.href})),[
+      {label:'Observe',href:'./experiences/alife/index.html?mode=observe'},
+      {label:'Play',href:'./experiences/alife/index.html?mode=play'}
+    ],'WebGPU adapter present but the launcher did not project the full Arena entries');
+    for(const label of ['Observe','Play']){
+      const link=page.getByRole('link',{name:label,exact:true});
+      const href=await link.getAttribute('href');
+      assert.ok(href);
+      const url=new URL(href,base);
+      assert.equal(url.origin,new URL(base).origin);
+      assert.equal(url.pathname,'/experiences/alife/index.html');
+      assert.equal(url.searchParams.get('mode'),label.toLowerCase());
+      const result=await context.request.get(url.href);
+      assert.ok(result.ok(),label+' static route missing');
+      arenaStaticRoutes++;
+    }
+  } else {
+    arenaBranch='lite';
+    // No eligible adapter: exactly the observe-lite door (r265/r272) —
+    // label and href asserted exactly, in the page's own lite language
+    // (the launcher's liteLang rule: ?lang= wins, then the browser
+    // language, then en; labels as carried in src/ui/launcher.ts).
+    const lang=await page.evaluate(()=>{
+      const q=new URLSearchParams(location.search).get('lang');
+      if(q==='en'||q==='de'||q==='th')return q;
+      const n=(navigator.languages?.[0]||navigator.language||'en').toLowerCase();
+      return n.startsWith('de')?'de':n.startsWith('th')?'th':'en';
+    });
+    const liteLabel={en:'Observe (lite) — runs on this browser',de:'Beobachten (Lite) — läuft in diesem Browser',th:'ชมโลกจำลอง (ไลต์) — เปิดได้ในเบราว์เซอร์นี้'}[lang];
+    const liteHref='./experiences/alife/index.html?profile=observe-lite&mode=observe&backend=webgl2&lang='+lang;
+    assert.deepEqual(arenaActions.map(a=>({label:a.label,href:a.href})),[{label:liteLabel,href:liteHref}],'No WebGPU adapter, but the launcher did not project exactly the observe-lite door');
+    const link=page.getByRole('link',{name:liteLabel,exact:true});
     const href=await link.getAttribute('href');
-    assert.ok(href);
+    assert.equal(href,liteHref);
     const url=new URL(href,base);
     assert.equal(url.origin,new URL(base).origin);
     assert.equal(url.pathname,'/experiences/alife/index.html');
-    assert.equal(url.searchParams.get('mode'),label.toLowerCase());
+    assert.equal(url.searchParams.get('profile'),'observe-lite');
+    assert.equal(url.searchParams.get('mode'),'observe');
+    assert.equal(url.searchParams.get('backend'),'webgl2');
+    assert.equal(url.searchParams.get('lang'),lang);
     const result=await context.request.get(url.href);
-    assert.ok(result.ok(),label+' static route missing');
+    assert.ok(result.ok(),'observe-lite static route missing');
+    arenaStaticRoutes=1;
   }
+  const receipt=await page.evaluate(()=>window.__EVOFORGE_RUNTIME__.getCapabilities());
+  assert.equal(receipt.webgpu.state,gpuPresent?'eligible':'unavailable','launcher WebGPU receipt disagrees with the smoke probe');
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({gate:'production-smoke',mosaicRoutes:5,readyCards:80,arenaStaticRoutes:2,devHookAbsent:true,gpuQualification:false}));
+  console.log(JSON.stringify({gate:'production-smoke',mosaicRoutes:5,readyCards:80,arenaBranch,arenaStaticRoutes,devHookAbsent:true,gpuQualification:false}));
 } finally {await browser.close();}
