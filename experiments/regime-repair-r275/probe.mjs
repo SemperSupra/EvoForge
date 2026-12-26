@@ -28,7 +28,7 @@
 //     pass the audit gate and reach the qualify check), recorded on
 //     EvoForge-private #31.
 //   Row 6 (dist-gate names this candidate): verify-dist's expected
-//     qualification equals public/release.json's current string (re-pointed at r276: the r275 repair content this probe guards is unchanged).
+//     qualification equals public/release.json's current string (re-pointed at r277: the r275 repair content this probe guards is unchanged).
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
@@ -76,7 +76,7 @@ check('manifest-pin-well-formed', /^[0-9a-f]{64}$/.test(pinOf('manifest_sha') ||
 const gate = await readFile('scripts/verify-dist.mjs', 'utf8');
 const release = JSON.parse(await readFile('public/release.json', 'utf8'));
 check('dist-gate-names-this-candidate',
-  gate.includes(`release.qualification!=='${release.qualification}'`) && release.qualification === 'r276-integrated-composite-disposition-research-not-release',
+  gate.includes(`release.qualification!=='${release.qualification}'`) && release.qualification === 'r277-integrated-adaptive-smoke-research-not-release',
   `verify-dist expects qualification=${release.qualification}`);
 
 const verdict = rows.every(r => r.pass) ? 'PASS' : 'FAIL';
