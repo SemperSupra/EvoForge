@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "0.2.0-rdte.256",
   "channel": "research-only",
-  "qualification": "r275-integrated-regime-repair-research-not-release",
+  "qualification": "r276-integrated-composite-disposition-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,6 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "R275 integrated candidate: the regime repair is completed. The lockfile's single CRITICAL audit finding (cross-spawn command injection on Windows, GHSA-ghv9-86vm-4v8m; the same bump also clears the high-severity GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f advisories) is remediated by updating cross-spawn 7.0.6 to 7.1.2 \u2014 the only package-lock entry changed by npm audit fix, package.json untouched; npm audit --audit-level=low now reports zero vulnerabilities \u2014 and scripts/build-alpine-candidate.sh's lockfile_sha is re-pinned to the remediated lockfile. Public-qualification's isolated-browser Chromium pin is refreshed to the Alpine v3.24 index's current exact version (158.0.8127.107-r0). Qualification machinery and dependency pins only: product bytes are unchanged from the r274 candidate; the composed site differs only in this manifest's qualification and notes. Research preview only; not a release.",
+  "notes": "R276 integrated candidate: the composite Trivy disposition (owner decision, EvoForge-private #31) completes the regime repair. The 13 fixable OS-package HIGHs are cleared by exact-version pins in the Alpine compiler Dockerfile at the v3.24 index's current versions (busybox 1.37.0-r35, OpenSSL 3.5.10-r0, zlib 1.4-r0; the base image digest was verified already-current at Alpine 3.24.4, whose minirootfs predates the fixes). The 23 HIGHs bundled inside npm 12.2.3 (tar, promzard \u2014 no clearing npm release exists) are excepted per-CVE in policy/tooling-vuln-exceptions.json and enforced by scripts/scan-gate.py: zero CRITICAL unconditional, zero HIGH outside the list, stale entries fail the gate. Qualification machinery only: product bytes are unchanged from the r275 candidate; the composed site differs only in this manifest's qualification and notes. Research preview only; not a release.",
   "arenaVersion": "0.1.0-rdte.56"
 }
