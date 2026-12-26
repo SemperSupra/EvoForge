@@ -65,7 +65,7 @@ try{
  // Re-pointed at r276 (exact-string pin, reason: the integrated
  // candidate's qualification advances one batch; the r268 covers
  // content this probe guards is unchanged).
- assert.equal(release.qualification,'r276-integrated-composite-disposition-research-not-release','release.json qualification must be the r276 string');
+ assert.equal(release.qualification,'r277-integrated-adaptive-smoke-research-not-release','release.json qualification must be the r277 string');
  for(const id of IDS)assert.ok(launcher.includes('src="./examples/\'+d.id+\'.webp"'),'launcher must wire the example asset for '+id);
  assert.ok(launcher.includes('EXAMPLE_ALT'),'launcher must carry the trilingual EXAMPLE_ALT record');
  assert.ok(!launcher.includes('Inline, lightweight illustrative covers'),'the old illustrative-cover code must be gone');
