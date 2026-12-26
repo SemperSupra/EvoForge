@@ -107,7 +107,7 @@ check('pq-wiring',
 const gate = await readFile('scripts/verify-dist.mjs', 'utf8');
 const release = JSON.parse(await readFile('public/release.json', 'utf8'));
 check('dist-gate-names-this-candidate',
-  gate.includes(`release.qualification!=='${release.qualification}'`) && release.qualification === 'r276-integrated-composite-disposition-research-not-release',
+  gate.includes(`release.qualification!=='${release.qualification}'`) && release.qualification === 'r277-integrated-adaptive-smoke-research-not-release',
   `verify-dist expects qualification=${release.qualification}`);
 
 const verdict = rows.every(r => r.pass) ? 'PASS' : 'FAIL';
