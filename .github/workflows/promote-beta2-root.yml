@@ -1,0 +1,211 @@
+name: Guarded v0.2.0-beta.2 root promotion (r272 corrected)
+on:
+  push:
+    branches: [gh-pages]
+    paths: ['.github/promotion-approvals/v0.2.0-beta.2.json']
+concurrency:
+  group: evoforge-guarded-pages-promotion
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+env:
+  BASE_PAGES: ad54b11bbdba8e513e2f07f6dd4081bc43041b14
+  RELEASE_SOURCE_HEAD: 14cc65ee1da8a4b7e0a0bba316227b411280e60a
+  PUBLISH_RUN: "51809369329"
+  SITE_URL: https://sempersupra.github.io/EvoForge/
+jobs:
+  prepare:
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref == 'refs/heads/gh-pages'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      pages: read
+    outputs:
+      evidence_id: ${{ steps.preflight.outputs.artifact-id }}
+      evidence_digest: ${{ steps.preflight.outputs.artifact-digest }}
+    steps:
+      - name: Confirm exact approval, frozen refs and r272 publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_PAGES...$GITHUB_SHA" > evidence/diff.json
+          gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE_SHA...$GITHUB_SHA" > evidence/approval-diff.json
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/promotion-approvals/v0.2.0-beta.2.json?ref=$GITHUB_SHA" --jq .content | base64 -d > evidence/approval.json
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = "$RELEASE_SOURCE_HEAD"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/gh-pages" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/observe-v0.1.0-beta.1" --jq .object.sha)" = d7921292749802f470f2c4452b3c24690e3ed08b
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = workflow
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLISH_RUN" > evidence/run-$PUBLISH_RUN.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLISH_RUN/jobs?per_page=100" > evidence/jobs-$PUBLISH_RUN.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLISH_RUN/artifacts?per_page=100" > evidence/artifacts-$PUBLISH_RUN.json
+          python3 - <<'PY'
+          import json,os
+          a=json.load(open('evidence/approval.json'))
+          expected={'action': 'promote-root-release', 'scope': 'root', 'release': 'v0.2.0-beta.2', 'base_pages': 'ad54b11bbdba8e513e2f07f6dd4081bc43041b14', 'candidate_path': 'preview/r272', 'publish_run': 51809369329, 'release_source': '14cc65ee1da8a4b7e0a0bba316227b411280e60a', 'site_manifest': '8f7ada6df55c828855999139d5a5a7e22b4a65285102b1ce38b7366f0276f2a0', 'release_json_sha256': 'a9e54cec9c4641a5b7bf5a2788111dfbefeb44e5c9aba59d3c5986966da0b029', 'prior_artifact': 17856948611, 'prior_digest': '2dd9607faf3fb6222abd6b114f4141c16605ea99608f37786500d2d2dd085b7e', 'prior_manifest': '98551de427643a10646087f39bd8d428f100efb55824467723ec06b6882b9468'}
+          assert a==expected, a
+          d=json.load(open('evidence/diff.json'));assert d['status']=='ahead' and d['total_commits']==2
+          assert {(f['filename'],f['status']) for f in d['files']}=={('.github/workflows/promote-beta2-root.yml','added'),('.github/promotion-approvals/v0.2.0-beta.2.json','added')}
+          d=json.load(open('evidence/approval-diff.json'));assert d['total_commits']==1 and [(f['filename'],f['status']) for f in d['files']]==[('.github/promotion-approvals/v0.2.0-beta.2.json','added')]
+          r=json.load(open('evidence/run-51809369329.json'));j=json.load(open('evidence/jobs-51809369329.json'))['jobs']
+          assert r['head_sha']=='ad54b11bbdba8e513e2f07f6dd4081bc43041b14' and r['status']=='completed' and r['conclusion']=='success' and r['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY']
+          assert len(j)==3 and all(x['conclusion']=='success' for x in j)
+          assets=json.load(open('evidence/artifacts-51809369329.json'))['artifacts']
+          x=[x for x in assets if x['id']==a['prior_artifact']];assert len(x)==1 and x[0]['digest']=='sha256:'+a['prior_digest'] and not x[0]['expired']
+          PY
+      - name: Replace the root set with the exact R272 candidate and preserve every preview byte
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17856948611/zip" -o prior.zip
+          echo "2dd9607faf3fb6222abd6b114f4141c16605ea99608f37786500d2d2dd085b7e  prior.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import pathlib,hashlib,json,urllib.request,urllib.parse,os,re,zipfile,time
+          from concurrent.futures import ThreadPoolExecutor
+          a=json.load(open('evidence/approval.json'));base=os.environ['SITE_URL'];site=pathlib.Path('site')
+          H=lambda b:hashlib.sha256(b).hexdigest()
+          def valid(n):return bool(n) and not n.startswith('/') and all(re.fullmatch('[A-Za-z0-9_.-]+',x) and x not in ('.','..') for x in n.split('/'))
+          def manifest(files):return ''.join(d+'  ./'+n+'\n' for n,d in sorted(files.items())).encode()
+          def parse(m):
+              out={}
+              for l in m.decode().splitlines():
+                  d,n=l.split('  ./',1);assert re.fullmatch('[0-9a-f]{64}',d) and valid(n) and n not in out;out[n]=d
+              return out
+          with zipfile.ZipFile('prior.zip') as z:m=z.read('combined.sha256');assert H(m)==a['prior_manifest'];assert json.loads(z.read('archive.json'))=={'count':520,'match':True}
+          old=parse(m);assert len(old)==559
+          prior_root={n:d for n,d in old.items() if not n.startswith('preview/')}
+          previews={n:d for n,d in old.items() if n.startswith('preview/')}
+          assert len(prior_root)==13 and len(previews)==546
+          prefix=a['candidate_path']+'/'
+          new={n[len(prefix):]:d for n,d in old.items() if n.startswith(prefix)}
+          assert len(new)==39
+          assert H(manifest(new))==a['site_manifest']
+          assert new['release.json']==a['release_json_sha256']
+          assert new['experiences/alife/index.html']=='9099ff40404d5ac378391ea904812da18a22e2be11b5bad84d16129027a71018' and new['experiences/alife/compiled.wasm']=='6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4'
+          def fetch_live(urlpath,digest,targetpath):
+              for attempt in range(5):
+                  try:
+                      url=base+urllib.parse.quote(urlpath,safe='/')+'?beta2-preflight='+str(attempt)
+                      with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'EvoForge-beta2-guarded-promotion'}),timeout=12) as res:
+                          assert res.url.startswith(base);data=res.read(2097153)
+                  except Exception:
+                      if attempt==4:raise
+                      time.sleep(2**attempt);continue
+                  assert len(data)<=2097152 and H(data)==digest,'Live mismatch '+urlpath
+                  target=site/targetpath;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data);return
+          with ThreadPoolExecutor(max_workers=4) as ex:list(ex.map(lambda kv:fetch_live(prefix+kv[0],kv[1],kv[0]),new.items()))
+          release=json.loads((site/'release.json').read_text());assert release['channel']=='research-only' and release['arenaVersion']=='0.1.0-rdte.56' and release['version']=='0.2.0-rdte.256' and release['qualification']=='r272-integrated-demo-nav-research-not-release'
+          with ThreadPoolExecutor(max_workers=4) as ex:list(ex.map(lambda kv:fetch_live(kv[0],kv[1],kv[0]),previews.items()))
+          expected={**previews,**new}
+          actual={f.relative_to(site).as_posix():H(f.read_bytes()) for f in site.rglob('*') if f.is_file()}
+          assert len(expected)==585 and actual==expected
+          pathlib.Path('evidence/combined.sha256').write_bytes(manifest(expected))
+          pathlib.Path('evidence/new.sha256').write_bytes(manifest(new))
+          pathlib.Path('evidence/prior-root.sha256').write_bytes(manifest(prior_root))
+          pathlib.Path('evidence/prior-verified.json').write_text(json.dumps({'count':546,'match':True}))
+          PY
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
+        with:
+          enablement: false
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: site
+          name: github-pages
+          retention-days: 1
+      - name: Verify entire Pages archive
+        run: |
+          python3 - <<'PY'
+          import pathlib,hashlib,tarfile,json,os
+          expected={l.split('  ./',1)[1]:l.split('  ./',1)[0] for l in pathlib.Path('evidence/combined.sha256').read_text().splitlines()}
+          found={}
+          with tarfile.open(pathlib.Path(os.environ['RUNNER_TEMP'])/'artifact.tar') as t:
+              for m in t:
+                  if m.isdir():continue
+                  n=m.name.removeprefix('./');assert m.isfile() and n in expected and n not in found
+                  found[n]=hashlib.sha256(t.extractfile(m).read()).hexdigest()
+          assert len(expected)==585 and found==expected
+          pathlib.Path('evidence/archive.json').write_text(json.dumps({'count':585,'match':True}))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: preflight
+        if: always()
+        with:
+          name: beta2-promotion-preflight
+          path: evidence/
+          retention-days: 30
+  deploy:
+    needs: prepare
+    if: github.repository == 'SemperSupra/EvoForge' && github.ref == 'refs/heads/gh-pages' && needs.prepare.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Recheck frozen refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release-source" --jq .object.sha)" = "$RELEASE_SOURCE_HEAD"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/gh-pages" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/observe-v0.1.0-beta.1" --jq .object.sha)" = d7921292749802f470f2c4452b3c24690e3ed08b
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)" = workflow
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+        id: deployment
+  live-acceptance:
+    needs: [prepare,deploy]
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Verify exact attempt artifact and all live HTTPS hashes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+          EVIDENCE_ID: ${{ needs.prepare.outputs.evidence_id }}
+          EVIDENCE_DIGEST: ${{ needs.prepare.outputs.evidence_digest }}
+        run: |
+          set -euo pipefail
+          mkdir live-evidence
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$EVIDENCE_ID/zip" -o preflight.zip
+          echo "${EVIDENCE_DIGEST#sha256:}  preflight.zip" | sha256sum -c -
+          python3 - <<'PY'
+          import urllib.request,urllib.parse,hashlib,pathlib,json,time,os,zipfile
+          from concurrent.futures import ThreadPoolExecutor
+          base=os.environ['SITE_URL'];assert os.environ['PAGE_URL'].rstrip('/')==base.rstrip('/')
+          with zipfile.ZipFile('preflight.zip') as z: expected={l.split('  ./',1)[1]:l.split('  ./',1)[0] for l in z.read('combined.sha256').decode().splitlines()}
+          assert len(expected)==585
+          def check(item):
+              n,d=item
+              try:
+                  url=base+urllib.parse.quote(n,safe='/')+'?beta2-live=v0.2.0-beta.2'
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={'Cache-Control':'no-cache','User-Agent':'EvoForge-beta2-live-acceptance'}),timeout=12) as res:
+                      assert res.url.startswith(base);data=res.read(2097153)
+                  actual=hashlib.sha256(data).hexdigest();return n,{'expected':d,'actual':actual,'pass':len(data)<=2097152 and actual==d}
+              except Exception as e:return n,{'expected':d,'pass':False,'error':str(e)}
+          for attempt in range(6):
+              with ThreadPoolExecutor(max_workers=4) as ex:results=dict(ex.map(check,expected.items()))
+              if all(v['pass'] for v in results.values()):break
+              time.sleep(10)
+          report={'root_url':base,'source':'r272-preview-tree','new_root':sum(v['pass'] for k,v in results.items() if not k.startswith('preview/')),'prior_previews':sum(v['pass'] for k,v in results.items() if k.startswith('preview/')),'pass':all(v['pass'] for v in results.values()),'files':results}
+          pathlib.Path('live-evidence/acceptance.json').write_text(json.dumps(report,indent=2));print(json.dumps({k:v for k,v in report.items() if k!='files'}));assert report['pass']
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: live-beta2-acceptance
+          path: live-evidence/
+          retention-days: 30
