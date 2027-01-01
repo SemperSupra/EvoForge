@@ -9,6 +9,8 @@ Start at the launcher. Select a Mosaic experience or the experimental ALife aren
 3. Use manual advancement or choose a pace. Pause and focus suspend advancement; pace does not change the evolution math.
 4. Export recipes/images using the available controls. Keep the exact recipe and engine version to reproduce canonical output. Local browser storage is not a backup; export important recipes.
 
+In the Craft Lab, candidates on the ravenna, andalusian and marine palettes animate within their generation: colors rotate along each palette's ordered cool-tone track while the artwork itself stays fixed, so a favorite also preserves the motion you saw. How far and how fast a candidate cycles, and whether it reverses or sweeps back and forth, are inherited traits — favoriting candidates whose motion you like breeds for motion in later generations. Other palettes do not cycle. Animation honors the operating system's reduced-motion setting: with reduced motion on, every candidate stays static.
+
 ## Artificial life
 
 Observe mode displays the simulation without interventions. Play mode allows validated changes. Pause before major adjustments and use reset to restart a seeded simulation. The Arena requires a qualified WebGPU adapter or the CPU/WASM–WebGL2 compatibility renderer. The actual backend and support diagnostics are shown by the application. A failure should provide a route back to the launcher. State is session-local; there is no promise of persistent simulation saves or exact cross-device trajectories.

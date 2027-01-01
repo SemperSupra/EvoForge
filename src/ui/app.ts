@@ -19,6 +19,7 @@ import { SYMBOLS, TECHNIQUES as EMBLEM_TECHNIQUES, MATERIALS as EMBLEM_MATERIALS
 import { CATALOG,HERALDRY_OPTIONS,TECHNIQUES as MOTIF_TECHNIQUES,MATERIALS as MOTIF_MATERIALS,PALETTES as MOTIF_PALETTES,decode as decodeMotif,noveltyKey as motifNoveltyKey } from "../engines/mosaic/motif-lab.mjs";
 import { validateHeraldry } from "../engines/mosaic/motif-shapes.mjs";
 import { SUBJECTS as CRAFT_FAMILIES,TECHNIQUES as CRAFT_TECHNIQUES,MATERIALS as CRAFT_MATERIALS,PALETTE_NAMES as CRAFT_PALETTES,mosaicNoveltyKey } from "../engines/mosaic/v3";
+import { cycledLut, cycleOffset, phaseForIndex, redrawIndexed, type CycleAnim } from "./color-cycle";
 
 type EngineRef = { engineId: string; engineVersion: string };
 
@@ -79,6 +80,19 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   let focusModalKey: string | null = null;
   let radarCandidateId: string | null = null;
   let focusRender: { candidateId: string; w:number; h:number; rgba: Uint8ClampedArray; status: "gen"|"ready"|"err" } | null = null;
+
+  // R278 (EvoForge-private #36): color-cycling frames for Craft Lab
+  // candidates whose palette carries an authored cycle track. A frame
+  // is the candidate's indexed render (palette slot + brightness delta
+  // per pixel, the static palette LUT, the track, the motion genes).
+  // The animation loop recomposes a frame through a cycled LUT and
+  // paints the live canvas directly — render() is never called per
+  // frame, and candidates without a track (or with range 0) simply
+  // never get a frame and stay static.
+  type CycleFrame = { candidateId: string; slot: "thumb" | "focus"; index: Uint8Array; delta: Int16Array; lut: Uint8Array; track: readonly number[]; anim: CycleAnim; w: number; h: number; candIndex: number; rgba: Uint8ClampedArray; lastQuantum: number; tmp: HTMLCanvasElement | null };
+  const cycleFrames = new Map<string, CycleFrame>();
+  let cycleRaf: number | null = null;
+  let cycleEpoch = 0;
 
   const compactLens=window.matchMedia("(max-width: 999px)");
   const lensState:LensState={ringsOpen:!compactLens.matches,radarOpen:!compactLens.matches,selected:null,filters:[],stage:0,pipelineMode:"walkthrough",...readLensLayout()};
@@ -176,6 +190,18 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     for (let i = 0; i < out.length; i++) out[i] = parseInt(key.slice(i * 4, i * 4 + 4), 16);
     return out;
   }
+  // R278: an engine that defines repair() (Craft Lab, whose genome
+  // grew 24 -> 28 when the animation genes landed) normalizes stored
+  // genomes through it, so Library favorites and legacy selection
+  // records written by earlier builds keep working at the current
+  // genome length. Engines without repair() pass genomes through
+  // untouched, and a genome repair() cannot fix stays rejected by the
+  // caller's exact-length check, as before.
+  function normalizeGenome(eng: ReturnType<typeof getEngine>, g: Uint16Array): Uint16Array {
+    if (g.length === eng.spec().genomeLength) return g;
+    const repaired = eng.repair?.(g);
+    return repaired && repaired.length === eng.spec().genomeLength ? repaired : g;
+  }
   async function migrateLegacySelection(existing: FavoriteRecord[]): Promise<boolean> {
     let raw: string | null = null;
     try { raw = localStorage.getItem(legacySelectionKey()); } catch { return false; }
@@ -194,8 +220,10 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     let wrote = false;
     for (const key of picks) {
       if (typeof key !== "string" || known.has(key)) continue;
-      const genome = genomeFromKey(key);
-      if (!genome || genome.length !== engine.spec().genomeLength) continue;
+      const rawGenome = genomeFromKey(key);
+      if (!rawGenome) continue;
+      const genome = normalizeGenome(engine, rawGenome);
+      if (genome.length !== engine.spec().genomeLength) continue;
       const prof = paceProfile(pace);
       const recipe = makeRecipe({
         engineId: engineRef.engineId,
@@ -225,6 +253,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     renderIntentId = 0;
     gen={generationId,renderIntentId,candidates:[]};
     thumbMap.clear();
+    cycleFrames.clear(); cycleEpoch = 0;
     activeFocusJob=null;
     replaceGalleryPool();
     render();
@@ -239,7 +268,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     const compatible=atelier?selected.filter(f=>f.recipeJson?.engineId===engineId&&f.recipeJson?.engineVersion===engineVersion&&(!emblem||f.recipeJson?.engineConfig?.symbolId===engineConfig.symbolId)&&(!motif||sameMotif(f.recipeJson?.engineConfig??{}))):selected;
     libraryItems = favs.slice();
     favGenomeKeys.clear();
-    for(const f of compatible){try{favGenomeKeys.add(genomeKey(recipeGenomeU16(parseRecipe(f.recipeJson))));}catch{/* invalid recipe */}}
+    for(const f of compatible){try{favGenomeKeys.add(genomeKey(normalizeGenome(engine,recipeGenomeU16(parseRecipe(f.recipeJson)))));}catch{/* invalid recipe */}}
     let parents:Uint16Array[]=[];
     if(emblem){
       const unique=new Map<string,Uint16Array>();
@@ -249,7 +278,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       const unique=new Map<string,Uint16Array>();
       const q=(v:number,n:number)=>Math.floor((v+.5)*65536/n);
       for(const f of compatible){try{
-        const recipe=parseRecipe(f.recipeJson),g=recipeGenomeU16(recipe);
+        const recipe=parseRecipe(f.recipeJson),g=normalizeGenome(engine,recipeGenomeU16(recipe));
         if(g.length!==engine.spec().genomeLength)continue;
         if(motif){const d=decodeMotif(g,recipe.engineConfig);g[0]=q(d.technique,4);g[1]=q(d.material,3);g[2]=q(d.palette,6);}
         else{const d=engine.decode(g,recipe.engineConfig) as {family:number;palette:number;technique:number;material:number};g[0]=q(d.family,6);g[1]=q(d.palette,6);g[16]=q(d.technique,4);g[17]=q(d.material,3);}
@@ -298,7 +327,8 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
         engineVersion: engineRef.engineVersion,
         genomeQ16: c.genomeQ16.slice(),
         engineConfig: { ...engineConfig },
-        intent
+        intent,
+        indexed: craft || undefined
       };
       pool.post(job);
     }
@@ -327,7 +357,8 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       engineVersion: engineRef.engineVersion,
       genomeQ16: c.genomeQ16.slice(),
       engineConfig: { ...engineConfig },
-      intent
+      intent,
+      indexed: craft || undefined
     };
     pool.post(job);
   }
@@ -346,16 +377,17 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     if (msg.renderIntentId !== gen.renderIntentId) return;
 
     if (msg.slot === "thumb") {
-      if (msg.type === "result") thumbMap.set(msg.candidateId, { w: msg.width, h: msg.height, rgba: msg.rgba, status: "ready" });
+      if (msg.type === "result") { thumbMap.set(msg.candidateId, { w: msg.width, h: msg.height, rgba: msg.rgba, status: "ready" }); registerCycleFrame("thumb", msg); }
       else {
+        cycleFrames.delete("thumb:" + msg.candidateId);
         const cur = thumbMap.get(msg.candidateId);
         if (cur) thumbMap.set(msg.candidateId, { ...cur, status: "err" });
       }
     } else if (msg.slot === "focus") {
       if (focusCandidateId !== msg.candidateId || activeFocusJob!==msg.jobId) return;
       if (!focusRender || focusRender.candidateId !== msg.candidateId) return;
-      if (msg.type === "result") focusRender = { candidateId: msg.candidateId, w: msg.width, h: msg.height, rgba: msg.rgba, status: "ready" };
-      else focusRender = { ...focusRender, status: "err" };
+      if (msg.type === "result") { focusRender = { candidateId: msg.candidateId, w: msg.width, h: msg.height, rgba: msg.rgba, status: "ready" }; registerCycleFrame("focus", msg); }
+      else { cycleFrames.delete("focus:" + msg.candidateId); focusRender = { ...focusRender, status: "err" }; }
       if(updateFocusSurface())return;
     }
     if (refineHold && gen.candidates.length && gen.candidates.every(c => {
@@ -373,6 +405,64 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     if(src){const tmp=document.createElement("canvas");tmp.width=src.w;tmp.height=src.h;tmp.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(src.rgba),src.w,src.h),0,0);ctx.drawImage(tmp,0,0,canvas.width,canvas.height);}
     else{ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle="white";ctx.fillText("render error",10,20);}
     const panel=renderCandidateRadar(src??undefined),old=frame.querySelector(".focus-radar");panel.classList.toggle("open",radarCandidateId===focusCandidateId);panel.setAttribute("aria-hidden",String(radarCandidateId!==focusCandidateId));old?.replaceWith(panel);return true;
+  }
+
+  // R278 (EvoForge-private #36): the color-cycling loop. A result with
+  // an indexed payload becomes a cycle frame only when the candidate's
+  // palette has an authored track and its range gene is non-zero;
+  // everything else stays static. The loop is rAF-driven, paints live
+  // canvases in place (never a full render()), stops when no frames
+  // remain, and never starts under prefers-reduced-motion or while the
+  // stage journal is reviewing recorded frames.
+  function registerCycleFrame(slot: "thumb" | "focus", msg: Extract<MainMessage, { type: "result" }>) {
+    const key = slot + ":" + msg.candidateId;
+    const ix = msg.indexed;
+    if (!ix || !ix.track || ix.anim.range <= 0) { cycleFrames.delete(key); return; }
+    const candIndex = gen.candidates.findIndex(c => c.id === msg.candidateId);
+    cycleFrames.set(key, { candidateId: msg.candidateId, slot, index: ix.index, delta: ix.delta, lut: ix.lut, track: ix.track, anim: ix.anim, w: msg.width, h: msg.height, candIndex: Math.max(0, candIndex), rgba: new Uint8ClampedArray(msg.width * msg.height * 4), lastQuantum: -1, tmp: null });
+    ensureCycleLoop();
+  }
+  function cycleAllowed(): boolean {
+    if (!cycleFrames.size || journal.reviewing) return false;
+    return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  function ensureCycleLoop() {
+    if (cycleRaf !== null || !cycleAllowed()) return;
+    cycleRaf = requestAnimationFrame(cycleTick);
+  }
+  function cycleTick(now: number) {
+    cycleRaf = null;
+    if (!cycleAllowed()) { cycleEpoch = 0; return; }
+    if (!cycleEpoch) cycleEpoch = now;
+    const t = (now - cycleEpoch) / 1000;
+    for (const f of cycleFrames.values()) drawCycleFrame(f, t);
+    ensureCycleLoop();
+  }
+  function drawCycleFrame(f: CycleFrame, t: number) {
+    // A focus frame whose candidate is no longer focused has no live
+    // canvas; skip before the (comparatively expensive) recomposition.
+    if (f.slot === "focus" && focusCandidateId !== f.candidateId) return;
+    const offset = cycleOffset(f.anim, t, phaseForIndex(f.candIndex, f.track.length));
+    // Quantized phase: a frame repaints only when its offset crosses a
+    // 1/24-step (focus) or 1/16-step (thumb) boundary, so the redraw
+    // rate follows the gene rate instead of the display refresh.
+    const quantum = Math.round(offset * (f.slot === "focus" ? 24 : 16));
+    if (quantum === f.lastQuantum) return;
+    f.lastQuantum = quantum;
+    redrawIndexed(f.rgba, f.index, f.delta, cycledLut(f.lut, f.track, offset));
+    let canvas: HTMLCanvasElement | null = null;
+    if (f.slot === "focus") {
+      canvas = el.querySelector(".focus-frame canvas");
+    } else {
+      const card = [...el.querySelectorAll<HTMLElement>(".grid .card")].find(c => c.dataset.candidateId === f.candidateId);
+      canvas = card?.querySelector("canvas") ?? null;
+    }
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d"); if (!ctx) return;
+    if (!f.tmp) { f.tmp = document.createElement("canvas"); f.tmp.width = f.w; f.tmp.height = f.h; }
+    const tctx = f.tmp.getContext("2d"); if (!tctx) return;
+    tctx.putImageData(new ImageData(new Uint8ClampedArray(f.rgba), f.w, f.h), 0, 0);
+    ctx.drawImage(f.tmp, 0, 0, canvas.width, canvas.height);
   }
 
   function favoriteCount(): number { return gen.candidates.filter(c => c.status === "favorite").length; }
@@ -657,6 +747,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     replaceGalleryPool();
 
     thumbMap.clear();
+    cycleFrames.clear(); cycleEpoch = 0;
     scheduleThumbs();
     render();
   }
@@ -667,7 +758,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     replaceGalleryPool();
     snapshotThumbs();
     renderIntentId++;gen={...gen,renderIntentId};
-    thumbMap.clear();scheduleThumbs();render();
+    thumbMap.clear();cycleFrames.clear(); cycleEpoch = 0;scheduleThumbs();render();
   }
 
   function setPlayback(p: Playback) {
@@ -691,6 +782,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     gen = { ...gen, renderIntentId };
     // A new intent cannot inherit ready receipts from the old raster budget.
     thumbMap.clear();
+    cycleFrames.clear(); cycleEpoch = 0;
     scheduleThumbs();
     if (focusCandidateId) {
       focusRender = null;
@@ -809,6 +901,7 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
 
   function closeFocus() {
     activeFocusJob=null;
+    if (focusCandidateId) cycleFrames.delete("focus:" + focusCandidateId);
     focusCandidateId = null;
     focusRender = null;
     cancelReadyTimer();
@@ -969,9 +1062,10 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   async function exportFavoritePng(f: FavoriteRecord) {
     try {
       const recipe = parseRecipe(f.recipeJson);
-      const genomeQ16 = recipeGenomeU16(recipe);
+      const recipeEngine = getEngine(recipe.engineId, recipe.engineVersion);
+      const genomeQ16 = normalizeGenome(recipeEngine, recipeGenomeU16(recipe));
       const intent=recipe.renderIntent;
-      assertRenderRequest(getEngine(recipe.engineId,recipe.engineVersion).spec(),genomeQ16,recipe.engineConfig,intent);
+      assertRenderRequest(recipeEngine.spec(),genomeQ16,recipe.engineConfig,intent);
       const { rgba, width, height } = await renderAuxRGBA({
         engineId: recipe.engineId,
         engineVersion: recipe.engineVersion,
@@ -1478,6 +1572,10 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
       applyFocusKey(key);
     }
     decorateMosaicChrome(el);
+    // R278: a rebuild repaints canvases from the static frames; make
+    // every cycle frame repaint its cycled appearance on the next tick
+    // instead of waiting for its next quantum boundary.
+    if (cycleFrames.size) { for (const f of cycleFrames.values()) f.lastQuantum = -1; ensureCycleLoop(); }
   }
 
   render();

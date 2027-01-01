@@ -15,6 +15,30 @@ const PAL: readonly (readonly RGB[])[] = [
  [[194,216,214],[20,47,70],[195,149,64],[33,110,145],[33,134,120],[237,239,219],[86,164,181]],
  [[214,191,145],[31,38,65],[202,151,45],[40,101,132],[145,44,73],[250,231,168],[72,125,91]],
 ];
+// R278 (EvoForge-private #36): color cycling. Three of the six palette
+// families carry ONE authored cycle track each: the cool-tone slots
+// [1,3,6], whose colors form a lightness-monotone ramp in every family
+// that has one (ravenna: slate 37 -> teal 73 -> green 86; andalusian:
+// deep blue 55 -> teal 66 -> mid blue 93; marine: navy 44 -> sea blue
+// 84 -> light sea blue 127, luminance in 0..255 approx). Cycling rotates
+// colors along the track only. Every other slot stays static: the warm
+// slots (0, 2, 5) are not a gradient (and 0/2 are gold-entangled under
+// material 2), slot 4 (brick/rust) is a lone accent, and the remaining
+// families (pompeii, celadon, jewel) have no ordered track authored —
+// cycling an unordered palette is the known psychedelic failure mode.
+export const CYCLE_TRACKS: readonly (readonly number[] | null)[] = [
+ [1,3,6], // ravenna
+ null,    // pompeii — no ordered track authored
+ [1,3,6], // andalusian
+ null,    // celadon — no ordered track authored
+ [1,3,6], // marine
+ null,    // jewel — no ordered track authored
+];
+// Animation genes live at indices 24..27 (genome grew 24 -> 28 in
+// R278). Legacy 24-gene genomes decode with these hand-set defaults:
+// full-track range, 0.5 steps/second, forward, wrap (no ping-pong).
+// The u16 values below decode to exactly those under decode's v().
+export const ANIM_DEFAULT_GENES: readonly number[] = [57344, 14336, 16384, 16384];
 const clamp=(x:number,a:number,b:number)=>Math.min(b,Math.max(a,x));
 const div=(a:number,b:number)=>Math.floor(a/b);
 const mod=(a:number,b:number)=>a-div(a,b)*b;
@@ -29,12 +53,16 @@ const cos=(a:number)=>sin(a+1024);
 function angle(x:number,y:number){const a=abs(x),b=abs(y);if(!a&&!b)return 0;const m=Math.max(a,b),n=Math.min(a,b),q=div(n*1024,m),o=div(q*(640-div(q,8)),1024),z=a>=b?o:1024-o;return mod(x>=0?(y>=0?z:-z):(y>=0?2048-z:2048+z),4096);}
 const wave=(x:number,p:number,a:number)=>div(sin(div(x*4096,p))*a,1024);
 function decode(g:Uint16Array,config:EngineConfig){
- if(g.length!==24)throw Error("Mosaic 3.0.0 requires 24 genes");
+ if(g.length!==24&&g.length!==28)throw Error("Mosaic 3.0.0 requires 24 (legacy) or 28 genes");
  const v=(i:number,a:number,b:number)=>a+div(g[i]*(b-a+1),65536);
+ // Animation genes (24..27) fall back to the hand-set defaults on
+ // legacy 24-gene genomes, so stored artwork gains the default motion.
+ const gv=(i:number)=>i<g.length?g[i]:ANIM_DEFAULT_GENES[i-24];
+ const av=(i:number,a:number,b:number)=>a+div(gv(i)*(b-a+1),65536);
  const lock=(k:string,n:number,fallback:number)=>{const x=config[k];return typeof x==="number"&&Number.isInteger(x)&&x>=0&&x<n?x:fallback;};
  const palette=typeof config.paletteId==="string"?PALETTE_NAMES.findIndex(x=>x===config.paletteId):-1;
  const technique=lock("techniqueId",4,v(16,0,3));
- return {family:lock("familyId",6,v(0,0,5)),palette:palette>=0?palette:v(1,0,5),technique,material:lock("materialId",3,technique===3?2:v(17,0,2)),cell:v(2,17,29),grout:v(3,1,2),variance:v(4,4,14),border:v(5,0,2),scale:v(6,85,115),petals:v(7,6,10),phase:v(8,0,4095),ornament:v(9,25,55),accent:v(10,0,1)?4:3,sym:v(11,0,1),warp:v(12,1,4),bevel:v(13,4,11),seed:(g[14]|g[15]<<16)>>>0,detail:v(18,8,13),asym:v(19,-75,75),subjectCount:v(20,1,3),gold:v(21,0,2),fragment:v(22,16,23),light:v(23,0,3)};
+ return {family:lock("familyId",6,v(0,0,5)),palette:palette>=0?palette:v(1,0,5),technique,material:lock("materialId",3,technique===3?2:v(17,0,2)),cell:v(2,17,29),grout:v(3,1,2),variance:v(4,4,14),border:v(5,0,2),scale:v(6,85,115),petals:v(7,6,10),phase:v(8,0,4095),ornament:v(9,25,55),accent:v(10,0,1)?4:3,sym:v(11,0,1),warp:v(12,1,4),bevel:v(13,4,11),seed:(g[14]|g[15]<<16)>>>0,detail:v(18,8,13),asym:v(19,-75,75),subjectCount:v(20,1,3),gold:v(21,0,2),fragment:v(22,16,23),light:v(23,0,3),animRange:av(24,0,3),animRate:av(25,1,16)/8,animDir:av(26,0,1),animPingpong:av(27,0,1)};
 }
 type D=ReturnType<typeof decode>;
 type Ellipse={x:number;y:number;rx:number;ry:number;kind:number;flip:number;id:number};
@@ -128,21 +156,56 @@ function tile(x:number,y:number,s:Scene,sites:ReturnType<typeof makeSites>|null,
  if(p.family===2||p.family===5){const r=role(x,y,s);if(r===1||r===2||r===6)return rect(x,y,Math.max(9,p.detail),false,p,77);}
  return rect(x,y,p.cell,p.family===3||p.family===4,p,99);
 }
-function shade(t:Tile,r:number,p:D,lod:number,x:number,y:number):RGB{
- const gold=p.material===2&&(r===2||r===0&&p.gold===2),base=gold?(r===0?[191,146,53]:[217,169,57]):PAL[p.palette][r];
+// R278: shade is split into parts so the indexed renderer can record,
+// per pixel, exactly the palette slot and brightness delta the static
+// renderer used. shade() recomposes the parts; the two paths are the
+// same arithmetic by construction (and the unit tests prove the
+// recomposition byte-equal across palettes, materials and LODs).
+const GROUT_RGB: readonly RGB[] = [[113,102,84],[105,103,94],[93,81,59]];
+function shadeParts(t:Tile,r:number,p:D,lod:number,x:number,y:number):{base:RGB;d:number}|{grout:RGB}{
+ const gold=p.material===2&&(r===2||r===0&&p.gold===2);
+ const base:RGB=gold?(r===0?[191,146,53]:[217,169,57]):PAL[p.palette][r];
  const n=hash(p.seed,t.id,47),gap=p.technique===1?p.grout+1:p.grout;
- if(t.edge<gap)return p.material===0?[113,102,84]:p.material===1?[105,103,94]:[93,81,59];
+ if(t.edge<gap)return {grout:GROUT_RGB[p.material]};
  let d=mod(n,p.variance*2+1)-p.variance;
  if(lod>0){const f=p.light%2?t.u:t.v;d+=div((t.size-f)*p.bevel,Math.max(1,t.size))-div(p.bevel,2);if(t.edge<gap+2)d+=(t.u+t.v<t.size?1:-1)*p.bevel;if(p.material===2)d+=mod(n>>>12,17)-8+((t.u+2*t.v< div(t.size,2))?22:0);else if(p.material===1&&t.u+2*t.v<div(t.size,3))d+=14;}
  if(lod>1){if(p.technique===1){const vein=abs(mod(x+2*y+wave(x,180,20)+div(n%131,2),59)-29);if(vein<2)d-=13;else if(vein<4)d+=7;}d+=mod(hash(n,div(x,3),div(y,3)),7)-3;}
- return [clamp(base[0]+d,0,255),clamp(base[1]+d,0,255),clamp(base[2]+d,0,255)];
+ return {base,d};
+}
+function shade(t:Tile,r:number,p:D,lod:number,x:number,y:number):RGB{
+ const s=shadeParts(t,r,p,lod,x,y);
+ if("grout" in s)return s.grout;
+ return [clamp(s.base[0]+s.d,0,255),clamp(s.base[1]+s.d,0,255),clamp(s.base[2]+s.d,0,255)];
+}
+// The candidate's static palette LUT: slots 0..6 are the gold-aware
+// base colors shade() starts from; slot 7 is the material's grout
+// color. A frame of the artwork is LUT[index] + delta per pixel, so
+// color cycling only ever rewrites LUT entries (see ui/color-cycle).
+function baseLut(p:D):RGB[]{
+ const lut:RGB[]=[];
+ for(let r=0;r<7;r++)lut.push(p.material===2&&r===2?[217,169,57]:p.material===2&&r===0&&p.gold===2?[191,146,53]:PAL[p.palette][r]);
+ lut.push(GROUT_RGB[p.material]);
+ return lut;
+}
+type Parts={rgba:Uint8ClampedArray;meta:{paletteId:string;titleHint:string;tags:string[]};index:Uint8Array;delta:Int16Array;lut:RGB[];track:readonly number[]|null;anim:{range:number;rate:number;direction:number;pingpong:number}};
+function renderParts(g:Uint16Array,config:EngineConfig,intent:{width:number;height:number;lod:number}):Parts{
+ const p=decode(g,config),w=intent.width,h=intent.height,lod=clamp(intent.lod|0,0,2);if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>8192||h>8192||w*h>16_777_216||Math.max(w,h)>16*Math.min(w,h))throw Error("Invalid mosaic dimensions");const short=Math.min(w,h),s=makeScene(div(w*512,short),div(h*512,short),p),sites=p.technique===2?makeSites(s,p.fragment*2):null,fine=sites?makeSites(s,Math.max(13,p.detail*2)):null,cache=new Map<number,number>(),rgba=new Uint8ClampedArray(w*h*4),index=new Uint8Array(w*h),delta=new Int16Array(w*h);const xs=Int32Array.from({length:w},(_,i)=>div((2*i+1-w)*512,short));for(let y=0;y<h;y++){const yy=div((2*y+1-h)*512,short);for(let x=0;x<w;x++){const xx=xs[x],t=tile(xx,yy,s,sites,fine),key=t.cx*65536+t.cy;let r=t.role??cache.get(key);if(r===undefined){r=role(t.cx,t.cy,s);cache.set(key,r);}const parts=shadeParts(t,r,p,lod,xx,yy),px=y*w+x,i=px*4;if("grout" in parts){index[px]=7;delta[px]=0;rgba[i]=parts.grout[0];rgba[i+1]=parts.grout[1];rgba[i+2]=parts.grout[2];}else{index[px]=r;delta[px]=parts.d;rgba[i]=clamp(parts.base[0]+parts.d,0,255);rgba[i+1]=clamp(parts.base[1]+parts.d,0,255);rgba[i+2]=clamp(parts.base[2]+parts.d,0,255);}rgba[i+3]=255;}}return {rgba,meta:{paletteId:PALETTE_NAMES[p.palette],titleHint:SUBJECTS[p.family],tags:[TECHNIQUES[p.technique],MATERIALS[p.material]]},index,delta,lut:baseLut(p),track:CYCLE_TRACKS[p.palette],anim:{range:p.animRange,rate:p.animRate,direction:p.animDir,pingpong:p.animPingpong}};
 }
 export const mosaicEngine_v3:CandidateEngine={
- spec(){return {id:"mosaic",version:"3.0.0",displayName:"Mosaic Atelier - Craft Lab",genomeLength:24,supports:{palettes:true,palettePhysics:false,longevityVisual:false}};},
+ spec(){return {id:"mosaic",version:"3.0.0",displayName:"Mosaic Atelier - Craft Lab",genomeLength:28,supports:{palettes:true,palettePhysics:false,longevityVisual:false}};},
  defaultConfig(){return {familyId:"evolved",paletteId:"evolved",techniqueId:"evolved",materialId:"evolved"};},decode,
- async renderRGBA(g,config,intent){const p=decode(g,config),w=intent.width,h=intent.height,lod=clamp(intent.lod|0,0,2);if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>8192||h>8192||w*h>16_777_216||Math.max(w,h)>16*Math.min(w,h))throw Error("Invalid mosaic dimensions");const short=Math.min(w,h),s=makeScene(div(w*512,short),div(h*512,short),p),sites=p.technique===2?makeSites(s,p.fragment*2):null,fine=sites?makeSites(s,Math.max(13,p.detail*2)):null,cache=new Map<number,number>(),rgba=new Uint8ClampedArray(w*h*4);const xs=Int32Array.from({length:w},(_,i)=>div((2*i+1-w)*512,short));for(let y=0;y<h;y++){const yy=div((2*y+1-h)*512,short);for(let x=0;x<w;x++){const xx=xs[x],t=tile(xx,yy,s,sites,fine),key=t.cx*65536+t.cy;let r=t.role??cache.get(key);if(r===undefined){r=role(t.cx,t.cy,s);cache.set(key,r);}const rgb=shade(t,r,p,lod,xx,yy),i=(y*w+x)*4;rgba[i]=rgb[0];rgba[i+1]=rgb[1];rgba[i+2]=rgb[2];rgba[i+3]=255;}}return {rgba,meta:{paletteId:PALETTE_NAMES[p.palette],titleHint:SUBJECTS[p.family],tags:[TECHNIQUES[p.technique],MATERIALS[p.material]]}};},
- mutate(g,rng,ga){const a=g.slice(),rate=clamp(ga.mutationRate,0,1),categories=new Set([0,1,5,10,11,16,17,20,21,23]);for(let i=0;i<a.length;i++){if(rng()>=rate)continue;if(categories.has(i)){if(rng()<.18)a[i]=div(rng()*65536,1);}else if(i===14||i===15){if(rng()<.10)a[i]=div(rng()*65536,1);}else a[i]=clamp(a[i]+div(rng()*24577,1)-12288,0,65535);}if(rate>0&&a.every((v,i)=>v===g[i])){const i=[2,4,6,8,9,12,13,18,19,22][div(rng()*10,1)];a[i]=a[i]<32768?Math.min(65535,a[i]+8192):Math.max(0,a[i]-8192);}return a;},
- crossover(a,b,rng){const out=a.slice();for(const [lo,hi] of [[0,2],[2,6],[6,12],[12,16],[16,18],[18,24]])if(rng()<.5)out.set(b.subarray(lo,hi),lo);return out;}
+ async renderRGBA(g,config,intent){const {rgba,meta}=renderParts(g,config,intent);return {rgba,meta};},
+ // R278: the indexed render is the same pass as renderRGBA (one loop,
+ // shared shadeParts), so the static frame is byte-identical and the
+ // index/delta/LUT triple recomposes it exactly at cycle offset 0.
+ async renderIndexed(g,config,intent){const parts=renderParts(g,config,intent);const lut=new Uint8Array(24);parts.lut.forEach((c,i)=>{lut[i*3]=c[0];lut[i*3+1]=c[1];lut[i*3+2]=c[2];});return {rgba:parts.rgba,meta:parts.meta,index:parts.index,delta:parts.delta,lut,track:parts.track,anim:parts.anim};},
+ // R278: legacy 24-gene genomes gain the animation genes at their
+ // hand-set defaults; current genomes pass through. ga.ts calls this
+ // after every breed operation, and the app normalizes stored genomes
+ // through it at load, so the population is uniformly 28 genes.
+ repair(g){if(g.length===28)return g.slice();if(g.length===24){const out=new Uint16Array(28);out.set(g);out.set(ANIM_DEFAULT_GENES,24);return out;}return g.slice();},
+ mutate(g,rng,ga){const a=g.slice(),rate=clamp(ga.mutationRate,0,1),categories=new Set([0,1,5,10,11,16,17,20,21,23,26,27]);for(let i=0;i<a.length;i++){if(rng()>=rate)continue;if(categories.has(i)){if(rng()<.18)a[i]=div(rng()*65536,1);}else if(i===14||i===15){if(rng()<.10)a[i]=div(rng()*65536,1);}else a[i]=clamp(a[i]+div(rng()*24577,1)-12288,0,65535);}if(rate>0&&a.every((v,i)=>v===g[i])){const i=[2,4,6,8,9,12,13,18,19,22,24,25][div(rng()*12,1)];a[i]=a[i]<32768?Math.min(65535,a[i]+8192):Math.max(0,a[i]-8192);}return a;},
+ crossover(a,b,rng){const out=a.slice();for(const [lo,hi] of [[0,2],[2,6],[6,12],[12,16],[16,18],[18,24],[24,28]])if(hi<=out.length&&rng()<.5)out.set(b.subarray(lo,hi),lo);return out;}
 };
 
 // Structural phenotype signature, not an aesthetic score or an exact pixel oracle.
