@@ -1,4 +1,4 @@
-// INTEGRATION RE-POINT (r281, 2027-01-02): pins advanced to the r281 candidate (ALife chain …demo-nav-r272 then hybrid-founders-r281 patch; qualification r281-integrated-hybrid-founders-research-not-release; EvoForge-private #41). Assertions otherwise unchanged.
+// INTEGRATION RE-POINT (r283, 2027-01-02): pins advanced to the r283 candidate (ALife chain …hybrid-founders-r281 then loading-progress-r283 patch; qualification r283-integrated-loading-progress-research-not-release; EvoForge-private #42). Assertions otherwise unchanged.
 // EvoForge r272 probe — EvoForge-private #35 acceptance rows.
 //
 // One slim inter-demo tab strip (Home + one tab per experience) on
@@ -53,7 +53,7 @@ try{
 // ---- Row 1: source pins -------------------------------------------------
 {
  const html=await readFile("paired/r197/dist/experiences/alife/index.html","utf8");
- check("pins/alife-hash",H(html)==="3de8a79b6e321691f2c29ef45a63eafe272048c8c68efee26cd5d4b86cfde31a",H(html));
+ check("pins/alife-hash",H(html)==="77675c2e17ab8b426c3fdb5d1902f673185c21c99a3869d4d82943d805de6e3d",H(html));
  const wasm=await readFile("paired/r197/dist/experiences/alife/compiled.wasm");
  check("pins/wasm-unchanged",H(wasm)==="6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4",H(wasm));
  const release=JSON.parse(await readFile("public/release.json","utf8"));
@@ -61,7 +61,7 @@ try{
  // candidate's qualification advances one batch; the r272 demo-nav
  // content this probe guards is unchanged). Previously this pin
  // expected the r272 string in r272's own qualification run.
- check("pins/qualification",release.qualification==="r281-integrated-hybrid-founders-research-not-release",release.qualification);
+ check("pins/qualification",release.qualification==="r283-integrated-loading-progress-research-not-release",release.qualification);
  const demoNav=await readFile("src/ui/demo-nav.ts","utf8");
  check("pins/shared-builder",demoNav.includes("buildDemoNav")&&demoNav.includes('aria-current'),"src/ui/demo-nav.ts");
  const main=await readFile("src/main.ts","utf8"),styles=await readFile("src/ui/styles.css","utf8"),launcher=await readFile("src/ui/launcher.ts","utf8");

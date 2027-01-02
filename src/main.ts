@@ -3,7 +3,7 @@ import { EXPERIENCES, resolveExperience } from "./experiences";
 import { admission, observeBaseRuntime, selectBackend } from "./runtime/admission";
 import { mountLauncher } from "./ui/launcher";
 import { buildDemoNav, type DemoNavId } from "./ui/demo-nav";
-import { installChrome } from "./ui/chrome.mjs";
+import { installChrome, beginEfBootLoading, endEfBootLoading } from "./ui/chrome.mjs";
 
 async function main() {
   const notice=document.getElementById("preview-notice");
@@ -18,6 +18,12 @@ async function main() {
     root.textContent="Canonical golden replay test harness";
     return;
   }
+  // R283 (EvoForge-private #42): the shared loading indicator covers
+  // the boot from here; it is threshold-gated (300ms) and indeterminate,
+  // and the mounted surface ends it at its real completion point — the
+  // launcher after its initial graphics check settles, the Mosaic app
+  // after its session bootstrap renders the first population.
+  beginEfBootLoading({ label: "Loading EvoForge" });
   if (route !== "launcher") {
     {
       // R272 (EvoForge-private #35): the slim inter-demo tab strip
@@ -34,6 +40,7 @@ async function main() {
     const runtime=observeBaseRuntime(),backend=selectBackend(EXPERIENCES[0].backends,runtime);
     const candidate=admission(EXPERIENCES[0].backends[0],runtime);
     if(backend!=="cpu-canvas2d"){
+      endEfBootLoading();
       const message=document.createElement("p");message.setAttribute("role","status");message.textContent="This demo cannot start: "+candidate.reason;root.append(message);return;
     }
     const { App } = await import("./ui/app");
@@ -44,6 +51,7 @@ async function main() {
   installChrome(root.querySelector<HTMLElement>(".launcher-header"));
 }
 void main().catch(error => {
+  endEfBootLoading();
   const root = document.getElementById("app");
   if(root)root.textContent = "EvoForge could not start: "+String(error);
 });

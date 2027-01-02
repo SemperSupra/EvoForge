@@ -1,4 +1,4 @@
-// INTEGRATION RE-POINT (r281, 2027-01-02): pins advanced to the r281 candidate (ALife chain …demo-nav-r272 then hybrid-founders-r281 patch; qualification r281-integrated-hybrid-founders-research-not-release; EvoForge-private #41). Assertions otherwise unchanged.
+// INTEGRATION RE-POINT (r283, 2027-01-02): pins advanced to the r283 candidate (ALife chain …hybrid-founders-r281 then loading-progress-r283 patch; qualification r283-integrated-loading-progress-research-not-release; EvoForge-private #42). Assertions otherwise unchanged.
 // INTEGRATION RE-POINT (r272, 2026-12-25): probe hash assert re-pointed exact-hash to the r272 output 9099ff40… (chain …polish-r267 then demo-nav-r272: slim inter-demo tab strip injected into both ALife shells, the toolbars' home/Exit anchors removed, EvoForge-private #35); assertions otherwise unchanged.
 // R264 rail-controls probe (EvoForge-private #33 comment 7945854305;
 // owner directions 2026-12-22): proves the two rail-controls changes
@@ -24,7 +24,7 @@
 import assert from 'node:assert/strict';import {chromium} from '@playwright/test';import {serve} from '../human-ux-r58/server.mjs';import {mkdir,readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';import {resolve} from 'node:path';
 const root=process.cwd(),out=resolve('rail-controls-r264-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
-assert.equal(H(html),'3de8a79b6e321691f2c29ef45a63eafe272048c8c68efee26cd5d4b86cfde31a','patched ALife hash');
+assert.equal(H(html),'77675c2e17ab8b426c3fdb5d1902f673185c21c99a3869d4d82943d805de6e3d','patched ALife hash');
 // Source assertions for the carriers.
 for(const frag of ['id="spawn-split"','id="spawn-species-caret"','id="spawn-species-menu"','spawn-species-option','menuitemradio','function chooseSpawnSpecies(','data-testid="meteor-chip"','tap to cancel',"Meteor descending · too late to cancel';chip.disabled=true","strikeEl('meteor-chip').onclick=()=>cancelStrike();"])assert.ok(html.includes(frag),'missing fragment: '+frag);
 assert.ok(!html.includes('id="meteor-cancel"'),'retired meteor-cancel element present');

@@ -1,4 +1,4 @@
-// INTEGRATION RE-POINT (r281, 2027-01-02): pins advanced to the r281 candidate (ALife chain …demo-nav-r272 then hybrid-founders-r281 patch; qualification r281-integrated-hybrid-founders-research-not-release; EvoForge-private #41). Assertions otherwise unchanged.
+// INTEGRATION RE-POINT (r283, 2027-01-02): pins advanced to the r283 candidate (ALife chain …hybrid-founders-r281 then loading-progress-r283 patch; qualification r283-integrated-loading-progress-research-not-release; EvoForge-private #42). Assertions otherwise unchanged.
 // EvoForge r278 probe — EvoForge-private #36 acceptance rows.
 //
 // Color cycling for the Craft Lab (mosaic@3.0.0): candidates whose
@@ -39,10 +39,10 @@ const sha = async (rel) => createHash("sha256").update(await readFile(resolve(ba
 // ---- Source pins -------------------------------------------------------
 {
   const rel = JSON.parse(await readFile(resolve(base, "release.json"), "utf8"));
-  check("source/qualification", rel.qualification === "r281-integrated-hybrid-founders-research-not-release" && rel.channel === "research-only" && rel.version === "0.2.0-rdte.256", JSON.stringify(rel));
+  check("source/qualification", rel.qualification === "r283-integrated-loading-progress-research-not-release" && rel.channel === "research-only" && rel.version === "0.2.0-rdte.256", JSON.stringify(rel));
   const alife = await sha("experiences/alife/index.html");
   const wasm = await sha("experiences/alife/compiled.wasm");
-  check("source/alife-bytes-unchanged", alife === "3de8a79b6e321691f2c29ef45a63eafe272048c8c68efee26cd5d4b86cfde31a" && wasm === "6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4", `alife=${alife} wasm=${wasm}`);
+  check("source/alife-bytes-unchanged", alife === "77675c2e17ab8b426c3fdb5d1902f673185c21c99a3869d4d82943d805de6e3d" && wasm === "6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4", `alife=${alife} wasm=${wasm}`);
 }
 
 async function openCraftSeeded(ctx) {

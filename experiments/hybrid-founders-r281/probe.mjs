@@ -24,7 +24,7 @@ import HybridFounders from './hybrids.mjs';
 const root = process.cwd(), out = resolve('hybrid-founders-r281-evidence'), H = b => createHash('sha256').update(b).digest('hex');
 await mkdir(out, { recursive: true });
 const html = await readFile('paired/r197/dist/experiences/alife/index.html', 'utf8');
-assert.equal(H(html), '3de8a79b6e321691f2c29ef45a63eafe272048c8c68efee26cd5d4b86cfde31a', 'patched ALife hash');
+assert.equal(H(html), '77675c2e17ab8b426c3fdb5d1902f673185c21c99a3869d4d82943d805de6e3d', 'patched ALife hash');
 const wasm = await readFile('paired/r197/dist/experiences/alife/compiled.wasm');
 assert.equal(H(wasm), '6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4', 'compiled.wasm must stay frozen');
 assert.ok(html.includes('id="hybrid-lab"'), 'hybrid panel missing');

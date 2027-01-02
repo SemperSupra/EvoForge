@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "0.2.0-rdte.256",
   "channel": "research-only",
-  "qualification": "r281-integrated-hybrid-founders-research-not-release",
+  "qualification": "r283-integrated-loading-progress-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,6 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "R281 integrated candidate: Hybrid Founders for ALife (seed layer only; compiled.wasm and simulation semantics unchanged). Beside the scene lab, a Hybrid Founders panel crosses two of the six creature archetypes at the genome level — block splice, directional (traits+physio donor vs affinity/diet donor, both orders), per-gene blend, and backcross over the 16-gene four-block genome — previews the child's genes block-coloured by donor parent, and seeds hybrid founders into a world alongside both parents' canonical founders, where the frozen sim's own fission and mutation propagate the crossed genome. Honesty limits, stated in the panel itself: the child lives in its host species' slot and wears the host's body plan and telemetry identity (there is no seventh species slot); parentage is recorded JS-side and compositions are labelled 'hybrid composition' in the scene recipe; per-creature sterility inside the sim cannot be expressed at this layer, so a sterile cross honestly means specimen-only — registered and previewed, never seeded. The scene lab's canonical-genome check is extended to registered hybrid definitions (a hybrid genome is admitted only if it is exactly the recorded cross of its recorded parents), never bypassed. Flora remains a resource field with no genome and is never a hybrid parent. Research preview only; not a release.",
+  "notes": "R283 integrated candidate: a shared loading-progress indicator for the whole EvoForge surface set (EvoForge-private #42, an early-landed piece of the board-wide corrective programme). One component — createEfLoading in src/ui/chrome.mjs — three honest treatments. ALife (the felt need): the component is injected verbatim into the shell and driven by weighted stages that complete only on the load path's real events (graphics probe resolves; world data prepared; ecosystem built; simulation backend initialised, which is where the compiled.wasm fetch and compile happen inside the backend worker; first frame rendered), so the bar never creeps on a timer and reaches 100% only when the first frame is on screen; world resets show it again, watched on the shell's own reset epoch and phase. Launcher and Mosaic (Craft Lab and the other variants): the same component in a threshold-gated indeterminate boot form — it appears only if boot takes longer than about 300ms and is dismissed at each surface's real completion point (the launcher's initial graphics check settling; the Mosaic session bootstrap's first population render) — fast loads show nothing, and no surface invents stages it cannot measure. The indicator is a native progressbar (aria-valuenow only when determinate, the current stage as its value text), theme-aware, and stills under prefers-reduced-motion. compiled.wasm and simulation semantics are unchanged. Research preview only; not a release.",
   "arenaVersion": "0.1.0-rdte.56"
 }

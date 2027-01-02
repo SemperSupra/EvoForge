@@ -1,4 +1,4 @@
-// INTEGRATION RE-POINT (r281, 2027-01-02): pins advanced to the r281 candidate (ALife chain …demo-nav-r272 then hybrid-founders-r281 patch; qualification r281-integrated-hybrid-founders-research-not-release; EvoForge-private #41). Assertions otherwise unchanged.
+// INTEGRATION RE-POINT (r283, 2027-01-02): pins advanced to the r283 candidate (ALife chain …hybrid-founders-r281 then loading-progress-r283 patch; qualification r283-integrated-loading-progress-research-not-release; EvoForge-private #42). Assertions otherwise unchanged.
 // R270 card-activation probe (EvoForge-private #33 comment 8066785983 —
 // the owner, checking the r269 preview: the launcher cards "look like
 // and act like buttons but don't do anything"):
@@ -49,14 +49,14 @@ const expParam=page=>new URL(page.url()).searchParams.get('experience');
 const row1={id:'source-pins',status:'NOT_RUN',errors:[],checks:{}};
 try{
  const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
- assert.equal(H(html),'3de8a79b6e321691f2c29ef45a63eafe272048c8c68efee26cd5d4b86cfde31a','patched ALife hash must stay at the r267 output');
+ assert.equal(H(html),'77675c2e17ab8b426c3fdb5d1902f673185c21c99a3869d4d82943d805de6e3d','patched ALife hash must stay at the r267 output');
  const launcher=await readFile('src/ui/launcher.ts','utf8');
  const styles=await readFile('src/ui/styles.css','utf8');
  const release=JSON.parse(await readFile('public/release.json','utf8'));
  // Re-pointed at r278 (exact-string pin, reason: the integrated
  // candidate's qualification advances one batch; the r270 card
  // activation content this probe guards is unchanged).
- assert.equal(release.qualification,'r281-integrated-hybrid-founders-research-not-release','release.json qualification must be the r278 string');
+ assert.equal(release.qualification,'r283-integrated-loading-progress-research-not-release','release.json qualification must be the r278 string');
  for(const frag of ['launcher-card-link','launcher-card-title','const cardHref=','function syncCardLinks()','void checkGraphics()'])assert.ok(launcher.includes(frag),'launcher missing r270 fragment: '+frag);
  assert.ok(!launcher.includes('launcher-select'),'the dead title button must be gone from the launcher source');
  assert.ok(!styles.includes('.launcher-select'),'the dead title button styles must be gone');

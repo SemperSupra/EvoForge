@@ -1,4 +1,4 @@
-import { decorateMosaicChrome } from "./chrome.mjs";
+import { decorateMosaicChrome, endEfBootLoading } from "./chrome.mjs";
 import type { Candidate, CandidateStatus, GenerationState, Pace, Playback, GASettingsSnapshot } from "../core/types";
 import { paceProfile } from "../core/pace";
 import { renderEvolutionLenses, renderCandidateRadar, readLensLayout, saveLensLayout, type LensState } from "./evolution-lenses";
@@ -166,7 +166,10 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   compactLens.addEventListener("change",()=>{if(el.isConnected)render();});
   document.addEventListener("visibilitychange",()=>{if(!el.isConnected)return;presentationLast=null;stopPresentationTimer();stopHistoryTimer();cancelReadyTimer();render();});
   // First session seed is derived from favorites (if any). App() can't be async, so bootstrap.
-  void startNewSession();
+  // R283 (EvoForge-private #42): the session bootstrap — storage reads,
+  // legacy migration, first population render — is this surface's real
+  // load; the boot loading indicator ends when it settles, either way.
+  void startNewSession().then(()=>endEfBootLoading(),()=>endEfBootLoading());
 
   function workerCountFromPace(p: Pace): number {
     const cores = navigator.hardwareConcurrency || 4;

@@ -4,6 +4,7 @@ import { RESEARCH_ARTICLES, RESEARCH_SOURCES } from "./research-encyclopedia";
 import { DEMO_LIMITATIONS } from "./research-limitations";
 import { mountTeachingModel } from "./research-visuals";
 import { buildDemoNav, demoNavLang } from "./demo-nav";
+import { endEfBootLoading } from "./chrome.mjs";
 
 type Action = {readonly label:string;readonly href:string};
 export type Demo = {id:string;title:string;category:"life"|"art"|"archive";description:string;features:readonly string[];requirement:string;preview:"arena"|"craft"|"motif"|"emblem"|"mosaic"|"legacy";actions:readonly Action[]};
@@ -193,5 +194,10 @@ export function mountLauncher(root:HTMLElement){
  // Do not request a graphics adapter on touch devices without explicit consent.
  // CPU routes are independent of graphics admission; never pre-load the Arena.
  const touch=(window.matchMedia?.("(pointer: coarse)")?.matches??false)||/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.maxTouchPoints>0;
- if(!touch)void checkGraphics();
+ // R283 (EvoForge-private #42): the boot loading indicator ends at the
+ // launcher's real completion point — the initial graphics check
+ // settling on devices where it auto-runs; on touch devices the mount
+ // itself is the whole boot load, so it ends here.
+ if(!touch)void checkGraphics().finally(()=>endEfBootLoading());
+ else endEfBootLoading();
 }
