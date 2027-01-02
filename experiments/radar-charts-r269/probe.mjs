@@ -1,3 +1,4 @@
+// INTEGRATION RE-POINT (r281, 2027-01-02): pins advanced to the r281 candidate (ALife chain …demo-nav-r272 then hybrid-founders-r281 patch; qualification r281-integrated-hybrid-founders-research-not-release; EvoForge-private #41). Assertions otherwise unchanged.
 // R269 radar-charts probe (EvoForge-private #33 comment 8063979683 —
 // the radar investigation, plan vs shipped; owner disposition
 // 2026-12-25: build the chart fixes F-B and F-C):
@@ -24,7 +25,7 @@ const root=process.cwd(),out=resolve('radar-charts-r269-evidence'),H=b=>createHa
 await mkdir(out,{recursive:true});
 const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
 // INTEGRATION RE-POINT (r272, 2026-12-25): hash assert re-pointed exact-hash to the r272 output 9099ff40… (demo-nav-r272 patch chained after the r267 patch; the r269 radar content this probe guards is unchanged, EvoForge-private #35).
-assert.equal(H(html),'9099ff40404d5ac378391ea904812da18a22e2be11b5bad84d16129027a71018','patched ALife hash must stay at the r272 output');
+assert.equal(H(html),'3de8a79b6e321691f2c29ef45a63eafe272048c8c68efee26cd5d4b86cfde31a','patched ALife hash must stay at the r272 output');
 const lenses=await readFile('src/ui/evolution-lenses.ts','utf8');
 for(const frag of ['class:"radar-scale-label"','class:"radar-radius-label"','class:"radar-angle-caption"','"Perimeter: "+names[angle]+" angle scale"'])assert.ok(lenses.includes(frag),'missing F-B/F-C source fragment: '+frag);
 async function serveRoot(dir){

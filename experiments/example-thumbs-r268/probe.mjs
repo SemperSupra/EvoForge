@@ -1,3 +1,4 @@
+// INTEGRATION RE-POINT (r281, 2027-01-02): pins advanced to the r281 candidate (ALife chain …demo-nav-r272 then hybrid-founders-r281 patch; qualification r281-integrated-hybrid-founders-research-not-release; EvoForge-private #41). Assertions otherwise unchanged.
 // R268 example-thumbs probe (EvoForge-private #33 comment 8063806552 —
 // the owner, checking the r267 preview: the mosaics on the intro page
 // should be examples from that type of mosaic; scope extended by the
@@ -66,7 +67,7 @@ try{
  // candidate's qualification advances one batch (r278); the r268 covers
  // content this probe guards is unchanged). Previously re-pointed at
  // r271 for the r272 candidate, same pattern.
- assert.equal(release.qualification,'r278-integrated-color-cycling-research-not-release','release.json qualification must be the r278 string');
+ assert.equal(release.qualification,'r281-integrated-hybrid-founders-research-not-release','release.json qualification must be the r278 string');
  for(const id of IDS)assert.ok(launcher.includes('src="./examples/\'+d.id+\'.webp"'),'launcher must wire the example asset for '+id);
  assert.ok(launcher.includes('EXAMPLE_ALT'),'launcher must carry the trilingual EXAMPLE_ALT record');
  assert.ok(!launcher.includes('Inline, lightweight illustrative covers'),'the old illustrative-cover code must be gone');

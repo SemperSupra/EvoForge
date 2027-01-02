@@ -1,3 +1,4 @@
+// INTEGRATION RE-POINT (r281, 2027-01-02): pins advanced to the r281 candidate (ALife chain …demo-nav-r272 then hybrid-founders-r281 patch; qualification r281-integrated-hybrid-founders-research-not-release; EvoForge-private #41). Assertions otherwise unchanged.
 // R267 polish probe (EvoForge-private #31 comment 8062212360 — Paco's
 // delegated checklist run on the r266 preview; owner disposition
 // 2026-12-25 10:43 CET: fix all three CONCERNs, then the owner's
@@ -28,7 +29,7 @@ import assert from 'node:assert/strict';import {chromium} from '@playwright/test
 const root=process.cwd(),out=resolve('polish-r267-evidence'),H=b=>createHash('sha256').update(b).digest('hex');
 await mkdir(out,{recursive:true});const html=await readFile('paired/r197/dist/experiences/alife/index.html','utf8');
 // INTEGRATION RE-POINT (r272, 2026-12-25): hash assert re-pointed exact-hash to the r272 output 9099ff40… (demo-nav-r272 patch chained after this batch's patch; the r267 polish content this probe guards is unchanged, EvoForge-private #35).
-assert.equal(H(html),'9099ff40404d5ac378391ea904812da18a22e2be11b5bad84d16129027a71018','patched ALife hash');
+assert.equal(H(html),'3de8a79b6e321691f2c29ef45a63eafe272048c8c68efee26cd5d4b86cfde31a','patched ALife hash');
 for(const frag of ['document.body.appendChild(menu)',"if(pauseSaved)showToast('World setup saved on this device')",'requestAnimationFrame(()=>{setTimeout(()=>{t.remove();},5000);});',"menu.style.bottom=up?(window.innerHeight-r.top+4)+'px':'auto'"])assert.ok(html.includes(frag),'missing fragment: '+frag);
 // Page-hide checkpoint writes stay toast-free by design (checked in
 // this batch): both handlers call saveCheckpoint('page-hide')

@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "0.2.0-rdte.256",
   "channel": "research-only",
-  "qualification": "r278-integrated-color-cycling-research-not-release",
+  "qualification": "r281-integrated-hybrid-founders-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,6 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "R278 integrated candidate: color cycling for the Craft Lab (mosaic@3.0.0) only — a candidate whose palette carries an authored cycle track (ravenna, andalusian, marine: the lightness-ordered cool slots 1/3/6) animates within its generation by rotating the track colors through a palette LUT over the candidate's immutable index map (BlendShift interpolation, prime-ring 12/13/17 phase offsets so grid neighbours never pulse in sync); all other slots and palettes stay static, and the static frame is byte-identical to the pre-cycling render. Motion is a genome trait: genes 24..27 carry range, rate, direction and ping-pong (genome grew 24 -> 28; legacy 24-gene genomes decode with hand-set defaults — full range, 0.5 steps/s, forward, wrap — and are repaired to 28 genes at load), so the r271 favorites star selects for pleasing motion with no change to the selection model. Focus view animates first; the grid animates under the same loop within the measured frame budget (see the r278 probe). Animation respects prefers-reduced-motion. ALife bytes and wasm are unchanged; Arena untouched. Research preview only; not a release.",
+  "notes": "R281 integrated candidate: Hybrid Founders for ALife (seed layer only; compiled.wasm and simulation semantics unchanged). Beside the scene lab, a Hybrid Founders panel crosses two of the six creature archetypes at the genome level — block splice, directional (traits+physio donor vs affinity/diet donor, both orders), per-gene blend, and backcross over the 16-gene four-block genome — previews the child's genes block-coloured by donor parent, and seeds hybrid founders into a world alongside both parents' canonical founders, where the frozen sim's own fission and mutation propagate the crossed genome. Honesty limits, stated in the panel itself: the child lives in its host species' slot and wears the host's body plan and telemetry identity (there is no seventh species slot); parentage is recorded JS-side and compositions are labelled 'hybrid composition' in the scene recipe; per-creature sterility inside the sim cannot be expressed at this layer, so a sterile cross honestly means specimen-only — registered and previewed, never seeded. The scene lab's canonical-genome check is extended to registered hybrid definitions (a hybrid genome is admitted only if it is exactly the recorded cross of its recorded parents), never bypassed. Flora remains a resource field with no genome and is never a hybrid parent. Research preview only; not a release.",
   "arenaVersion": "0.1.0-rdte.56"
 }
