@@ -88,7 +88,11 @@ try{
  const state=await page.evaluate(()=>({key:localStorage.getItem("evoforge:mosaic-selection-v1"),lib:document.querySelector(".lib-count")?.textContent?.trim()}));
  check("migration/pick-becomes-library-favorite",state.lib==="1",JSON.stringify(state));
  check("migration/key-consumed-skip-dropped",state.key===null,JSON.stringify(state));
- await page.getByRole("button",{name:/Library/}).click();
+ // R279 re-point (locator precision only; assertions unchanged):
+ // the Hybrid Lab's per-child "Save to Library" buttons also match
+ // the loose /Library/ regex — target the header toggle by its
+ // exact accessible name.
+ await page.getByRole("button",{name:"Library",exact:true}).click();
  await page.waitForSelector('[aria-label="Favorites library"]');
  const libText=await page.evaluate(()=>document.querySelector('[aria-label="Favorites library"]')?.textContent||"");
  check("migration/record-labelled-migrated",/migrated favorite/.test(libText),libText.slice(0,160));

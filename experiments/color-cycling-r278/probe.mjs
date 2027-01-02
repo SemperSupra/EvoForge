@@ -100,7 +100,9 @@ const changedIdx = (a, b) => { const out = []; for (let i = 0; i < a.length; i++
   // recipe carries 28 genes.
   await page.locator(".grid .card .fav-overlay").first().click();
   await page.waitForFunction(() => document.querySelector(".lib-count")?.textContent?.trim() === "1", null, { timeout: 15000 });
-  await page.getByRole("button", { name: /Library/ }).click();
+  // R279 re-point (locator precision only): exact accessible name,
+  // so the Hybrid Lab's "Save to Library" buttons cannot collide.
+  await page.getByRole("button", { name: "Library", exact: true }).click();
   await page.waitForSelector('[aria-label="Favorites library"]');
   const dlPromise = page.waitForEvent("download", { timeout: 15000 });
   await page.getByRole("button", { name: "Export JSON" }).click();
