@@ -219,6 +219,15 @@ try{
  const libBadge=await page.evaluate(()=>document.querySelector('.lib-count')?.textContent??null);
  rowB2.checks.libraryBadge=libBadge;
  assert.equal(libBadge,'1','Library must carry the favorites count after a save');
+ // R279 re-point (EvoForge-private #36; assertions not weakened):
+ // the default lens state now carries the saturation filter ring
+ // (diagnostic 8313088597) and the funnel's Human picks stage sits
+ // downstream of filter rings, so a favorite below the threshold is
+ // filtered out of the stage this oracle reads. Remove the default
+ // ring through the UI's own control — restoring the no-filter
+ // funnel this oracle was written against — then assert as before.
+ await page.getByRole('button',{name:'Remove Saturation ring 1'}).click();
+ await page.waitForFunction(()=>![...document.querySelectorAll('.lens-stage-list button')].some(b=>/^Saturation/.test(b.textContent||'')),null,{timeout:15000});
  const rowState=await page.evaluate(()=>({actions:document.querySelectorAll('.candidate-actions').length,verbs:[...document.querySelectorAll('.grid .card button')].filter(b=>/^(Pick|Unpick|Skip|Unskip)$/.test(b.getAttribute('aria-label')||'')).length,funnel:[...document.querySelectorAll('.lens-stage-list button')].map(b=>b.textContent||'')}));
  assert.equal(rowState.actions,0,'the candidate-actions row must not exist');
  assert.equal(rowState.verbs,0,'Pick/Skip verbs must not exist on cards');
