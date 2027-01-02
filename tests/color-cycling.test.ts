@@ -137,6 +137,76 @@ test("prime-ring phase offsets keep grid neighbours out of sync", () => {
   for (const p of phases) { expect(p).toBeGreaterThanOrEqual(0); expect(p).toBeLessThan(3); }
 });
 
+// Draw-compatibility (remedy (b), EvoForge-private #36): the legacy
+// 24-gene GA semantics are pinned by the reference oracle below — the
+// r272 lineage's mutate/crossover, verbatim. The 28-gene engine must
+// reproduce the oracle's legacy outcome AND consume the shared stream
+// identically, so recorded populations regenerate bit-identically;
+// the animation genes evolve on their private content-keyed stream.
+const legacyMutate = (g: Uint16Array, rng: () => number, rate: number) => {
+  const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+  const div = (a: number, b: number) => Math.floor(a / b);
+  const a = g.slice(), categories = new Set([0, 1, 5, 10, 11, 16, 17, 20, 21, 23]);
+  for (let i = 0; i < a.length; i++) { if (rng() >= rate) continue; if (categories.has(i)) { if (rng() < .18) a[i] = div(rng() * 65536, 1); } else if (i === 14 || i === 15) { if (rng() < .10) a[i] = div(rng() * 65536, 1); } else a[i] = clamp(a[i] + div(rng() * 24577, 1) - 12288, 0, 65535); }
+  if (rate > 0 && a.every((v, i) => v === g[i])) { const i = [2, 4, 6, 8, 9, 12, 13, 18, 19, 22][div(rng() * 10, 1)]; a[i] = a[i] < 32768 ? Math.min(65535, a[i] + 8192) : Math.max(0, a[i] - 8192); }
+  return a;
+};
+const legacyCrossover = (a: Uint16Array, b: Uint16Array, rng: () => number) => {
+  const out = a.slice();
+  for (const [lo, hi] of [[0, 2], [2, 6], [6, 12], [12, 16], [16, 18], [18, 24]]) if (rng() < .5) out.set(b.subarray(lo, hi), lo);
+  return out;
+};
+
+test("mutate is draw-compatible with the legacy 24-gene lineage", () => {
+  const ga = { pickN: 4, mutationRate: 0.22, crossoverRate: 0.7, newBloodRate: 0.2, longevityMin: 3, longevityMax: 7 };
+  for (const seed of [7, 99, 123456, 271828]) {
+    const src = new XorShift32(seed);
+    for (let trial = 0; trial < 8; trial++) {
+      const genome = randomGenome(src, 28);
+      const rOracle = new XorShift32(seed * 31 + trial), rEngine = new XorShift32(seed * 31 + trial);
+      const expected = legacyMutate(genome.slice(0, 24), () => rOracle.nextFloat01(), ga.mutationRate);
+      const actual = engine.mutate(genome, () => rEngine.nextFloat01(), ga);
+      expect(Array.from(actual.slice(0, 24))).toEqual(Array.from(expected));
+      // Identical shared-stream consumption: the next draws agree.
+      expect(rEngine.nextFloat01()).toBe(rOracle.nextFloat01());
+      expect(rEngine.nextFloat01()).toBe(rOracle.nextFloat01());
+    }
+  }
+});
+
+test("crossover is draw-compatible with the legacy 24-gene lineage", () => {
+  const ga = { pickN: 4, mutationRate: 0.22, crossoverRate: 0.7, newBloodRate: 0.2, longevityMin: 3, longevityMax: 7 };
+  for (const seed of [7, 99, 123456, 271828]) {
+    const src = new XorShift32(seed);
+    for (let trial = 0; trial < 8; trial++) {
+      const a = randomGenome(src, 28), b = randomGenome(src, 28);
+      const rOracle = new XorShift32(seed * 17 + trial), rEngine = new XorShift32(seed * 17 + trial);
+      const expected = legacyCrossover(a.slice(0, 24), b.slice(0, 24), () => rOracle.nextFloat01());
+      const actual = engine.crossover(a, b, () => rEngine.nextFloat01(), ga);
+      expect(Array.from(actual.slice(0, 24))).toEqual(Array.from(expected));
+      expect(rEngine.nextFloat01()).toBe(rOracle.nextFloat01());
+    }
+  }
+});
+
+test("animation genes still mutate and cross over on their private stream", () => {
+  const ga = { pickN: 4, mutationRate: 1, crossoverRate: 0.7, newBloodRate: 0.2, longevityMin: 3, longevityMax: 7 };
+  const src = new XorShift32(4242);
+  let mutated = 0, inherited = 0, retained = 0;
+  for (let trial = 0; trial < 32; trial++) {
+    const a = randomGenome(src, 28), b = randomGenome(src, 28);
+    const rng = new XorShift32(trial + 1);
+    const m = engine.mutate(a, () => rng.nextFloat01(), ga);
+    if (Array.from(m.slice(24)).some((v, i) => v !== a[24 + i])) mutated++;
+    const x = engine.crossover(a, b, () => rng.nextFloat01(), ga);
+    if (Array.from(x.slice(24)).every((v, i) => v === b[24 + i])) inherited++;
+    else if (Array.from(x.slice(24)).every((v, i) => v === a[24 + i])) retained++;
+  }
+  expect(mutated).toBeGreaterThan(24);
+  expect(inherited).toBeGreaterThan(4);
+  expect(retained).toBeGreaterThan(4);
+});
+
 test("GA operations preserve the 28-gene length and tolerate legacy parents", () => {
   const ga = { pickN: 4, mutationRate: 0.5, crossoverRate: 0.7, newBloodRate: 0.2, longevityMin: 3, longevityMax: 7 };
   const rng = new XorShift32(1234);

@@ -1,4 +1,5 @@
 import type { CandidateEngine, EngineConfig } from "../types";
+import { XorShift32, mixU32 } from "../../core/prng";
 
 // Canonical CPU mosaic: fixed world geometry, independent subject, technique and material.
 // No canvas rasterization, random global state or transcendental pixel math.
@@ -39,6 +40,11 @@ export const CYCLE_TRACKS: readonly (readonly number[] | null)[] = [
 // full-track range, 0.5 steps/second, forward, wrap (no ping-pong).
 // The u16 values below decode to exactly those under decode's v().
 export const ANIM_DEFAULT_GENES: readonly number[] = [57344, 14336, 16384, 16384];
+// Private RNG stream for the animation genes, seeded from genome
+// content (post-mutation legacy genes + the incoming animation genes).
+// Deterministic per genome, distinct across genomes, and disjoint from
+// the shared GA stream — see the draw-compatibility note on mutate.
+const animStream=(a:Uint16Array,g:Uint16Array)=>{let h=0x9e3779b9;for(let i=0;i<24&&i<a.length;i++)h=mixU32(h,a[i]);for(let i=24;i<g.length;i++)h=mixU32(h,(g[i]^0x85ebca6b)>>>0);const s=new XorShift32(h);return ()=>s.nextFloat01();};
 const clamp=(x:number,a:number,b:number)=>Math.min(b,Math.max(a,x));
 const div=(a:number,b:number)=>Math.floor(a/b);
 const mod=(a:number,b:number)=>a-div(a,b)*b;
@@ -204,8 +210,18 @@ export const mosaicEngine_v3:CandidateEngine={
  // after every breed operation, and the app normalizes stored genomes
  // through it at load, so the population is uniformly 28 genes.
  repair(g){if(g.length===28)return g.slice();if(g.length===24){const out=new Uint16Array(28);out.set(g);out.set(ANIM_DEFAULT_GENES,24);return out;}return g.slice();},
- mutate(g,rng,ga){const a=g.slice(),rate=clamp(ga.mutationRate,0,1),categories=new Set([0,1,5,10,11,16,17,20,21,23,26,27]);for(let i=0;i<a.length;i++){if(rng()>=rate)continue;if(categories.has(i)){if(rng()<.18)a[i]=div(rng()*65536,1);}else if(i===14||i===15){if(rng()<.10)a[i]=div(rng()*65536,1);}else a[i]=clamp(a[i]+div(rng()*24577,1)-12288,0,65535);}if(rate>0&&a.every((v,i)=>v===g[i])){const i=[2,4,6,8,9,12,13,18,19,22,24,25][div(rng()*12,1)];a[i]=a[i]<32768?Math.min(65535,a[i]+8192):Math.max(0,a[i]-8192);}return a;},
- crossover(a,b,rng){const out=a.slice();for(const [lo,hi] of [[0,2],[2,6],[6,12],[12,16],[16,18],[18,24],[24,28]])if(hi<=out.length&&rng()<.5)out.set(b.subarray(lo,hi),lo);return out;}
+ // R278 draw-compatibility (EvoForge-private #36, remedy (b)): the
+ // legacy range (genes 0..23) consumes the shared GA stream EXACTLY as
+ // the 24-gene lineage did — same draws, same order, same categories,
+ // same forced-change list and modulus — so recorded populations (the
+ // r268 example lineage, seed 123456789) regenerate bit-identically.
+ // The animation genes (24..27) evolve on a PRIVATE stream seeded from
+ // genome content (animStream below): they still mutate (genes 26/27
+ // keep their category-reset semantics, 24/25 their jitter) and cross
+ // over as a block on a content-keyed coin, but they can never shift
+ // the shared stream, so no animation draw can perturb a legacy gene.
+ mutate(g,rng,ga){const a=g.slice(),rate=clamp(ga.mutationRate,0,1),categories=new Set([0,1,5,10,11,16,17,20,21,23]),legacy=Math.min(24,a.length);for(let i=0;i<legacy;i++){if(rng()>=rate)continue;if(categories.has(i)){if(rng()<.18)a[i]=div(rng()*65536,1);}else if(i===14||i===15){if(rng()<.10)a[i]=div(rng()*65536,1);}else a[i]=clamp(a[i]+div(rng()*24577,1)-12288,0,65535);}if(rate>0){let unchanged=true;for(let i=0;i<legacy;i++)if(a[i]!==g[i]){unchanged=false;break;}if(unchanged){const i=[2,4,6,8,9,12,13,18,19,22][div(rng()*10,1)];a[i]=a[i]<32768?Math.min(65535,a[i]+8192):Math.max(0,a[i]-8192);}}if(a.length>24){const local=animStream(a,g);for(let i=24;i<a.length;i++){if(local()>=rate)continue;if(i===26||i===27){if(local()<.18)a[i]=div(local()*65536,1);}else a[i]=clamp(a[i]+div(local()*24577,1)-12288,0,65535);}}return a;},
+ crossover(a,b,rng){const out=a.slice();for(const [lo,hi] of [[0,2],[2,6],[6,12],[12,16],[16,18],[18,24]])if(hi<=out.length&&rng()<.5)out.set(b.subarray(lo,hi),lo);if(out.length>=28&&b.length>=28){let h=0x51c0ffee;for(let i=24;i<28;i++){h=mixU32(h,a[i]);h=mixU32(h,b[i]);}if(new XorShift32(h).nextFloat01()<.5)out.set(b.subarray(24,28),24);}return out;}
 };
 
 // Structural phenotype signature, not an aesthetic score or an exact pixel oracle.
