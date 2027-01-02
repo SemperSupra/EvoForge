@@ -335,3 +335,22 @@ button, select { font: inherit; }
 .demo-nav-current{background:rgba(38,135,123,.16);font-weight:650;cursor:default}
 .demo-nav-current:hover{background:rgba(38,135,123,.16)}
 .demo-nav .ef-settings-trigger{margin-inline-start:auto;flex:0 0 auto}
+
+/* R279 (EvoForge-private #38): the Hybrid Lab — cross-breeding
+   experiment surface below the lenses. A comparison grid of child
+   cards, one per cross mode, all from the same fixed parent pair;
+   the control cluster (two parent selects, fertility, vigor) sits
+   BELOW the grid, centered — the video-tool pattern from the
+   owner's 2027-01-02 design direction for new UI. Sizes are in
+   relative units; card canvases are fluid (width 100%, height
+   auto) over their fixed render buffer, like the main grid. */
+.hybrid-lab{padding:.65rem .75rem;border-top:1px solid rgba(127,127,127,.35)}
+.hybrid-lab h2{font-size:1.05rem;margin:.2rem 0 .35rem}
+.hybrid-controls{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;justify-content:center;margin:.6rem 0 .2rem}
+.hybrid-controls select{max-width:100%}
+.hybrid-children{display:grid;grid-template-columns:repeat(auto-fill,minmax(13.75rem,1fr));gap:.65rem;margin-top:.5rem}
+.hybrid-card{border:1px solid rgba(127,127,127,.4);border-radius:8px;padding:.5rem;display:flex;flex-direction:column;gap:.35rem}
+.hybrid-card canvas{width:100%;height:auto;border-radius:4px;background:rgba(127,127,127,.12)}
+.hybrid-card-title{font-weight:600;font-size:.92rem}
+.hybrid-card button{align-self:flex-start}
+.hybrid-refusal{border:1px solid rgba(180,60,60,.55);border-radius:8px;padding:.5rem .65rem;font-size:.9rem}

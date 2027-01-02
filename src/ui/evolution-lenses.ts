@@ -5,6 +5,20 @@ type Preview = { w:number; h:number; rgba:Uint8ClampedArray; status:"gen"|"ready
 type Metric = "brightness"|"contrast"|"saturation"|"edge";
 type Metrics = Record<Metric,number>;
 export type LensState = { ringsOpen:boolean; radarOpen:boolean; selected:string|null; filters: {metric:Metric;minimum:number}[]; stage:number; angleMetric?:Metric; radiusMetric?:Metric; layout?:'auto'|'stages'|'lanes'|'rings'; radarPlot?:boolean; leftWidth?:number;rightWidth?:number;combined?:boolean;pipelineMode?:'walkthrough'|'live'; stageMs?:number;radarCluster?:string;radarDisplay?:"clusters"|"individual" };
+// R279 (EvoForge-private #36, diagnostic 8313088597): one metric filter
+// ring is active by default. Without any filter the pipeline funnel is
+// degenerate in unattended flow — every candidate reaches Eligible and
+// the ring distribution sits at [0,0,16,0] for whole sessions, so the
+// rings carried no information. Saturation at the filter row's own 40%
+// threshold was measured (4 seeds x 8 generations, plus a 2-seed
+// confirmation sweep) as the only candidate metric whose 40% split
+// keeps BOTH sides of the filter stage populated in every generation;
+// brightness and contrast each saturate to a full pass in some
+// generations, and edge (max observed 0.305) would pass nobody.
+// Saturation also has the widest spread of the four metrics. The user
+// can remove or replace the ring in the filter row at any time.
+export const DEFAULT_LENS_FILTER: {metric:Metric;minimum:number} = { metric: "saturation", minimum: 0.4 };
+export const defaultLensFilters = (): {metric:Metric;minimum:number}[] => [{ ...DEFAULT_LENS_FILTER }];
 const names:Record<Metric,string>={brightness:"Brightness",contrast:"Contrast",saturation:"Saturation",edge:"Edge variation"};
 const keys=Object.keys(names) as Metric[];
 const cache=new WeakMap<Uint8ClampedArray,Metrics>();
@@ -46,7 +60,11 @@ export function lensStages(candidates:Candidate[],previews:Map<string,Preview>,f
 export function ringMembership(stages:ReturnType<typeof lensStages>){
  return stages.flatMap((s,i)=>{const next=new Set(stages[i+1]?.ids??[]);return s.ids.filter(id=>!next.has(id)).map(id=>({id,ring:i}));});
 }
-export function populationProjection(m:Metrics,angleMetric:Metric="brightness",radiusMetric:Metric="contrast"){
+// R279 (#36 diagnostic 8313088597): the default angle axis is
+// saturation — the widest-spread of the four raster metrics — instead
+// of brightness, one of the two most concentrated. Radius stays
+// contrast. Both remain user-selectable per view.
+export function populationProjection(m:Metrics,angleMetric:Metric="saturation",radiusMetric:Metric="contrast"){
  // Angle has a seam; use a 270 degree sweep to distinguish minimum and maximum.
  const angle=(-135+270*m[angleMetric])*Math.PI/180;
  return {x:Math.cos(angle)*m[radiusMetric],y:Math.sin(angle)*m[radiusMetric]};
@@ -93,7 +111,7 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
    else{const n=svg("text",{x:0,y:3,"text-anchor":"middle","font-size":7,fill:"white","pointer-events":"none"});n.textContent=String(candidates.findIndex(c=>c.id===id)+1);g.append(n);}
    g.addEventListener("click",()=>onInspect(id));g.addEventListener("keydown",e=>{const key=(e as KeyboardEvent).key;if(key==="Enter"||key===" "){e.preventDefault();onInspect(id);}});chart.append(g);
  };
- const angleMetric=state.angleMetric??"brightness",radiusMetric=state.radiusMetric??"contrast";
+ const angleMetric=state.angleMetric??"saturation",radiusMetric=state.radiusMetric??"contrast";
  const points:{x:number;y:number;id:string}[]=[];
  if(state.combined){for(const f of [0,.25,.5,.75,1]){const a=(-135+270*f)*Math.PI/180;map.append(svg("line",{x1:160,y1:160,x2:160+145*Math.cos(a),y2:160+145*Math.sin(a),stroke:"currentColor","stroke-opacity":.16}));}}
  stages.forEach((s,i)=>{const radius=radiusAt(i);map.append(svg("circle",{cx:160,cy:160,r:radius,fill:"none",stroke:colors[i%colors.length],"stroke-width":i===state.stage?3:1.5}));});
@@ -136,10 +154,10 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
  const pending=candidates.filter(c=>(membership.get(c.id)??0)===0);
  const selectors=document.createElement("div");selectors.className="lens-stage-list";
  const axis=(label:string,value:Metric,change:(k:Metric)=>void)=>{const s=document.createElement("select");s.setAttribute("aria-label",label);s.dataset.lensFocus="metric-"+label;for(const k of keys){const o=document.createElement("option");o.value=k;o.textContent=label+": "+names[k];s.append(o);}s.value=value;s.onchange=()=>{change(s.value as Metric);onChange();};return s;};
- const angle=state.angleMetric??"brightness",radius=state.radiusMetric??"contrast";
+ const angle=state.angleMetric??"saturation",radius=state.radiusMetric??"contrast";
  selectors.append(axis("Angle",angle,k=>state.angleMetric=k),axis(state.combined?"Marker size":"Radius",radius,k=>state.radiusMetric=k));(state.combined?rings:radar).append(selectors);
  radar.append(make("p","Measured coordinates and stage colors are preserved. Nearby points are grouped; select a group to inspect its members."));
- const radarMode=document.createElement("select");radarMode.setAttribute("aria-label","Radar display");radarMode.dataset.lensFocus="radar-display";for(const [v,label] of [["clusters","Group nearby points"],["individual","Individual thumbnails"]]){const o=document.createElement("option");o.value=v;o.textContent=label;radarMode.append(o);}radarMode.value=state.radarDisplay??"clusters";radarMode.onchange=()=>{state.radarDisplay=radarMode.value==="individual"?"individual":"clusters";state.radarCluster=undefined;onChange();};radar.append(radarMode);
+ const radarMode=document.createElement("select");radarMode.setAttribute("aria-label","Radar display");radarMode.dataset.lensFocus="radar-display";for(const [v,label] of [["clusters","Group nearby points"],["individual","Individual thumbnails"]]){const o=document.createElement("option");o.value=v;o.textContent=label;radarMode.append(o);}radarMode.value=state.radarDisplay??"individual";radarMode.onchange=()=>{state.radarDisplay=radarMode.value==="individual"?"individual":"clusters";state.radarCluster=undefined;onChange();};radar.append(radarMode);
  const chart=svg("svg",{viewBox:"0 0 320 320",role:"group","aria-label":"Population radar candidate positions"});
  for(const f of [.25,.5,.75,1])chart.append(svg("circle",{cx:160,cy:160,r:130*f,fill:"none",stroke:"currentColor","stroke-opacity":.25}));
  for(const f of [0,.25,.5,.75,1]){const a=(-135+270*f)*Math.PI/180;chart.append(svg("line",{x1:160,y1:160,x2:160+130*Math.cos(a),y2:160+130*Math.sin(a),stroke:"currentColor","stroke-opacity":.25}));const t=svg("text",{x:160+145*Math.cos(a),y:164+145*Math.sin(a),"text-anchor":"middle","font-size":9,fill:"currentColor"});t.textContent=String(f*100);chart.append(t);}
@@ -159,7 +177,12 @@ export function renderEvolutionLenses(candidates:Candidate[],previews:Map<string
   const point={id:c.id,x:160+130*q.x,y:160+130*q.y,ring:i};measured.push(point);descriptions.set(c.id,desc);
   const b=button(String(candidates.findIndex(v=>v.id===c.id)+1)+" · "+stages[i].label,()=>onInspect(c.id));b.title=desc;b.setAttribute("aria-label",desc);b.dataset.radarCandidate=c.id;b.dataset.ring=String(i);roster.append(b);
  }
- const clusters=radarClusters(measured),individual=state.radarDisplay==="individual";
+ // R279 (#36 diagnostic 8313088597): the default display is
+ // "individual" — at the old "clusters" default the population merged
+ // into one aggregate glyph in 31 of 32 measured generations and the
+ // radar looked static. "clusters" remains selectable in the control
+ // above; only the default changed.
+ const clusters=radarClusters(measured),individual=state.radarDisplay!=="clusters";
  chart.dataset.clusterCount=String(clusters.length);chart.dataset.measuredCount=String(measured.length);chart.dataset.display=individual?"individual":"clusters";
  const groups=document.createElement("section");groups.className="radar-cluster-inspector";groups.setAttribute("aria-label","Radar groups");
  if(individual){

@@ -1,7 +1,7 @@
 import { decorateMosaicChrome } from "./chrome.mjs";
 import type { Candidate, CandidateStatus, GenerationState, Pace, Playback, GASettingsSnapshot } from "../core/types";
 import { paceProfile } from "../core/pace";
-import { renderEvolutionLenses, renderCandidateRadar, readLensLayout, saveLensLayout, type LensState } from "./evolution-lenses";
+import { renderEvolutionLenses, renderCandidateRadar, readLensLayout, saveLensLayout, defaultLensFilters, type LensState } from "./evolution-lenses";
 import { advanceDisplayedStage, nextStageTime, StageJournal, clampDwell, presentationComplete, type PresentationStage, type PresentationRecord } from "./lens-presentation";
 import { WorkerPool } from "../workers/pool";
 import type { RenderJob, MainMessage } from "../workers/protocol";
@@ -20,6 +20,8 @@ import { CATALOG,HERALDRY_OPTIONS,TECHNIQUES as MOTIF_TECHNIQUES,MATERIALS as MO
 import { validateHeraldry } from "../engines/mosaic/motif-shapes.mjs";
 import { SUBJECTS as CRAFT_FAMILIES,TECHNIQUES as CRAFT_TECHNIQUES,MATERIALS as CRAFT_MATERIALS,PALETTE_NAMES as CRAFT_PALETTES,mosaicNoveltyKey } from "../engines/mosaic/v3";
 import { cycledLut, cycleOffset, phaseForIndex, redrawIndexed, type CycleAnim } from "./color-cycle";
+import { craftTypeOf, craftTypeLabel, compatibility, spliceCross, directionalCross, blendCross, backcrossCross, chimeraPlan, compositeChimera, applyVigor, hybridStream, lineageIdFor, parentEligibility, hybridGenerationOf, type CraftType, type ChimeraPlan, type HybridProvenance } from "../engines/mosaic/hybrids";
+import { u16ToBase64LE } from "../core/genome";
 
 type EngineRef = { engineId: string; engineVersion: string };
 
@@ -94,8 +96,24 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
   let cycleRaf: number | null = null;
   let cycleEpoch = 0;
 
+  // R279 (#38): Hybrid Lab state (the panel builder lives with the
+  // other render helpers below; state is declared here because
+  // startNewSession renders before the App body reaches them).
+  let hybridParentA = "", hybridParentB = "";
+  let hybridSterile = false;
+  let hybridVigor = true;
+  let hybridCurrentChildren: HybridChild[] = [];
+  const hybridRenders = new Map<string, { status: "gen" | "ready" | "err"; rgba?: Uint8ClampedArray; w: number; h: number }>();
+
   const compactLens=window.matchMedia("(max-width: 999px)");
-  const lensState:LensState={ringsOpen:!compactLens.matches,radarOpen:!compactLens.matches,selected:null,filters:[],stage:0,pipelineMode:"walkthrough",...readLensLayout()};
+  // R279 (EvoForge-private #36, diagnostic 8313088597): the default
+  // lens state carries one metric filter ring (saturation >= 40%, see
+  // DEFAULT_LENS_FILTER in evolution-lenses.ts) so ring membership is
+  // informative in unattended flow, and the population radar defaults
+  // to individual points instead of the single merged cluster glyph.
+  // Both are defaults only — the filter row and the radar display
+  // control still offer every alternative, including no filter ring.
+  const lensState:LensState={ringsOpen:!compactLens.matches,radarOpen:!compactLens.matches,selected:null,filters:defaultLensFilters(),stage:0,pipelineMode:"walkthrough",radarDisplay:"individual",...readLensLayout()};
   if(compactLens.matches){lensState.ringsOpen=false;lensState.radarOpen=false;}
   let presentationKey="",presentationElapsed=0,presentationLast:number|null=null,presentationTimer:number|null=null,presentationStarted=false;
   let presentationRecords=new Map<string,PresentationRecord>(),presentationStages=new Map<string,PresentationStage>();
@@ -463,6 +481,241 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     const tctx = f.tmp.getContext("2d"); if (!tctx) return;
     tctx.putImageData(new ImageData(new Uint8ClampedArray(f.rgba), f.w, f.h), 0, 0);
     ctx.drawImage(f.tmp, 0, 0, canvas.width, canvas.height);
+  }
+
+  // R279 (EvoForge-private #38): the Hybrid Lab — cross-breeding
+  // experiment surface for the Craft Lab. Favorites made the parent
+  // pool in r271; this panel is where two parents of DIFFERENT types
+  // are crossed, in every mode, side by side on one fixed pair so the
+  // modes can be judged rather than the luck of a seed. Hybrid
+  // children found new lineages in the Library (provenance.hybrid);
+  // they never enter the GA population, and the crosses themselves
+  // run on private content-seeded streams (engines/mosaic/hybrids.ts)
+  // — the shared GA stream and the recorded lineages are untouched.
+  type HybridParent = { key: string; label: string; genome: Uint16Array; type: CraftType; sterile: boolean; hybridGen: number };
+  type HybridChild = { key: string; mode: string; title: string; genome: Uint16Array; plan: ChimeraPlan | null; provenance: HybridProvenance; childType: CraftType };
+  // (The hybrid state variables themselves are declared with the
+  // other session state above: render() can run before this point of
+  // the App body is reached, via startNewSession's first render.)
+
+  function hybridRoster(): HybridParent[] {
+    if (!craft) return [];
+    const out: HybridParent[] = [];
+    for (const c of gen.candidates) out.push({ key: "cand:" + c.id, label: c.id + " · " + captionFor(c), genome: c.genomeQ16, type: craftTypeOf(c.genomeQ16, engineConfig), sterile: false, hybridGen: 0 });
+    for (const f of libraryItems) {
+      try {
+        const recipe = parseRecipe(f.recipeJson);
+        if (recipe.engineId !== engineRef.engineId || recipe.engineVersion !== engineRef.engineVersion) continue;
+        const genome = normalizeGenome(engine, recipeGenomeU16(recipe));
+        if (genome.length !== engine.spec().genomeLength) continue;
+        const eligibility = parentEligibility(recipe.provenance);
+        out.push({ key: "lib:" + f.id, label: "Library · " + (f.label || f.id), genome, type: craftTypeOf(genome, engineConfig), sterile: !eligibility.eligible, hybridGen: hybridGenerationOf(recipe.provenance) });
+      } catch { /* invalid recipe */ }
+    }
+    return out;
+  }
+
+  function hybridPair(roster: HybridParent[]): [HybridParent, HybridParent] | null {
+    const byKey = new Map(roster.map(p => [p.key, p]));
+    const a = byKey.get(hybridParentA), b = byKey.get(hybridParentB);
+    if (a && b && a.key !== b.key) return [a, b];
+    for (const x of roster) for (const y of roster) {
+      if (x.key === y.key || x.sterile || y.sterile) continue;
+      if (compatibility(x.type, y.type).allowed) { hybridParentA = x.key; hybridParentB = y.key; return [x, y]; }
+    }
+    return null;
+  }
+
+  function hybridChildrenFor(a: HybridParent, b: HybridParent): HybridChild[] {
+    const pairSeed = (() => { let h = 27938; for (const ch of genomeKey(a.genome) + "|" + genomeKey(b.genome)) h = (Math.imul(h ^ ch.charCodeAt(0), 0x01000193)) >>> 0; return h; })();
+    const gen = Math.max(a.hybridGen, b.hybridGen) + 1;
+    const parents = [{ type: a.type, genomeKey: genomeKey(a.genome) }, { type: b.type, genomeKey: genomeKey(b.genome) }];
+    const mk = (mode: string, title: string, genome: Uint16Array, childGen: number, lineageMode: string, extra?: Partial<HybridProvenance>, plan: ChimeraPlan | null = null): HybridChild => {
+      const provenance: HybridProvenance = { mode, lineageId: lineageIdFor(parents[0].genomeKey, parents[1].genomeKey, lineageMode, pairSeed), generation: childGen, sterile: hybridSterile, vigor: hybridVigor, parents, ...extra };
+      const finalGenome = applyVigor(genome, childGen, hybridVigor);
+      return { key: [a.key, b.key, mode, title, "g" + childGen, hybridSterile ? "sterile" : "fertile", hybridVigor ? "vigor" : "plain"].join("|"), mode, title, genome: finalGenome, plan, provenance, childType: craftTypeOf(finalGenome, engineConfig) };
+    };
+    const f1 = directionalCross(a.genome, b.genome);
+    const stream = (salt: string) => hybridStream(a.genome, b.genome, salt);
+    return [
+      mk("splice", "Block splice — liger", spliceCross(a.genome, b.genome), gen, "splice"),
+      mk("directional", "Directional — A structure × B surface", f1, gen, "directional"),
+      mk("directional", "Directional — B structure × A surface", directionalCross(b.genome, a.genome), gen, "directional-rev"),
+      mk("blend", "Per-gene blend", blendCross(a.genome, b.genome, stream("blend")), gen, "blend"),
+      mk("chimera", "Chimera — horizontal bands", f1, gen, "chimera-bands", { partition: "bands" }, chimeraPlan("bands", stream("chimera"))),
+      mk("chimera", "Chimera — quadrants", f1, gen, "chimera-quadrants", { partition: "quadrants" }, chimeraPlan("quadrants", stream("chimera"))),
+      mk("chimera", "Chimera — Voronoi cells", f1, gen, "chimera-voronoi", { partition: "voronoi" }, chimeraPlan("voronoi", stream("chimera:voronoi"))),
+      mk("backcross", "Backcross → A · keeps B surface", backcrossCross(f1, a.genome, "surface"), gen + 1, "directional", { keptGroup: "surface" }),
+      mk("backcross", "Backcross → B · keeps A structure", backcrossCross(f1, b.genome, "structure"), gen + 1, "directional", { keptGroup: "structure" }),
+    ];
+  }
+
+  function paintHybridCanvases() {
+    for (const canvas of el.querySelectorAll<HTMLCanvasElement>("canvas[data-hybrid-child]")) {
+      const entry = hybridRenders.get(canvas.dataset.hybridChild || "");
+      if (!entry || entry.status !== "ready" || !entry.rgba) continue;
+      const ctx = canvas.getContext("2d"); if (!ctx) continue;
+      const tmp = document.createElement("canvas"); tmp.width = entry.w; tmp.height = entry.h;
+      tmp.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(entry.rgba), entry.w, entry.h), 0, 0);
+      ctx.drawImage(tmp, 0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  function ensureHybridRenders(children: HybridChild[], a: HybridParent, b: HybridParent) {
+    const intent = { kind: "thumb" as const, width: 384, height: 216, lod: 2 };
+    for (const child of children) {
+      if (hybridRenders.has(child.key)) continue;
+      hybridRenders.set(child.key, { status: "gen", w: intent.width, h: intent.height });
+      void (async () => {
+        try {
+          if (child.plan) {
+            const [ra, rb] = await Promise.all([
+              renderAuxRGBA({ engineId: engineRef.engineId, engineVersion: engineRef.engineVersion, genomeQ16: a.genome, engineConfig: { ...engineConfig }, intent }),
+              renderAuxRGBA({ engineId: engineRef.engineId, engineVersion: engineRef.engineVersion, genomeQ16: b.genome, engineConfig: { ...engineConfig }, intent })
+            ]);
+            hybridRenders.set(child.key, { status: "ready", rgba: compositeChimera(ra.rgba, rb.rgba, intent.width, intent.height, child.plan), w: intent.width, h: intent.height });
+          } else {
+            const r = await renderAuxRGBA({ engineId: engineRef.engineId, engineVersion: engineRef.engineVersion, genomeQ16: child.genome, engineConfig: { ...engineConfig }, intent });
+            hybridRenders.set(child.key, { status: "ready", rgba: r.rgba, w: r.width, h: r.height });
+          }
+        } catch { hybridRenders.set(child.key, { status: "err", w: intent.width, h: intent.height }); }
+        paintHybridCanvases();
+      })();
+    }
+  }
+
+  async function saveHybridChild(child: HybridChild, a: HybridParent, b: HybridParent) {
+    const prof = paceProfile(pace);
+    const recipe = makeRecipe({
+      engineId: engineRef.engineId,
+      engineVersion: engineRef.engineVersion,
+      genomeQ16: child.genome,
+      engineConfig: { ...engineConfig },
+      renderIntent: { kind: "full", width: 1920, height: 1080, lod: Math.max(2, prof.lod), format: "png" },
+      provenance: {
+        sessionSeed, effectiveSessionSeed, generationIndex, gaSettings: settings,
+        hybrid: child.provenance,
+        ...(child.plan ? { chimera: { partition: child.plan.partition, sites: child.plan.sites, parentGenomes: [u16ToBase64LE(a.genome), u16ToBase64LE(b.genome)] } } : {})
+      }
+    });
+    const rec: FavoriteRecord = { id: crypto.randomUUID(), createdAt: new Date().toISOString(), label: "Hybrid · " + child.title, tags: ["hybrid", child.provenance.mode, CRAFT_PALETTES[child.childType.palette]], recipeJson: recipe };
+    await putFavorite(rec);
+    favGenomeKeys.add(genomeKey(child.genome));
+    libraryItems = [...libraryItems, rec];
+    setLastAction(child.provenance.sterile ? "Hybrid saved to Library (sterile — Library only)" : "Hybrid saved to Library");
+    showToast(child.provenance.sterile ? "Saved — sterile hybrid, Library only" : "Hybrid saved to Library");
+    render();
+  }
+
+  function renderHybridLab(): HTMLElement {
+    const section = document.createElement("section");
+    section.className = "hybrid-lab";
+    section.setAttribute("aria-label", "Hybrid Lab — cross-breeding experiment");
+    const heading = document.createElement("h2");
+    heading.textContent = "Hybrid Lab";
+    // Owner design direction (2027-01-02 19:08): visual-first,
+    // tooltip-over-text for NEW UI — the explanation rides in the
+    // heading's tooltip instead of a text block eating screen space.
+    heading.title = "Two parents of different types, crossed every way at once — the same pair and the same per-mode seeds under each child, so you judge the modes, not the luck. Children found new lineages in the Library; they never join the evolving population.";
+    const sub = document.createElement("span"); sub.className = "small"; sub.textContent = " cross-breeding experiment · EvoForge-private #38";
+    heading.appendChild(sub);
+    section.appendChild(heading);
+    const roster = hybridRoster();
+    const controls = document.createElement("div"); controls.className = "hybrid-controls";
+    const parentSelect = (which: "a" | "b", current: string) => {
+      const label = document.createElement("label");
+      label.append(document.createTextNode(which === "a" ? "Parent A " : "Parent B "));
+      const sel = document.createElement("select");
+      sel.setAttribute("aria-label", which === "a" ? "Hybrid parent A" : "Hybrid parent B");
+      sel.dataset.hybridParent = which;
+      for (const p of roster) {
+        const o = document.createElement("option");
+        o.value = p.key;
+        o.textContent = p.label + " — " + craftTypeLabel(p.type) + (p.sterile ? " · sterile (Library only)" : "");
+        o.disabled = p.sterile;
+        sel.appendChild(o);
+      }
+      sel.value = current;
+      sel.title = "Parents come from the current generation and the Library. Sterile hybrids are listed disabled — they can never be parents (the mule rule).";
+      sel.onchange = () => { if (which === "a") hybridParentA = sel.value; else hybridParentB = sel.value; render(); };
+      label.appendChild(sel);
+      return label;
+    };
+    const pair = hybridPair(roster);
+    controls.append(parentSelect("a", pair?.[0].key ?? ""), parentSelect("b", pair?.[1].key ?? ""));
+    const fertLabel = document.createElement("label");
+    fertLabel.append(document.createTextNode("Fertility "));
+    const fert = document.createElement("select");
+    fert.setAttribute("aria-label", "Hybrid fertility");
+    fert.dataset.hybridFertility = "";
+    for (const [v, t] of [["fertile", "Fertile — may parent"], ["sterile", "Sterile — Library only (mule rule)"]] as const) { const o = document.createElement("option"); o.value = v; o.textContent = t; fert.appendChild(o); }
+    fert.value = hybridSterile ? "sterile" : "fertile";
+    fert.title = "Fertile children may be selected as parents later. Sterile children are saved to the Library but can never parent — the mule rule.";
+    fert.onchange = () => { hybridSterile = fert.value === "sterile"; render(); };
+    fertLabel.appendChild(fert);
+    controls.appendChild(fertLabel);
+    const vigorLabel = document.createElement("label");
+    vigorLabel.title = "Hybrid vigor: an F1 child's continuous trait ranges expand (heterosis); an F2 child's narrow. Categorical traits never move.";
+    const vigorBox = document.createElement("input");
+    vigorBox.type = "checkbox"; vigorBox.checked = hybridVigor; vigorBox.dataset.hybridVigor = "";
+    vigorBox.setAttribute("aria-label", "Hybrid vigor");
+    vigorBox.onchange = () => { hybridVigor = vigorBox.checked; render(); };
+    vigorLabel.append(vigorBox, document.createTextNode(" Hybrid vigor"));
+    controls.appendChild(vigorLabel);
+    // Owner design direction (2027-01-02 19:08): control clusters
+    // for the generative surfaces follow the video-tool pattern —
+    // bottom, centered. The cluster is appended AFTER the comparison
+    // grid (or the refusal note) at the end of this builder.
+    if (!pair) {
+      const note = document.createElement("p"); note.className = "hybrid-refusal";
+      note.textContent = "No compatible different-type pair is available yet — favorite or evolve candidates of two different types (subject, palette or technique), or save hybrids to the Library first.";
+      section.appendChild(note);
+      hybridCurrentChildren = [];
+      section.appendChild(controls);
+      return section;
+    }
+    const [a, b] = pair;
+    const compat = compatibility(a.type, b.type);
+    const info = document.createElement("p"); info.className = "small hybrid-pair-info";
+    info.textContent = "A: " + craftTypeLabel(a.type) + " · B: " + craftTypeLabel(b.type) + " · type distance " + compat.distance + " (" + compat.klass + "). " + compat.reason;
+    section.appendChild(info);
+    if (!compat.allowed) {
+      const refusal = document.createElement("p"); refusal.className = "hybrid-refusal"; refusal.dataset.hybridRefusal = "";
+      refusal.textContent = compat.reason;
+      section.appendChild(refusal);
+      hybridCurrentChildren = [];
+      section.appendChild(controls);
+      return section;
+    }
+    const children = hybridChildrenFor(a, b);
+    hybridCurrentChildren = children;
+    ensureHybridRenders(children, a, b);
+    const grid = document.createElement("div"); grid.className = "hybrid-children";
+    for (const child of children) {
+      const card = document.createElement("div"); card.className = "hybrid-card";
+      const canvas = document.createElement("canvas");
+      canvas.width = 384; canvas.height = 216; canvas.style.width = "100%";
+      canvas.dataset.hybridChild = child.key;
+      canvas.setAttribute("aria-label", "Hybrid child: " + child.title);
+      const entry = hybridRenders.get(child.key);
+      if (!entry || entry.status === "gen") { const ctx = canvas.getContext("2d"); if (ctx) { ctx.fillStyle = "rgba(127,127,127,0.18)"; ctx.fillRect(0, 0, canvas.width, canvas.height); } }
+      if (entry?.status === "err") { const ctx = canvas.getContext("2d"); if (ctx) { ctx.fillStyle = "white"; ctx.fillText("render error", 10, 20); } }
+      card.appendChild(canvas);
+      const title = document.createElement("div"); title.className = "hybrid-card-title"; title.textContent = child.title;
+      card.appendChild(title);
+      const meta = document.createElement("div"); meta.className = "small";
+      meta.textContent = craftTypeLabel(child.childType) + " · " + (child.provenance.generation === 1 ? "F1" : "F" + child.provenance.generation) + " · lineage " + child.provenance.lineageId + " · " + (child.provenance.sterile ? "sterile" : "fertile");
+      card.appendChild(meta);
+      const save = document.createElement("button"); save.type = "button"; save.textContent = "Save to Library";
+      save.dataset.hybridSave = child.key;
+      save.onclick = () => { const c = hybridCurrentChildren.find(x => x.key === child.key); if (c) void saveHybridChild(c, a, b); };
+      card.appendChild(save);
+      grid.appendChild(card);
+    }
+    section.appendChild(grid);
+    section.appendChild(controls);
+    paintHybridCanvases();
+    return section;
   }
 
   function favoriteCount(): number { return gen.candidates.filter(c => c.status === "favorite").length; }
@@ -1382,6 +1635,10 @@ export function App(engineVersion = "1.0.0", engineId = "mosaic"): HTMLElement {
     const recorded=journal.reviewing?journal.current:undefined;
     el.append(renderEvolutionLenses(recorded?.candidates??gen.candidates,recorded?.previews??thumbMap,lensState,()=>{cancelReadyTimer();render();},openFocus,grid,recorded?.stages??(activePresentation()?presentationStages:undefined),recorded));
     for(const p of el.querySelectorAll<HTMLElement>(".lens-pane"))p.scrollTop=lensScroll.get(p.id)??0;
+    // R279 (#38): the Hybrid Lab sits below the lenses in the live
+    // Craft Lab view only — never in recorded-stage review, and never
+    // for the other engines.
+    if(craft&&!journal.reviewing)el.append(renderHybridLab());
     if(lensFocus){const replacement=[...el.querySelectorAll<HTMLElement>("[data-lens-focus]")].find(e=>e.getAttribute("data-lens-focus")===lensFocus);replacement?.focus({preventScroll:true});}
     armPresentationTimer();armHistoryTimer();
 

@@ -60,7 +60,7 @@ try{
  // candidate's qualification advances one batch; the r272 demo-nav
  // content this probe guards is unchanged). Previously this pin
  // expected the r272 string in r272's own qualification run.
- check("pins/qualification",release.qualification==="r278-integrated-color-cycling-research-not-release",release.qualification);
+ check("pins/qualification",release.qualification==="r279-integrated-hybrids-research-not-release",release.qualification);
  const demoNav=await readFile("src/ui/demo-nav.ts","utf8");
  check("pins/shared-builder",demoNav.includes("buildDemoNav")&&demoNav.includes('aria-current'),"src/ui/demo-nav.ts");
  const main=await readFile("src/main.ts","utf8"),styles=await readFile("src/ui/styles.css","utf8"),launcher=await readFile("src/ui/launcher.ts","utf8");

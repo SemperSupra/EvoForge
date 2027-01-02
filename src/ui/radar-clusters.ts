@@ -9,7 +9,13 @@ function aggregate(members:RadarPoint[]):RadarCluster{
  for(const p of points)counts[p.ring]=(counts[p.ring]??0)+1;
  return {id:points.map(p=>p.id).join("|"),x:points.reduce((s,p)=>s+p.x,0)/points.length,y:points.reduce((s,p)=>s+p.y,0)/points.length,members:points,counts};
 }
-export function radarClusters(input:readonly RadarPoint[],distance=32):RadarCluster[]{
+// R279 (EvoForge-private #36, diagnostic 8313088597): the default merge
+// distance drops 32 -> 14. At 32 the whole measured population
+// chain-merged into a single aggregate glyph in 31 of 32 measured
+// generations, hiding per-candidate movement; ~14 keeps genuinely
+// nearby points grouped without collapsing the population. Callers may
+// still pass an explicit distance.
+export function radarClusters(input:readonly RadarPoint[],distance=14):RadarCluster[]{
  if(input.length>128||!Number.isFinite(distance)||distance<=0||distance>80||new Set(input.map(p=>p.id)).size!==input.length||input.some(p=>!p.id||![p.x,p.y].every(Number.isFinite)||!Number.isInteger(p.ring)||p.ring<0))throw Error("radar cluster bounds");
  let clusters=input.slice().sort(ordered).map(p=>aggregate([{...p}]));
  // Merge nearby actual points or aggregate centers. Re-evaluate after each
