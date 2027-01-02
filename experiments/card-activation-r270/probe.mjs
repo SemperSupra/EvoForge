@@ -52,10 +52,10 @@ try{
  const launcher=await readFile('src/ui/launcher.ts','utf8');
  const styles=await readFile('src/ui/styles.css','utf8');
  const release=JSON.parse(await readFile('public/release.json','utf8'));
- // Re-pointed at r272 (exact-string pin, reason: the integrated
+ // Re-pointed at r278 (exact-string pin, reason: the integrated
  // candidate's qualification advances one batch; the r270 card
  // activation content this probe guards is unchanged).
- assert.equal(release.qualification,'r272-integrated-demo-nav-research-not-release','release.json qualification must be the r272 string');
+ assert.equal(release.qualification,'r278-integrated-color-cycling-research-not-release','release.json qualification must be the r278 string');
  for(const frag of ['launcher-card-link','launcher-card-title','const cardHref=','function syncCardLinks()','void checkGraphics()'])assert.ok(launcher.includes(frag),'launcher missing r270 fragment: '+frag);
  assert.ok(!launcher.includes('launcher-select'),'the dead title button must be gone from the launcher source');
  assert.ok(!styles.includes('.launcher-select'),'the dead title button styles must be gone');

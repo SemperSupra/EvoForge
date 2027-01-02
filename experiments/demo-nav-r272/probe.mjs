@@ -6,8 +6,8 @@
 //     patch output 9099ff40… with the wasm unchanged; the source
 //     carries the shared strip builder and no "All EvoForge
 //     experiences" dialect remains in src/; USAGE.md describes the
-//     favorites-overlay model; release.json carries the r272
-//     qualification string.
+//     favorites-overlay model; release.json carries the current
+//     candidate's qualification string (pin re-pointed per batch).
 //   Row 2 (launcher): the strip is present with seven tabs, Home is
 //     aria-current and inert (no href), the strip is one 40px row,
 //     and clicking the Emblems tab lands on that variant (whose own
@@ -56,7 +56,11 @@ try{
  const wasm=await readFile("paired/r197/dist/experiences/alife/compiled.wasm");
  check("pins/wasm-unchanged",H(wasm)==="6762e629184372ff73b14aa20040dcb0e0c4d105a6bfe7b27df6ef28779382b4",H(wasm));
  const release=JSON.parse(await readFile("public/release.json","utf8"));
- check("pins/qualification",release.qualification==="r272-integrated-demo-nav-research-not-release",release.qualification);
+ // Re-pointed at r278 (exact-string pin, reason: the integrated
+ // candidate's qualification advances one batch; the r272 demo-nav
+ // content this probe guards is unchanged). Previously this pin
+ // expected the r272 string in r272's own qualification run.
+ check("pins/qualification",release.qualification==="r278-integrated-color-cycling-research-not-release",release.qualification);
  const demoNav=await readFile("src/ui/demo-nav.ts","utf8");
  check("pins/shared-builder",demoNav.includes("buildDemoNav")&&demoNav.includes('aria-current'),"src/ui/demo-nav.ts");
  const main=await readFile("src/main.ts","utf8"),styles=await readFile("src/ui/styles.css","utf8"),launcher=await readFile("src/ui/launcher.ts","utf8");
