@@ -59,7 +59,12 @@ const genLabel = page => page.evaluate(() => { const m = document.body.innerText
 const allReady = page => page.evaluate(() => { const cards = [...document.querySelectorAll('.grid .card')]; return cards.length >= 16 && cards.every(c => c.dataset.renderState === 'ready'); });
 
 export async function captureMosaic(browser, base, spec) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  // reducedMotion: 'reduce' — since r278 the Craft Lab focus view animates
+  // via palette color cycling; the product's reduced-motion contract disables
+  // the cycle loop, so the captured focus render is the deterministic base
+  // frame the committed tiles record. Without this the capture would land on
+  // an arbitrary animation phase and the pixel-match row could never hold.
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', reducedMotion: 'reduce' });
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', e => errors.push(String(e).slice(0, 200)));
   page.setDefaultTimeout(30000);
