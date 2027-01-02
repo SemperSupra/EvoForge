@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "0.2.0-rdte.256",
   "channel": "research-only",
-  "qualification": "r272-integrated-demo-nav-research-not-release",
+  "qualification": "r278-integrated-color-cycling-research-not-release",
   "scope": [
     "mosaic-craft",
     "mosaic-motifs",
@@ -12,6 +12,6 @@
     "alife-observe",
     "alife-play"
   ],
-  "notes": "R272 integrated candidate: one slim inter-demo tab strip (Home + one tab per experience, current tab aria-current and inert, relative links that resolve identically at the root and under any preview subpath) now sits on every surface — launcher, all five Mosaic variants, and both ALife shells — replacing the per-surface navigation dialects (the Mosaic 'All EvoForge experiences' link and the ALife toolbars' home/Exit anchors are removed; the bars' other controls are untouched). Content start moves by no more than the strip's own height on every surface (same-harness before/after on the composed candidate: launcher grid 327px -> 367px of 800 desktop, exactly the 40px strip; Mosaic grid 207px -> 191px, the replaced nav bar was taller than the strip; ALife full toolbar 8px -> 46px and lite toolbar 0px -> 38px, exactly the 38px strip). The ALife change is shell-only (patch carrier chained after r267): simulation and wasm are unchanged. docs/USAGE.md now describes the r271 favorites-overlay model. Research preview only; not a release.",
+  "notes": "R278 integrated candidate: color cycling for the Craft Lab (mosaic@3.0.0) only — a candidate whose palette carries an authored cycle track (ravenna, andalusian, marine: the lightness-ordered cool slots 1/3/6) animates within its generation by rotating the track colors through a palette LUT over the candidate's immutable index map (BlendShift interpolation, prime-ring 12/13/17 phase offsets so grid neighbours never pulse in sync); all other slots and palettes stay static, and the static frame is byte-identical to the pre-cycling render. Motion is a genome trait: genes 24..27 carry range, rate, direction and ping-pong (genome grew 24 -> 28; legacy 24-gene genomes decode with hand-set defaults — full range, 0.5 steps/s, forward, wrap — and are repaired to 28 genes at load), so the r271 favorites star selects for pleasing motion with no change to the selection model. Focus view animates first; the grid animates under the same loop within the measured frame budget (see the r278 probe). Animation respects prefers-reduced-motion. ALife bytes and wasm are unchanged; Arena untouched. Research preview only; not a release.",
   "arenaVersion": "0.1.0-rdte.56"
 }
