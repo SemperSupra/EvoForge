@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p r278-evidence paired/r197/dist
-          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/SemperSupra/EvoForge/actions/artifacts/15586726591/zip' -o paired/r197.zip
+          curl --fail --silent --show-error --location --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github.raw+json' 'https://api.github.com/repos/SemperSupra/EvoForge/contents/r197.zip?ref=pinned/r197' -o paired/r197.zip
           echo '9a3e41c7cbbced95374f0e71ffdcab4560d100cbd0f7d0907a85a70cd9d623eb  paired/r197.zip' | sha256sum -c -
           unzip -q paired/r197.zip -d paired/r197/dist
           test "$(find paired/r197/dist -type f | wc -l | tr -d ' ')" = 32
